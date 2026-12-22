@@ -5,7 +5,7 @@ import {
   decodeFirestoreSafeRecord,
   encodeFirestoreSafeRecord,
   fsGetServerRecord,
-  fsListServerRecords,
+  fsListServerRecordsByInFilter,
   fsListServerRecordsByStringField,
   fsSaveServerRecordCAS,
   shouldUseFirestoreExportStore,
@@ -73,6 +73,7 @@ export interface CasBackingStore {
   getTask(taskId: string): Promise<SceneWorkerTask | null>;
   listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]>;
   listAllTasks(): Promise<SceneWorkerTask[]>;
+  listClaimableTasks?(limit?: number): Promise<SceneWorkerTask[]>;
   listParentJobsForUser(userId: string, limit?: number): Promise<DistributedParentJob[]>;
   saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean>;
 }
@@ -177,7 +178,13 @@ export class FirestoreCasStore implements CasBackingStore {
     return (await fsGetServerRecord<DistributedParentJob>(this.parents, jobId))?.value ?? null;
   }
   async findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null> {
-    const rows = await fsListServerRecords<DistributedParentJob>(this.parents, 1000);
+    const rows = await fsListServerRecordsByStringField<DistributedParentJob>(
+      this.parents,
+      'idempotencyKey',
+      idempotencyKey,
+      10,
+      'production-history',
+    );
     return rows.find(row => row.userId === userId && row.idempotencyKey === idempotencyKey) ?? null;
   }
   async saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean> {
@@ -186,7 +193,13 @@ export class FirestoreCasStore implements CasBackingStore {
     return fsSaveServerRecordCAS(this.parents, job.jobId, { ...job, version: (expectedVersion ?? 0) + 1 }, existing?.updateTime ?? null);
   }
   async listParentJobsForUser(userId: string, limit = 25): Promise<DistributedParentJob[]> {
-    const rows = await fsListServerRecordsByStringField<DistributedParentJob>(this.parents, 'userId', userId, Math.max(1, Math.min(100, limit)));
+    const rows = await fsListServerRecordsByStringField<DistributedParentJob>(
+      this.parents,
+      'userId',
+      userId,
+      Math.max(1, Math.min(100, limit)),
+      'production-history',
+    );
     return rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }
 
@@ -194,10 +207,28 @@ export class FirestoreCasStore implements CasBackingStore {
     return (await fsGetServerRecord<SceneWorkerTask>(this.tasks, taskId))?.value ?? null;
   }
   async listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]> {
-    return (await fsListServerRecords<SceneWorkerTask>(this.tasks, 1000)).filter(task => task.parentJobId === parentJobId).sort((a,b) => a.sceneIndex-b.sceneIndex);
+    const rows = await fsListServerRecordsByStringField<SceneWorkerTask>(
+      this.tasks,
+      'parentJobId',
+      parentJobId,
+      50,
+      'production-history',
+    );
+    return rows.filter(task => task.parentJobId === parentJobId).sort((a, b) => a.sceneIndex - b.sceneIndex);
+  }
+  async listClaimableTasks(limit = 25): Promise<SceneWorkerTask[]> {
+    const rows = await fsListServerRecordsByInFilter<SceneWorkerTask>(
+      this.tasks,
+      'status',
+      ['queued', 'leased'],
+      Math.max(1, Math.min(50, limit)),
+      'production-worker',
+    );
+    return rows.sort((a, b) => a.createdAtMs - b.createdAtMs || a.sceneIndex - b.sceneIndex);
   }
   async listAllTasks(): Promise<SceneWorkerTask[]> {
-    return (await fsListServerRecords<SceneWorkerTask>(this.tasks, 1000)).sort((a,b) => a.createdAtMs-b.createdAtMs || a.sceneIndex-b.sceneIndex);
+    // Bounded to active/claimable statuses so callers can never trigger an unbounded full-collection scan.
+    return this.listClaimableTasks(50);
   }
   async saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean> {
     const existing = await fsGetServerRecord<SceneWorkerTask>(this.tasks, task.taskId);
@@ -331,7 +362,9 @@ export class DistributedProductionCoordinator {
    */
   async claimNextTask(workerId: string, leaseDurationMs = 30_000): Promise<SceneWorkerTask | null> {
     const now = this.clock();
-    const allTasks = await this.store.listAllTasks();
+    const allTasks = this.store.listClaimableTasks
+      ? await this.store.listClaimableTasks(25)
+      : await this.store.listAllTasks();
 
     for (const candidate of allTasks) {
       const isQueued = candidate.status === 'queued';

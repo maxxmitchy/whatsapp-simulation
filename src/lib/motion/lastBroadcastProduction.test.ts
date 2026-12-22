@@ -13,6 +13,7 @@ import {
 test('Last Broadcast shot manifest maps 12 Motion Studio scenes to exact frame ranges', () => {
   const project = createMotionProjectByPreset('geo');
   project.title = 'The Last Broadcast';
+  project.fps = 24;
   project.scenes = Array.from({ length: 12 }, (_, index) => ({
     ...project.scenes[0],
     id: `source-scene-${index + 1}`,
@@ -36,8 +37,12 @@ test('Last Broadcast shot manifest maps 12 Motion Studio scenes to exact frame r
 test('Last Broadcast manifest refuses wrong scene count and frame rate', () => {
   const project = createMotionProjectByPreset('geo');
   project.title = 'The Last Broadcast';
-  const ir = motionProjectToProductionIr(project);
-  assert.throws(() => applyLastBroadcastShotManifest(ir), /LAST_BROADCAST_REQUIRES_12_SCENES/);
+  const wrongFpsIr = motionProjectToProductionIr(project);
+  assert.throws(() => applyLastBroadcastShotManifest(wrongFpsIr), /LAST_BROADCAST_REQUIRES_24_FPS/);
+
+  project.fps = 24;
+  const wrongSceneCountIr = motionProjectToProductionIr(project);
+  assert.throws(() => applyLastBroadcastShotManifest(wrongSceneCountIr), /LAST_BROADCAST_REQUIRES_12_SCENES/);
   assert.equal(isLastBroadcastProject(project), true);
   assert.equal(isLastBroadcastProject({ id: 'other', title: 'A different film' }), false);
 });

@@ -1,4 +1,5 @@
 import { apiUrl } from './apiUrl';
+import type { MotionProject } from '../lib/motion/motionTypes';
 import type {
   MotionAiBrief,
   MotionAiCapabilities,
@@ -6,6 +7,8 @@ import type {
   MotionAiRevisionRequest,
   MotionAiRevisionResponse,
   MotionAiStoryboard,
+  MotionScoreMood,
+  MotionVoiceoverVoice,
 } from '../lib/motion/motionAiTypes';
 
 function buildJsonAuthHeaders(token: string): Record<string, string> {
@@ -106,6 +109,25 @@ export async function retryMotionAiJobScene(
   return data.job;
 }
 
+export interface MotionProjectVoiceoverRequest {
+  project: MotionProject;
+  voice?: MotionVoiceoverVoice;
+  scoreMood?: MotionScoreMood;
+  includeVoiceover?: boolean;
+  includeScore?: boolean;
+  narrationTone?: string;
+  language?: string;
+  autoFitSceneTiming?: boolean;
+}
+
+export interface MotionProjectVoiceoverResponse {
+  project: MotionProject;
+  generatedVoiceoverTracks: number;
+  failedSceneCount: number;
+  scoreAttached: boolean;
+  warnings: string[];
+}
+
 export async function requestMotionAiRevision(
   request: MotionAiRevisionRequest,
   idToken: string,
@@ -116,4 +138,16 @@ export async function requestMotionAiRevision(
     body: JSON.stringify(request),
   });
   return parseJsonOrThrow<MotionAiRevisionResponse>(response);
+}
+
+export async function requestMotionProjectVoiceover(
+  request: MotionProjectVoiceoverRequest,
+  idToken: string,
+): Promise<MotionProjectVoiceoverResponse> {
+  const response = await fetch(apiUrl('/api/ai/motion/voiceover'), {
+    method: 'POST',
+    headers: buildJsonAuthHeaders(idToken),
+    body: JSON.stringify(request),
+  });
+  return parseJsonOrThrow<MotionProjectVoiceoverResponse>(response);
 }

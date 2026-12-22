@@ -17,7 +17,7 @@ test('final export uses persisted Blender shot MP4s rather than rerendering the 
   const artifactHash = 'a'.repeat(64);
   for (const scene of ir.scenes) {
     const objectKey = 'users/test-user/production/last-broadcast-test-run/scenes/' + run.revisionHash + '/' + scene.id + '/' + artifactHash + '.mp4';
-    store.markSceneCompleted(run.runId, scene.id, artifactHash, 'test-worker', 'r2://' + objectKey);
+    store.markSceneCompleted(run.runId, scene.id, artifactHash, 'test-worker', 'r2://' + objectKey, 1_048_576);
   }
   const completed = store.getRun(run.runId)!;
   const finalProject = buildProductionFinalExportProject(completed);
@@ -42,7 +42,7 @@ test('final export rejects missing, foreign-owner and mixed-source shot artifact
   for (const scene of ir.scenes) {
     const owner = scene.id === ir.scenes[0].id ? 'users/other-user' : 'users/test-user';
     const objectKey = owner + '/production/last-broadcast-negative-test/scenes/' + run.revisionHash + '/' + scene.id + '/' + hash + '.mp4';
-    store.markSceneCompleted(run.runId, scene.id, hash, 'test-worker', 'r2://' + objectKey);
+    store.markSceneCompleted(run.runId, scene.id, hash, 'test-worker', 'r2://' + objectKey, 1_048_576);
   }
   assert.throws(() => buildProductionFinalExportProject(store.getRun(run.runId)!), /BLENDER_FINAL_SEQUENCE_ARTIFACT_OWNERSHIP_MISMATCH/);
 });

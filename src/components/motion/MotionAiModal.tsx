@@ -22,6 +22,8 @@ import {
   type MotionAiStoryboard,
   type MotionPacingProfile,
   type MotionSceneArchetype,
+  type MotionScoreMood,
+  type MotionVoiceoverVoice,
 } from '../../lib/motion/motionAiTypes';
 import { MOTION_STYLE_LIBRARY, resolveMotionStyleSpec } from '../../lib/motion/motionStyles';
 import { compileStoryboardToMotionProject, ensureSceneBeats } from '../../lib/motion/motionProductionCompiler';
@@ -137,6 +139,9 @@ export default function MotionAiModal({
   const [skipStoryboardReview, setSkipStoryboardReview] = useState(false);
   const [enrichSvgWithGemini, setEnrichSvgWithGemini] = useState(true);
   const [flagshipEditorialMode, setFlagshipEditorialMode] = useState(true);
+  const [generateVoiceover, setGenerateVoiceover] = useState(true);
+  const [voiceoverVoice, setVoiceoverVoice] = useState<MotionVoiceoverVoice>('Charon');
+  const [scoreMood, setScoreMood] = useState<MotionScoreMood>('editorial-pulse');
   const [referenceNotes, setReferenceNotes] = useState('');
   const [referenceImageDataUrl, setReferenceImageDataUrl] = useState<string | undefined>(undefined);
   const [referenceImageName, setReferenceImageName] = useState<string | null>(null);
@@ -240,6 +245,9 @@ export default function MotionAiModal({
     narrationTone,
     skipStoryboardReview,
     flagshipEditorialMode,
+    generateVoiceover,
+    voiceoverVoice,
+    scoreMood,
     ...(sourceStoryId ? { sourceStoryId } : {}),
     ...(sourceAccuracyNote ? { sourceAccuracyNote } : {}),
     ...(referenceNotes.trim() ? { referenceNotes: referenceNotes.trim() } : {}),
@@ -697,15 +705,53 @@ export default function MotionAiModal({
                       checked={flagshipEditorialMode}
                       onChange={e => setFlagshipEditorialMode(e.target.checked)}
                     />
-                    <span>Flagship Editorial Documentary layout (Vox / Apple Keynote grade)</span>
+                    <span>Flagship Editorial Documentary (photo plates, 3D props &amp; dual 16:9 / 9:16)</span>
                   </label>
                   <label className="ms-ai-toggle">
+                    <input
+                      type="checkbox"
+                      checked={generateVoiceover}
+                      onChange={e => setGenerateVoiceover(e.target.checked)}
+                    />
+                    <span>Generate synced Gemini voiceover narration per act</span>
+                  </label>
+                  <div className="ms-ai-form-grid" style={{ marginTop: 6 }}>
+                    <div>
+                      <label className="ms-ai-sublabel">Narrator Voice</label>
+                      <select
+                        className="ms-input"
+                        value={voiceoverVoice}
+                        disabled={!generateVoiceover}
+                        onChange={e => setVoiceoverVoice(e.target.value as MotionVoiceoverVoice)}
+                      >
+                        <option value="Charon">Charon (Documentary)</option>
+                        <option value="Kore">Kore (Editorial Keynote)</option>
+                        <option value="Zephyr">Zephyr (Warm Explainer)</option>
+                        <option value="Fenrir">Fenrir (Investigative)</option>
+                        <option value="Puck">Puck (Energetic)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="ms-ai-sublabel">Documentary Score</label>
+                      <select
+                        className="ms-input"
+                        value={scoreMood}
+                        onChange={e => setScoreMood(e.target.value as MotionScoreMood)}
+                      >
+                        <option value="editorial-pulse">Editorial Pulse (Auto-Ducked)</option>
+                        <option value="scientific-ambient">Scientific Ambient</option>
+                        <option value="noir-tension">Noir Investigation</option>
+                        <option value="none">No Music Bed</option>
+                      </select>
+                    </div>
+                  </div>
+                  <label className="ms-ai-toggle" style={{ marginTop: 6 }}>
                     <input
                       type="checkbox"
                       checked={enrichSvgWithGemini}
                       onChange={e => setEnrichSvgWithGemini(e.target.checked)}
                     />
-                    <span>Generate bespoke procedural SVG illustrations per scene</span>
+                    <span>Generate bespoke procedural SVG diagrams per scene</span>
                   </label>
                   <label className="ms-ai-toggle">
                     <input
@@ -716,7 +762,7 @@ export default function MotionAiModal({
                     <span>Skip storyboard review and produce immediately</span>
                   </label>
                   <p className="ms-ai-cost-notice">
-                    Uses server-side Gemini reasoning ({capabilities?.planningModel ?? 'gemini-helium'}) to direct native Motion Studio scenes. No external video-generation APIs are billed.
+                    Directs native flagship scenes with {capabilities?.planningModel ?? 'gemini-helium'} and synthesizes spoken narration with Gemini 3.8 TTS.
                   </p>
                 </div>
               </div>

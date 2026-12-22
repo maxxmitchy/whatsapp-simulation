@@ -13,17 +13,22 @@ import {
   Film,
   Layers,
   Lock,
+  Maximize2,
+  Mic,
+  Minimize2,
   Music,
+  PanelLeft,
+  PanelRight,
   Pause,
   Play,
   Plus,
   Redo2,
   RotateCcw,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
-  Square,
   Trash2,
   Undo2,
   Unlock,
@@ -54,6 +59,12 @@ import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTe
 import { buildCuratedStoryStoryboard, getCuratedStoryById } from '../../lib/motion/motionStoryCatalog';
 import { compileStoryboardToMotionProject } from '../../lib/motion/motionProductionCompiler';
 import LastBroadcastProductionPanel from './LastBroadcastProductionPanel';
+import {
+  applyBlenderInspectionToLastBroadcastProject,
+  isLastBroadcastProject,
+  type LastBroadcastBlenderInspectionManifest,
+} from '../../lib/motion/lastBroadcastProduction';
+import { getLastBroadcastSourceStatus } from '../../services/creativeProductionService';
 import type { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
 import type { MotionLocalReviewPreviewSession } from '../../lib/motion/motionReviewPreview';
 import {
@@ -106,6 +117,7 @@ import MotionTemplateLibraryModal from './MotionTemplateLibraryModal';
 import { MotionGltfAssetInspector } from './MotionGltfAssetInspector';
 import MotionAiReviseDrawer from './MotionAiReviseDrawer';
 import MotionProductionRunPanel from './MotionProductionRunPanel';
+import MotionVoiceoverStudioModal from './MotionVoiceoverStudioModal';
 import './motionStudio.css';
 
 const MotionAssetReviewCenterModal = lazy(() => import('./MotionAssetReviewCenterModal'));
@@ -422,6 +434,30 @@ export default function MotionStudio({
   const [assetReviewOpen, setAssetReviewOpen] = useState(false);
   const [reviseDrawerOpen, setReviseDrawerOpen] = useState(false);
   const [productionPanelOpen, setProductionPanelOpen] = useState(false);
+  const [voiceoverModalOpen, setVoiceoverModalOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [showDock, setShowDock] = useState(true);
+  const [showInspector, setShowInspector] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!toolsMenuOpen) return;
+    const handleClickOutside = (event: globalThis.MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setToolsMenuOpen(false);
+    };
+    window.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [toolsMenuOpen]);
 
   // Undo / Redo history stacks
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
@@ -489,6 +525,39 @@ export default function MotionStudio({
   useEffect(() => {
     rendererFallbacksRef.current.clear();
   }, [project.id]);
+
+  const isLastBroadcast = isLastBroadcastProject(project);
+  const handleSelectShotScene = useCallback((sceneId: string) => {
+    const range = sceneRanges.find(r => r.sceneId === sceneId);
+    if (!range) return;
+    setIsPlaying(false);
+    setCurrentTimeMs(range.startMs);
+    const targetScene = projectRef.current.scenes.find(s => s.id === sceneId);
+    setSelectedLayerId(targetScene?.layers[0]?.id ?? null);
+  }, [sceneRanges]);
+
+  const handleLastBroadcastInspectionReady = useCallback((manifest: LastBroadcastBlenderInspectionManifest) => {
+    if (!isLastBroadcastProject(projectRef.current)) return;
+    const hasVerifiedPreviews = manifest.shots.some(s => Boolean(s.previewUrl && s.previewSha256));
+    if (!hasVerifiedPreviews) return;
+    const currentStatus = (projectRef.current.aiMeta?.productionBible as { inspectionVerifiedAt?: string } | undefined)?.inspectionVerifiedAt;
+    if (currentStatus === manifest.inspectedAt && projectRef.current.assets.some(a => a.id.startsWith('lb-asset-preview-'))) return;
+    onChange(applyBlenderInspectionToLastBroadcastProject(projectRef.current, manifest));
+  }, [onChange]);
+
+  // Hydrate verified Blender previews when The Last Broadcast opens (zero Firestore, zero Gemini).
+  useEffect(() => {
+    if (!isLastBroadcast) return;
+    let cancelled = false;
+    void getLastBroadcastSourceStatus()
+      .then(status => {
+        if (!cancelled && status.inspection) {
+          handleLastBroadcastInspectionReady(status.inspection);
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [isLastBroadcast, project.id, handleLastBroadcastInspectionReady]);
 
   const projectUses3D = useMemo(
     () => project.scenes.some(s => s.layers.some(l => l.visible && (l.kind === 'map-3d' || l.kind === 'object-3d'))),
@@ -1684,9 +1753,15 @@ export default function MotionStudio({
     return MOTION_CREATIVE_BLOCKS.filter(b => b.category === blockCategory);
   }, [blockCategory]);
 
+  const voiceoverTrackCount = useMemo(
+    () => project.audioTracks.filter(t => t.role === 'voiceover' && !t.muted).length,
+    [project.audioTracks],
+  );
+  const activeAspectLabel = project.height > project.width ? '9:16' : project.width === project.height ? '1:1' : '16:9';
+
   return (
     <div className="motion-studio-root" data-testid="motion-studio">
-      {/* Top Toolbar */}
+      {/* Decluttered Top Toolbar */}
       <header className="motion-toolbar">
         <div className="motion-toolbar-group">
           <button type="button" className="motion-btn" onClick={onBack}>
@@ -1705,32 +1780,7 @@ export default function MotionStudio({
           <button type="button" className="motion-btn icon-only" title="Redo" aria-label="Redo" disabled={!redoStack.length} onClick={handleRedo}>
             <Redo2 size={14} />
           </button>
-          <select
-            aria-label="Load showcase or starter project"
-            className="motion-select"
-            value=""
-            onChange={e => {
-              const value = e.target.value;
-              if (
-                value === 'aurelia' ||
-                value === 'balanced-2d' ||
-                value === 'geo' ||
-                value === 'cutout' ||
-                value === 'blank' ||
-                value === 'press-send'
-              ) {
-                handleLoadStarterTemplate(value);
-              }
-            }}
-          >
-            <option value="">Quick Load…</option>
-            <option value="aurelia">Aurelia One — Studio Headphones (3D Commercial)</option>
-            <option value="balanced-2d">Balanced 2D Asset Showcase</option>
-            <option value="geo">Geographic Corridor Explainer (3D + Maps)</option>
-            <option value="cutout">Documentary Cutout · Flight 305</option>
-            <option value="press-send">What Happens When You Press Send? · Pilot</option>
-            <option value="blank">Blank Composition</option>
-          </select>
+          <span className="motion-toolbar-divider" aria-hidden="true" />
           <button
             type="button"
             className="motion-btn primary"
@@ -1748,29 +1798,21 @@ export default function MotionStudio({
             data-testid="motion-templates-library-btn"
             onClick={() => setTemplateLibraryOpen(true)}
           >
-            <BookOpen size={13} /> Showcase &amp; Library
+            <BookOpen size={13} /> Library
           </button>
           <button
             type="button"
-            className={`motion-btn ${assetReviewOpen ? 'primary' : ''}`}
-            data-testid="motion-asset-review-center-btn"
-            onClick={() => setAssetReviewOpen(true)}
+            className={`motion-btn ${voiceoverModalOpen ? 'primary' : ''}`}
+            data-testid="motion-voiceover-btn"
+            title="Generate synced Gemini voiceover narration and auto-ducked documentary score"
+            onClick={() => setVoiceoverModalOpen(true)}
           >
-            <ShieldCheck size={13} /> Asset Review
-          </button>
-          <button
-            type="button"
-            className={`motion-btn ${productionPanelOpen ? 'primary' : ''}`}
-            data-testid="last-broadcast-production-btn"
-            onClick={() => {
-              if (!session) {
-                onRequireSignIn('Sign in to view and manage durable production runs.');
-                return;
-              }
-              setProductionPanelOpen(true);
-            }}
-          >
-            <Activity size={13} /> Production
+            <Mic size={13} /> Voiceover
+            {voiceoverTrackCount > 0 && (
+              <span className="motion-btn-badge" aria-label={`${voiceoverTrackCount} voiceover tracks`}>
+                {voiceoverTrackCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1778,11 +1820,11 @@ export default function MotionStudio({
             data-testid="motion-ai-revise-btn"
             onClick={() => setReviseDrawerOpen(open => !open)}
           >
-            <Wand2 size={13} /> AI Revise
+            <Wand2 size={13} /> Revise
           </button>
         </div>
 
-        {/* Deterministic Playback Controls */}
+        {/* Deterministic Playback Transport */}
         <div className="motion-toolbar-group">
           <button type="button" className="motion-btn icon-only" title="Restart" aria-label="Restart" onClick={() => { setIsPlaying(false); setCurrentTimeMs(previewScope === 'scene' ? activeSceneRange.startMs : 0); }}>
             <RotateCcw size={13} />
@@ -1793,80 +1835,232 @@ export default function MotionStudio({
           <button type="button" className="motion-btn primary" onClick={() => setIsPlaying(p => !p)}>
             {isPlaying ? <><Pause size={13} /> Pause</> : <><Play size={13} /> Play</>}
           </button>
-          <button type="button" className="motion-btn icon-only" title="Stop" aria-label="Stop" onClick={() => { setIsPlaying(false); setCurrentTimeMs(0); }}>
-            <Square size={12} />
-          </button>
           <button type="button" className="motion-btn icon-only" title="Next frame" aria-label="Next frame" onClick={() => handleFrameStep(1)}>
             <ChevronRight size={14} />
           </button>
           <span className="motion-timecode" data-testid="motion-timecode">
             {formatTimecode(currentTimeMs)} / {formatTimecode(totalDurationMs)}
           </span>
-          <select
-            aria-label="Preview scope"
-            className="motion-select"
-            value={previewScope}
-            onChange={e => setPreviewScope(e.target.value as 'project' | 'scene')}
-          >
-            <option value="project">Full Project</option>
-            <option value="scene">Active Scene</option>
-          </select>
         </div>
 
-        {/* Canvas Settings & Export */}
+        {/* Workspace Layout, Format & Tools Popover, Export */}
         <div className="motion-toolbar-group">
-          <select
-            aria-label="Canvas resolution preset"
-            className="motion-select"
-            value={activeResolutionPresetId}
-            onChange={e => handleResolutionPresetChange(e.target.value)}
-          >
-            {MOTION_RESOLUTION_PRESETS.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.label}
-              </option>
-            ))}
-            <option value="custom">Custom ({project.width}×{project.height})</option>
-          </select>
-          <select
-            aria-label="Frame rate"
-            className="motion-select"
-            value={project.fps}
-            onChange={e => commitChange(prev => ({ ...prev, fps: Number(e.target.value) as MotionFps }))}
-          >
-            <option value={24}>24 fps</option>
-            <option value={25}>25 fps</option>
-            <option value={30}>30 fps</option>
-            <option value={60}>60 fps</option>
-          </select>
-          <select
-            aria-label="MP4 Bitrate"
-            className="motion-select"
-            value={bitrateMbps}
-            onChange={e => setBitrateMbps(Number(e.target.value) as ExportVideoBitrateMbps)}
-          >
-            <option value={8}>8 Mbps</option>
-            <option value={12}>12 Mbps</option>
-            <option value={20}>20 Mbps</option>
-            <option value={30}>30 Mbps</option>
-          </select>
-          <button
-            type="button"
-            className="motion-btn"
-            onClick={() => setProductionPanelOpen(true)}
-            title="Inspect durable production runs, retries and recovery history"
-          >
-            <Activity size={13} /> Production
-          </button>
-          <button
-            type="button"
-            className="motion-btn"
-            disabled={webmExportBusy}
-            onClick={() => void handleExportWebmOffline()}
-            title="Offline WebM export with mixed multi-track audio"
-          >
-            <Download size={13} /> {webmExportBusy ? `WebM ${webmExportProgress?.percent ?? 0}%` : 'WebM'}
-          </button>
+          <div className="motion-panel-toggles" role="group" aria-label="Workspace layout controls">
+            <button
+              type="button"
+              className={`motion-btn icon-only ${showDock && !focusMode ? 'active-subtle' : ''}`}
+              title={showDock && !focusMode ? 'Hide left panel' : 'Show left panel'}
+              aria-label="Toggle left panel"
+              onClick={() => {
+                if (focusMode) {
+                  setFocusMode(false);
+                  setShowDock(true);
+                } else {
+                  setShowDock(v => !v);
+                }
+              }}
+            >
+              <PanelLeft size={14} />
+            </button>
+            <button
+              type="button"
+              className={`motion-btn icon-only ${showInspector && !focusMode ? 'active-subtle' : ''}`}
+              title={showInspector && !focusMode ? 'Hide right inspector' : 'Show right inspector'}
+              aria-label="Toggle right inspector"
+              onClick={() => {
+                if (focusMode) {
+                  setFocusMode(false);
+                  setShowInspector(true);
+                } else {
+                  setShowInspector(v => !v);
+                }
+              }}
+            >
+              <PanelRight size={14} />
+            </button>
+            <button
+              type="button"
+              className={`motion-btn ${focusMode ? 'primary' : ''}`}
+              data-testid="motion-focus-mode-btn"
+              title={focusMode ? 'Exit Focus Mode' : 'Focus Mode — expand canvas stage'}
+              onClick={() => setFocusMode(f => !f)}
+            >
+              {focusMode ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+              <span>{focusMode ? 'Exit Focus' : 'Focus'}</span>
+            </button>
+          </div>
+
+          <div className="motion-tools-anchor" ref={toolsMenuRef}>
+            <button
+              type="button"
+              className={`motion-btn ${toolsMenuOpen ? 'primary' : ''}`}
+              data-testid="motion-tools-menu-btn"
+              aria-expanded={toolsMenuOpen}
+              aria-haspopup="dialog"
+              onClick={() => setToolsMenuOpen(o => !o)}
+              title="Format, quality, preview scope, and studio tools"
+            >
+              <Settings2 size={13} />
+              <span>{activeAspectLabel} · {project.fps}fps</span>
+            </button>
+
+            {toolsMenuOpen && (
+              <div className="motion-tools-popover" role="dialog" aria-label="Format and Studio Tools">
+                <div className="motion-tools-popover-section">
+                  <div className="motion-tools-popover-title">Canvas &amp; Playback</div>
+                  <div className="motion-tools-field">
+                    <label htmlFor="motion-res-select">Format &amp; Resolution</label>
+                    <select
+                      id="motion-res-select"
+                      aria-label="Canvas resolution preset"
+                      className="motion-select full"
+                      value={activeResolutionPresetId}
+                      onChange={e => handleResolutionPresetChange(e.target.value)}
+                    >
+                      {MOTION_RESOLUTION_PRESETS.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                      <option value="custom">Custom ({project.width}×{project.height})</option>
+                    </select>
+                  </div>
+                  <div className="motion-tools-row">
+                    <div className="motion-tools-field">
+                      <label htmlFor="motion-fps-select">Frame Rate</label>
+                      <select
+                        id="motion-fps-select"
+                        aria-label="Frame rate"
+                        className="motion-select full"
+                        value={project.fps}
+                        onChange={e => commitChange(prev => ({ ...prev, fps: Number(e.target.value) as MotionFps }))}
+                      >
+                        <option value={24}>24 fps</option>
+                        <option value={25}>25 fps</option>
+                        <option value={30}>30 fps</option>
+                        <option value={60}>60 fps</option>
+                      </select>
+                    </div>
+                    <div className="motion-tools-field">
+                      <label htmlFor="motion-bitrate-select">MP4 Bitrate</label>
+                      <select
+                        id="motion-bitrate-select"
+                        aria-label="MP4 Bitrate"
+                        className="motion-select full"
+                        value={bitrateMbps}
+                        onChange={e => setBitrateMbps(Number(e.target.value) as ExportVideoBitrateMbps)}
+                      >
+                        <option value={8}>8 Mbps</option>
+                        <option value={12}>12 Mbps</option>
+                        <option value={20}>20 Mbps</option>
+                        <option value={30}>30 Mbps</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="motion-tools-field">
+                    <label htmlFor="motion-scope-select">Preview Scope</label>
+                    <select
+                      id="motion-scope-select"
+                      aria-label="Preview scope"
+                      className="motion-select full"
+                      value={previewScope}
+                      onChange={e => setPreviewScope(e.target.value as 'project' | 'scene')}
+                    >
+                      <option value="project">Full Project</option>
+                      <option value="scene">Active Scene Only</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="motion-tools-popover-section">
+                  <div className="motion-tools-popover-title">Quick Starter Templates</div>
+                  <select
+                    aria-label="Load showcase or starter project"
+                    className="motion-select full"
+                    value=""
+                    onChange={e => {
+                      const value = e.target.value;
+                      if (
+                        value === 'aurelia' ||
+                        value === 'balanced-2d' ||
+                        value === 'geo' ||
+                        value === 'cutout' ||
+                        value === 'blank' ||
+                        value === 'press-send'
+                      ) {
+                        handleLoadStarterTemplate(value);
+                        setToolsMenuOpen(false);
+                      }
+                    }}
+                  >
+                    <option value="">Load starter preset…</option>
+                    <option value="aurelia">Aurelia One — Studio Headphones (3D Commercial)</option>
+                    <option value="balanced-2d">Balanced 2D Asset Showcase</option>
+                    <option value="geo">Geographic Corridor Explainer (3D + Maps)</option>
+                    <option value="cutout">Documentary Cutout · Flight 305</option>
+                    <option value="press-send">What Happens When You Press Send? · Pilot</option>
+                    <option value="blank">Blank Composition</option>
+                  </select>
+                </div>
+
+                <div className="motion-tools-popover-section">
+                  <div className="motion-tools-popover-title">Studio &amp; Export Utilities</div>
+                  <div className="motion-tools-actions">
+                    <button
+                      type="button"
+                      className="motion-btn full-justify"
+                      data-testid="motion-asset-review-center-btn"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        setAssetReviewOpen(true);
+                      }}
+                    >
+                      <ShieldCheck size={13} /> Asset Review Center
+                    </button>
+                    <button
+                      type="button"
+                      className="motion-btn full-justify"
+                      data-testid="last-broadcast-production-btn"
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        if (!isLastBroadcast && !session) {
+                          onRequireSignIn('Sign in to view and manage durable production runs.');
+                          return;
+                        }
+                        setProductionPanelOpen(true);
+                      }}
+                    >
+                      <Activity size={13} /> {isLastBroadcast ? 'Production Drawer (12 Shots)' : 'Durable Production Runs'}
+                    </button>
+                    <button
+                      type="button"
+                      className="motion-btn full-justify"
+                      disabled={webmExportBusy}
+                      onClick={() => {
+                        setToolsMenuOpen(false);
+                        void handleExportWebmOffline();
+                      }}
+                      title="Offline WebM export with mixed multi-track audio"
+                    >
+                      <Download size={13} /> {webmExportBusy ? `WebM ${webmExportProgress?.percent ?? 0}%` : 'Offline WebM Export'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {isLastBroadcast && (
+            <button
+              type="button"
+              className={`motion-btn ${productionPanelOpen ? 'primary' : ''}`}
+              onClick={() => setProductionPanelOpen(prev => !prev)}
+              title="Toggle non-obscuring 12-shot production drawer"
+            >
+              <Activity size={13} /> Production
+            </button>
+          )}
+
           {webmExportBusy && (
             <button
               type="button"
@@ -1874,9 +2068,10 @@ export default function MotionStudio({
               onClick={handleCancelWebmExport}
               title="Cancel offline WebM export"
             >
-              <X size={13} /> Cancel
+              <X size={13} /> Cancel WebM ({webmExportProgress?.percent ?? 0}%)
             </button>
           )}
+
           <button
             type="button"
             className="motion-btn accent"
@@ -1889,7 +2084,17 @@ export default function MotionStudio({
         </div>
       </header>
 
-      {productionPanelOpen && session && <LastBroadcastProductionPanel project={project} session={session} onClose={() => setProductionPanelOpen(false)} />}
+      {productionPanelOpen && isLastBroadcast && (
+        <LastBroadcastProductionPanel
+          project={project}
+          session={session}
+          activeSceneId={activeScene.id}
+          onSelectScene={handleSelectShotScene}
+          onInspectionReady={handleLastBroadcastInspectionReady}
+          onRequireSignIn={onRequireSignIn}
+          onClose={() => setProductionPanelOpen(false)}
+        />
+      )}
 
       {/* Mobile Panel Switcher (visible <= 860px) */}
       <nav className="motion-mobile-tabs" aria-label="Motion Studio mobile workspace panels">
@@ -1926,7 +2131,9 @@ export default function MotionStudio({
       </nav>
 
       {/* Main 3-Column Studio Body */}
-      <div className={`motion-body mobile-panel-${mobilePanel}`}>
+      <div
+        className={`motion-body mobile-panel-${mobilePanel}${focusMode ? ' focus-mode' : ''}${!showDock ? ' hide-dock' : ''}${!showInspector ? ' hide-inspector' : ''}`}
+      >
         {/* Left Dock: Scenes | Layers | Blocks | Assets | Audio */}
         <aside className="motion-dock">
           <div className="motion-dock-tabs">
@@ -2258,9 +2465,19 @@ export default function MotionStudio({
               <>
                 <div className="motion-section-title">
                   <span>Multi-Track Audio Mixer</span>
-                  <button type="button" className="motion-btn primary" onClick={() => audioInputRef.current?.click()}>
-                    <Upload size={12} /> Add Audio
-                  </button>
+                  <div className="motion-row-actions">
+                    <button
+                      type="button"
+                      className="motion-btn primary"
+                      title="Generate synced Gemini voiceover and ducked documentary score"
+                      onClick={() => setVoiceoverModalOpen(true)}
+                    >
+                      <Mic size={12} /> Voiceover
+                    </button>
+                    <button type="button" className="motion-btn" onClick={() => audioInputRef.current?.click()}>
+                      <Upload size={12} /> Upload
+                    </button>
+                  </div>
                   <input
                     ref={audioInputRef}
                     type="file"
@@ -2274,7 +2491,7 @@ export default function MotionStudio({
                 </div>
                 {project.audioTracks.length === 0 ? (
                   <div className="motion-empty-hint">
-                    Upload voiceover, background music, or SFX clips (WAV/MP3/M4A/OGG). Clips mix cleanly into exported MP4 videos with volume and fade envelopes.
+                    Generate synced Gemini voiceover narration + an auto-ducked ambient documentary score in one click, or upload your own WAV/MP3/M4A clips.
                   </div>
                 ) : (
                   <div className="motion-list">
@@ -3873,7 +4090,7 @@ export default function MotionStudio({
       />
 
       <MotionProductionRunPanel
-        open={productionPanelOpen}
+        open={productionPanelOpen && !isLastBroadcast}
         onClose={() => setProductionPanelOpen(false)}
         project={project}
         session={session}
@@ -3897,6 +4114,18 @@ export default function MotionStudio({
         onRestyleWithAi={brief => {
           setAiInitialBrief(brief);
           setAiModalOpen(true);
+        }}
+      />
+
+      <MotionVoiceoverStudioModal
+        open={voiceoverModalOpen}
+        onClose={() => setVoiceoverModalOpen(false)}
+        project={project}
+        session={session}
+        onRequireSignIn={onRequireSignIn}
+        onApplyProject={nextProject => {
+          commitChange(() => ({ ...nextProject, id: project.id, updatedAt: new Date().toISOString() }));
+          setMediaRevision(r => r + 1);
         }}
       />
 

@@ -26,6 +26,7 @@ import { MOTION_2D_ASSET_REGISTRY, MOTION_3D_ASSET_REGISTRY } from '../src/lib/m
 import { resolveSemanticMotionAsset } from '../src/lib/motion/assetResolver';
 import { scoreMotionStoryboardDiversity, varyRepeatedCameraMoves } from '../src/lib/motion/motionDiversityScorer';
 import { claimDurableMotionAiJob, createDurableMotionAiJob, getDurableMotionAiJob, listRecoverableDurableMotionAiJobs, releaseDurableMotionAiJobLease, requestCancelDurableMotionAiJob, updateDurableMotionAiJob, type StoredMotionAiJob } from './motionAiJobStore';
+import { synthesizeProjectVoiceoverAndScore } from './motionVoiceoverEngine';
 
 /**
  * Default free-tier compatible Gemini 4 Flash model for Motion Studio creative direction.
@@ -2101,14 +2102,49 @@ class MotionAiJobManager {
         flagshipEditorialMode: item.brief.flagshipEditorialMode,
       });
 
+      let finalProject = compiled.project;
+      const audioWarnings: string[] = [];
+      const wantsVoiceover = item.brief.generateVoiceover === true && Boolean(process.env.GEMINI_API_KEY?.trim());
+      const wantsScore = Boolean(item.brief.scoreMood && item.brief.scoreMood !== 'none');
+
+      if (wantsVoiceover || wantsScore) {
+        if (await this.refreshCancellation(item)) return;
+        touch({
+          status: 'compiling',
+          progress: 90,
+          stepLabel: wantsVoiceover
+            ? 'Synthesizing synced Gemini voiceover narration & ducked documentary score…'
+            : 'Synthesizing documentary ambient score bed…',
+        });
+        await this.persist(item);
+        try {
+          const voiced = await synthesizeProjectVoiceoverAndScore(finalProject, {
+            voice: item.brief.voiceoverVoice ?? 'Charon',
+            scoreMood: item.brief.scoreMood ?? 'editorial-pulse',
+            language: item.brief.language,
+            narrationTone: item.brief.narrationTone,
+            includeVoiceover: wantsVoiceover,
+            includeScore: wantsScore,
+            autoFitSceneTiming: true,
+          });
+          finalProject = voiced.project;
+          audioWarnings.push(...voiced.warnings);
+        } catch (audioErr) {
+          audioWarnings.push(
+            `Voiceover/score synthesis skipped (${audioErr instanceof Error ? audioErr.message : 'audio error'}). You can generate it anytime in Voiceover Studio.`,
+          );
+        }
+      }
+
       if (await this.refreshCancellation(item)) return;
       touch({
         status: 'completed',
         progress: 100,
         stepLabel: 'Production ready inside Motion Studio',
-        project: compiled.project,
+        project: finalProject,
         warnings: [
           ...compiled.warnings,
+          ...audioWarnings,
           ...(failedIndices.length
             ? [`${failedIndices.length} scene SVG enrichment(s) used native parametric fallback visuals.`]
             : []),
@@ -2156,22 +2192,69 @@ class MotionAiJobManager {
 export const motionAiJobManager = new MotionAiJobManager();
 
 let motionAiRecoveryTimer: NodeJS.Timeout | null = null;
+let motionAiRecoveryRunning = false;
 
-/** Recover expired Firestore/SQLite checkpoints independently of client polling. */
-export function startMotionAiJobRecoveryLoop(intervalMs = 15_000): void {
-  if (motionAiRecoveryTimer) return;
-  const recover = () => {
-    void motionAiJobManager.recoverExpiredJobs().catch(error => {
-      console.error('Motion AI durable job recovery failed:', error instanceof Error ? error.message : error);
-    });
+/** Recover expired Firestore/SQLite checkpoints independently of client polling, with adaptive idle & quota backoff. */
+export function startMotionAiJobRecoveryLoop(intervalMs = Number(process.env.MOTION_AI_RECOVERY_POLL_MS ?? 60_000)): void {
+  if (motionAiRecoveryTimer || motionAiRecoveryRunning) return;
+  if (process.env.MOTION_AI_RECOVERY_ENABLED === 'false') return;
+  motionAiRecoveryRunning = true;
+  const baseIntervalMs = Math.max(15_000, intervalMs);
+  const maxIdleIntervalMs = Math.max(baseIntervalMs * 4, 300_000);
+  let idleStreak = 0;
+
+  const scheduleNext = (delayMs: number) => {
+    if (!motionAiRecoveryRunning) return;
+    motionAiRecoveryTimer = setTimeout(() => {
+      motionAiRecoveryTimer = null;
+      void runCycle();
+    }, Math.max(5_000, Math.round(delayMs)));
+    motionAiRecoveryTimer.unref?.();
   };
-  recover();
-  motionAiRecoveryTimer = setInterval(recover, Math.max(5_000, intervalMs));
-  motionAiRecoveryTimer.unref?.();
+
+  const runCycle = async () => {
+    if (!motionAiRecoveryRunning) return;
+    const {
+      getSubsystemCooldownRemainingMs,
+      recordFirestoreFailure,
+      recordFirestoreSuccess,
+    } = await import('./firestoreQuotaGuard');
+    const cooldownMs = getSubsystemCooldownRemainingMs('motion-ai-recovery');
+    if (cooldownMs > 0) {
+      scheduleNext(cooldownMs + 1_000);
+      return;
+    }
+    try {
+      const recovered = await motionAiJobManager.recoverExpiredJobs();
+      recordFirestoreSuccess('motion-ai-recovery');
+      if (recovered > 0) {
+        idleStreak = 0;
+        scheduleNext(baseIntervalMs);
+      } else {
+        idleStreak = Math.min(idleStreak + 1, 5);
+        const nextIdleMs = Math.min(maxIdleIntervalMs, baseIntervalMs * Math.pow(2, Math.min(idleStreak, 3)));
+        scheduleNext(nextIdleMs);
+      }
+    } catch (error) {
+      const failure = recordFirestoreFailure('motion-ai-recovery', error);
+      console.warn('Motion AI durable job recovery paused; backing off.', {
+        subsystem: 'motion-ai-recovery',
+        isQuota: failure.isQuota,
+        attempt: failure.attempt,
+        backoffMs: failure.backoffMs,
+        error: error instanceof Error ? error.message.slice(0, 300) : String(error),
+      });
+      scheduleNext(failure.backoffMs);
+    }
+  };
+
+  // Defer initial check so startup never spikes Firestore quota.
+  scheduleNext(10_000);
 }
 
 export function stopMotionAiJobRecoveryLoop(): void {
+  motionAiRecoveryRunning = false;
   if (!motionAiRecoveryTimer) return;
-  clearInterval(motionAiRecoveryTimer);
+  clearTimeout(motionAiRecoveryTimer);
   motionAiRecoveryTimer = null;
 }

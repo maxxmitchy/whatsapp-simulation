@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import type { MotionAiBrief, MotionAiJobSnapshot } from '../src/lib/motion/motionAiTypes';
+import { isFirestoreQuotaError, recordFirestoreRead } from './firestoreQuotaGuard';
 
 type StoredMotionAiJob = {
   userId: string; brief: MotionAiBrief; snapshot: MotionAiJobSnapshot;
@@ -99,7 +100,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let bearer = 'owner';
   if (!process.env.FIRESTORE_EMULATOR_HOST) { const client = await auth.getClient(); const token = await client.getAccessToken(); if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE'); bearer = token.token; }
   const response = await fetch(base() + path, { ...init, headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', ...init.headers } });
-  if (!response.ok) { const body = await response.json().catch(() => ({})) as { error?: { message?: string } }; const error = new Error(body.error?.message || `Firestore request failed (${response.status})`); Object.assign(error, { status: response.status }); throw error; }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { error?: { message?: string; status?: string } };
+    const error = new Error(body.error?.message || `Firestore request failed (${response.status})`) as Error & {
+      status?: number;
+      code?: string;
+      isQuotaError?: boolean;
+    };
+    error.status = response.status;
+    error.code = body.error?.status;
+    error.isQuotaError = response.status === 429 || body.error?.status === 'RESOURCE_EXHAUSTED' || isFirestoreQuotaError(error);
+    throw error;
+  }
   if (response.status === 204) return null as T;
   const text = await response.text(); return (text ? JSON.parse(text) : null) as T;
 }
@@ -293,19 +305,29 @@ export async function listRecoverableDurableMotionAiJobs(limit = 20): Promise<St
       .filter((job): job is StoredMotionAiJob => Boolean(job && isRecoverable(job)));
   }
 
+  const activeStatuses = ['queued', 'storyboarding', 'compiling', 'rendering'];
+  const rows = await request<Array<{ document?: FirestoreDoc }>>(':runQuery', {
+    method: 'POST',
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'serverMotionAiJobs' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'status' },
+            op: 'IN',
+            value: { arrayValue: { values: activeStatuses.map(stringValue => ({ stringValue })) } },
+          },
+        },
+        limit: boundedLimit,
+      },
+    }),
+  });
+  const docs = rows.map(row => row.document).filter((doc): doc is FirestoreDoc => Boolean(doc));
+  recordFirestoreRead('motion-ai-recovery', Math.max(1, docs.length));
   const jobs: StoredMotionAiJob[] = [];
-  let pageToken: string | undefined;
-  for (let page = 0; page < 3 && jobs.length < boundedLimit; page += 1) {
-    const query = new URLSearchParams({ pageSize: '100' });
-    if (pageToken) query.set('pageToken', pageToken);
-    const result = await request<{ documents?: FirestoreDoc[]; nextPageToken?: string }>(`/serverMotionAiJobs?${query.toString()}`);
-    for (const doc of result.documents ?? []) {
-      const decoded = decode(doc)?.job;
-      if (decoded && isRecoverable(decoded)) jobs.push(decoded);
-      if (jobs.length >= boundedLimit) break;
-    }
-    pageToken = result.nextPageToken;
-    if (!pageToken) break;
+  for (const doc of docs) {
+    const decoded = decode(doc)?.job;
+    if (decoded && isRecoverable(decoded)) jobs.push(decoded);
   }
   return jobs
     .sort((a, b) => a.snapshot.updatedAt.localeCompare(b.snapshot.updatedAt))

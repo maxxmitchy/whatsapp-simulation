@@ -14,10 +14,49 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
   process.env.NODE_ENV = 'test';
   const docs = new Map<string, { name: string; updateTime: string; fields: Record<string, { stringValue?: string }> }>();
   let version = 0;
+  let runQueryCount = 0;
+  let fullScanCount = 0;
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(String(input));
-    const path = decodeURIComponent(url.pathname.split('/documents')[1] || '');
     const method = init?.method || 'GET';
+    if (method === 'POST' && url.pathname.endsWith(':runQuery')) {
+      runQueryCount += 1;
+      const body = JSON.parse(String(init?.body || '{}')) as {
+        structuredQuery?: {
+          from?: Array<{ collectionId?: string }>;
+          where?: {
+            fieldFilter?: {
+              field?: { fieldPath?: string };
+              op?: string;
+              value?: { stringValue?: string; arrayValue?: { values?: Array<{ stringValue?: string }> } };
+            };
+          };
+          limit?: number;
+        };
+      };
+      const col = body.structuredQuery?.from?.[0]?.collectionId || 'serverMotionAiJobs';
+      const filter = body.structuredQuery?.where?.fieldFilter;
+      const fieldPath = filter?.field?.fieldPath;
+      const op = filter?.op;
+      const allowedValues = op === 'IN'
+        ? (filter?.value?.arrayValue?.values ?? []).map(v => v.stringValue).filter((v): v is string => typeof v === 'string')
+        : filter?.value?.stringValue
+          ? [filter.value.stringValue]
+          : null;
+      const limit = body.structuredQuery?.limit ?? 100;
+      const rows = [...docs.entries()]
+        .filter(([key]) => key.startsWith(`/${col}/`))
+        .map(([, value]) => value)
+        .filter(doc => {
+          if (!fieldPath || !allowedValues) return true;
+          const actual = doc.fields?.[fieldPath]?.stringValue;
+          return typeof actual === 'string' && allowedValues.includes(actual);
+        })
+        .slice(0, limit)
+        .map(document => ({ document }));
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }
+    const path = decodeURIComponent(url.pathname.split('/documents')[1] || '');
     const id = `${url.searchParams.get('documentId') ? path.replace(/\/$/, '') + '/' + url.searchParams.get('documentId') : path}`;
     const existing = docs.get(id);
     if (method === 'POST') {
@@ -27,6 +66,7 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
       return new Response(JSON.stringify(doc), { status: 200 });
     }
     if (method === 'GET' && path === '/serverMotionAiJobs') {
+      fullScanCount += 1;
       const documents = [...docs.entries()]
         .filter(([key]) => key.startsWith('/serverMotionAiJobs/'))
         .map(([, value]) => value);
@@ -96,6 +136,8 @@ test('Firestore Motion AI jobs persist, enforce ownership, and atomically lease 
     assert.equal(cancelled?.workerId, null, 'Cancellation immediately revokes the worker lease');
     assert.equal(await store.claimDurableMotionAiJob('owner-1', id, 'worker-d', 60_000), null, 'Cancelled jobs cannot be reclaimed');
     assert.equal((await store.getDurableMotionAiJob('owner-1', id))?.snapshot.status, 'cancelled');
+    assert.ok(runQueryCount >= 2, 'Expected indexed :runQuery calls for recoverable Motion AI jobs');
+    assert.equal(fullScanCount, 0, 'Expected zero full-collection scans on serverMotionAiJobs');
   } finally {
     globalThis.fetch = oldFetch;
     if (oldEmulator === undefined) delete process.env.FIRESTORE_EMULATOR_HOST; else process.env.FIRESTORE_EMULATOR_HOST = oldEmulator;

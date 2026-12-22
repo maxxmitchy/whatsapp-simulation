@@ -741,13 +741,18 @@ export default function App() {
   }, [view]);
   useEffect(() => {
     let cancelled = false;
-    void import('./lib/motion/motionProjectStorage').then(async ({ loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects }) => {
+    void import('./lib/motion/motionProjectStorage').then(async ({ loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects, ensureLastBroadcastInProjects }) => {
       const localProjects = loadLocalMotionProjects(firebaseSession?.uid);
       const featuredProjects = await loadFeaturedMotionProjects();
       if (cancelled) return;
       setMotionProjects(current => {
-        const merged = mergeMotionProjects(mergeMotionProjects(current, localProjects), featuredProjects);
-        if (!activeMotionId && featuredProjects.length) setActiveMotionId(featuredProjects[0].id);
+        const merged = ensureLastBroadcastInProjects(
+          mergeMotionProjects(mergeMotionProjects(current, localProjects), featuredProjects),
+        );
+        if (!activeMotionId && merged.length) {
+          const lb = merged.find(p => p.id === 'the-last-broadcast');
+          setActiveMotionId(lb ? lb.id : merged[0].id);
+        }
         return merged;
       });
     });
@@ -762,7 +767,7 @@ export default function App() {
     let cancelled = false;
     setMotionCloudLoaded(false);
     void (async () => {
-      const [{ listCloudMotionProjects }, { loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects, saveLocalMotionProjects }] = await Promise.all([
+      const [{ listCloudMotionProjects }, { loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects, saveLocalMotionProjects, ensureLastBroadcastInProjects }] = await Promise.all([
         import('./services/motionFirebase'),
         import('./lib/motion/motionProjectStorage'),
       ]);
@@ -773,13 +778,20 @@ export default function App() {
       if (cancelled) return;
       setMotionProjects(current => {
         const local = mergeMotionProjects(mergeMotionProjects(current, loadLocalMotionProjects(firebaseSession.uid)), featured);
-        const merged = mergeMotionProjects(local, cloud);
+        const merged = ensureLastBroadcastInProjects(mergeMotionProjects(local, cloud));
         saveLocalMotionProjects(merged, firebaseSession.uid);
         return merged;
       });
     })()
       .catch(error => {
-        if (!cancelled) notify(error instanceof Error ? `Motion Studio projects could not be synchronized: ${error.message}` : 'Motion Studio projects could not be synchronized.');
+        if (cancelled) return;
+        const msg = error instanceof Error ? error.message : '';
+        const isQuota = /quota|resource_exhausted|429/i.test(msg);
+        notify(
+          isQuota
+            ? 'Cloud project sync paused due to Firestore quota limits. Local Motion Studio projects (including The Last Broadcast) remain fully editable.'
+            : (msg ? `Motion Studio projects could not be synchronized: ${msg}` : 'Motion Studio projects could not be synchronized.'),
+        );
       })
       .finally(() => { if (!cancelled) setMotionCloudLoaded(true); });
     return () => { cancelled = true; };
@@ -788,10 +800,10 @@ export default function App() {
     if (view !== 'motion-editor') return;
     let cancelled = false;
     void (async () => {
-      const { loadLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
+      const { loadLocalMotionProjects, ensureLastBroadcastInProjects } = await import('./lib/motion/motionProjectStorage');
       if (cancelled) return;
       setMotionProjects(current => {
-        const base = current.length ? current : loadLocalMotionProjects(firebaseSession?.uid);
+        const base = ensureLastBroadcastInProjects(current.length ? current : loadLocalMotionProjects(firebaseSession?.uid));
         if (base.length) {
           setActiveMotionId(prev => (prev && base.some(p => p.id === prev) ? prev : base[0].id));
         }
@@ -2002,10 +2014,21 @@ export default function App() {
     navigate('motion-editor', project.id);
   };
   const createAndOpenMotionProject = async (preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'ai' | 'last-broadcast' = 'aurelia') => {
-    const { createMotionProjectByPreset, saveLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
+    if (preset === 'last-broadcast') {
+      const existing = motionProjects.find(item => item.id === 'the-last-broadcast');
+      if (existing) {
+        openMotionProject(existing);
+        return;
+      }
+    }
+    const { createMotionProjectByPreset, saveLocalMotionProjects, saveFeaturedMotionProject } = await import('./lib/motion/motionProjectStorage');
     const created = createMotionProjectByPreset(preset === 'ai' ? 'blank' : preset);
+    if (preset === 'last-broadcast') {
+      void saveFeaturedMotionProject(created);
+    }
     setMotionProjects(current => {
-      const next = [created, ...current];
+      const filtered = preset === 'last-broadcast' ? current.filter(item => item.id !== created.id) : current;
+      const next = [created, ...filtered];
       saveLocalMotionProjects(next, firebaseSession?.uid);
       return next;
     });
@@ -2047,7 +2070,12 @@ export default function App() {
       const next = current.some(item => item.id === nextProject.id)
         ? current.map(item => (item.id === nextProject.id ? nextProject : item))
         : [nextProject, ...current];
-      void import('./lib/motion/motionProjectStorage').then(({ saveLocalMotionProjects }) => saveLocalMotionProjects(next, firebaseSession?.uid));
+      void import('./lib/motion/motionProjectStorage').then(({ saveLocalMotionProjects, saveFeaturedMotionProject }) => {
+        saveLocalMotionProjects(next, firebaseSession?.uid);
+        if (nextProject.id === 'the-last-broadcast') {
+          void saveFeaturedMotionProject(nextProject);
+        }
+      });
       if (firebaseSession) {
         const saveKey = `${firebaseSession.uid}:${nextProject.id}`;
         const pendingTimer = motionSaveTimersRef.current.get(saveKey);
@@ -2056,8 +2084,13 @@ export default function App() {
           motionSaveTimersRef.current.delete(saveKey);
           void import('./services/motionFirebase')
             .then(({ saveCloudMotionProject }) => saveCloudMotionProject(firebaseSession, nextProject))
-            .catch(error => notify(error instanceof Error ? `Could not save Motion project: ${error.message}` : 'Could not save Motion project.'));
-        }, 800));
+            .catch(error => {
+              const msg = error instanceof Error ? error.message : '';
+              if (!/quota|resource_exhausted|429/i.test(msg)) {
+                notify(msg ? `Could not save Motion project: ${msg}` : 'Could not save Motion project.');
+              }
+            });
+        }, 1200));
       }
       return next;
     });

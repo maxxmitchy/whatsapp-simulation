@@ -9,12 +9,34 @@ function authHeaders(token: string): Record<string, string> {
   return headers;
 }
 
+import type {
+  LastBroadcastBlenderInspectionManifest,
+  LastBroadcastSourceStatus,
+} from '../lib/motion/lastBroadcastProduction';
+
+export type CreativeProductionApiError = Error & {
+  code?: string;
+  status?: number;
+  subsystem?: string;
+  retryAfterSec?: number;
+  missing?: string[];
+};
+
 async function parse<T>(response: Response): Promise<T> {
-  const payload = await response.json().catch(() => ({})) as { error?: string; message?: string };
+  const payload = await response.json().catch(() => ({})) as {
+    error?: string;
+    message?: string;
+    subsystem?: string;
+    retryAfterSec?: number;
+    missing?: string[];
+  };
   if (!response.ok) {
-    const error = new Error(payload.message ?? payload.error ?? `Creative production request failed (${response.status}).`) as Error & { code?: string; status?: number };
+    const error = new Error(payload.message ?? payload.error ?? `Creative production request failed (${response.status}).`) as CreativeProductionApiError;
     error.code = payload.error;
     error.status = response.status;
+    error.subsystem = payload.subsystem;
+    error.retryAfterSec = payload.retryAfterSec;
+    error.missing = payload.missing;
     throw error;
   }
   return payload as T;
@@ -128,5 +150,42 @@ export async function cancelCreativeProductionJob(jobId: string, token: string):
 export async function approveCreativeProductionJob(jobId: string, token: string, notes?: string): Promise<{ run: { runId: string; stage: string; approved: boolean; approvedBy?: string; approvedAt?: string } }> {
   return parse(await fetch(apiUrl(`/api/creative/production/jobs/${encodeURIComponent(jobId)}/approve`), {
     method: 'POST', headers: authHeaders(token), body: JSON.stringify({ notes }),
+  }));
+}
+
+/** Zero-Firestore, zero-Gemini read of the pinned Rev 10 Blender source status and any verified inspection manifest. */
+export async function getLastBroadcastSourceStatus(): Promise<LastBroadcastSourceStatus> {
+  return parse(await fetch(apiUrl('/api/creative/production/last-broadcast/source')));
+}
+
+/** Triggers server-side verification & Blender 5.2.5 inspection when R2 and Blender are configured. */
+export async function inspectLastBroadcastBlenderSource(token: string): Promise<{ manifest: LastBroadcastBlenderInspectionManifest }> {
+  return parse(await fetch(apiUrl('/api/creative/production/last-broadcast/inspect'), {
+    method: 'POST',
+    headers: authHeaders(token),
+  }));
+}
+
+export interface FirestoreDiagnosticsSnapshot {
+  anyCoolingDown: boolean;
+  totalQuotaHits: number;
+  subsystems: Array<{
+    subsystem: string;
+    consecutiveErrors: number;
+    quotaHits: number;
+    totalErrors: number;
+    readCount: number;
+    coolingDown: boolean;
+    cooldownRemainingMs: number;
+    nextAllowedAt: string | null;
+    lastErrorAt: string | null;
+    lastErrorMessage: string | null;
+    lastErrorCode: string | null;
+  }>;
+}
+
+export async function getFirestoreDiagnostics(token: string): Promise<FirestoreDiagnosticsSnapshot> {
+  return parse(await fetch(apiUrl('/api/system/firestore-diagnostics'), {
+    headers: authHeaders(token),
   }));
 }

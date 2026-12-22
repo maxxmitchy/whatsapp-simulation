@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { createDefaultShadow, type MotionLayer, type MotionProject } from '../../src/lib/motion/motionTypes';
 import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
-import { fsGetServerRecord, fsListServerRecords, fsSaveServerRecordCAS } from '../exportFirestoreStore';
+import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS } from '../exportFirestoreStore';
+import { getSubsystemCooldownRemainingMs, recordFirestoreFailure, recordFirestoreSuccess } from '../firestoreQuotaGuard';
 import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { renderMotionProjectOnServer } from '../motionServerRenderer';
 import { readHostedBlenderShotMetadata, renderHostedBlenderSceneShot } from './hostedBlenderSceneRenderer';
@@ -231,7 +232,8 @@ export function buildProductionFinalExportProject(run: ProductionRunRecord): Mot
     const item = shots.find(candidate => candidate.scene.id === scene.id);
     if (!item?.shot) throw new Error('BLENDER_FINAL_SEQUENCE_SCENE_MISSING: ' + scene.id);
     const checkpoint = run.sceneCheckpoints[scene.id];
-    if (!checkpoint?.artifactUri || !checkpoint.artifactHash || !Number.isSafeInteger(checkpoint.artifactByteLength) || (checkpoint.artifactByteLength ?? 0) <= 0) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_METADATA_INCOMPLETE: ' + scene.id);
+    if (!checkpoint?.artifactUri) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_MISSING: ' + scene.id);
+    if (!checkpoint.artifactHash || !Number.isSafeInteger(checkpoint.artifactByteLength) || (checkpoint.artifactByteLength ?? 0) <= 0) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_METADATA_INCOMPLETE: ' + scene.id);
     if (!checkpoint.artifactUri.startsWith('r2://')) throw new Error('BLENDER_FINAL_SEQUENCE_REQUIRES_R2_ARTIFACTS');
     const objectKey = checkpoint.artifactUri.slice('r2://'.length);
     const ownerPrefix = 'users/' + safeSegment(run.ownerUserId ?? '', 'user') + '/production/' + safeSegment(run.runId) + '/scenes/' + run.revisionHash + '/' + safeSegment(scene.id) + '/';
@@ -399,7 +401,7 @@ export class ProductionOrchestrator {
       if (cancelCheckBusy || runCancelled) return;
       cancelCheckBusy = true;
       void Promise.resolve(this.checkpoints.getRun(task.parentJobId)).then(current => { if (!current || current.cancelled || current.stage === 'cancelled') runCancelled = true; }).catch(() => undefined).finally(() => { cancelCheckBusy = false; });
-    }, 1_000);
+    }, 8_000);
     cancelCheckTimer.unref?.();
     const renewTimer = setInterval(() => {
       if (renewalBusy || !leaseOwned) return;
@@ -641,7 +643,13 @@ export async function reconcileProductionSceneArtifactJournal(
 ): Promise<SceneArtifactReconciliationReport> {
   const now = (options.now ?? Date.now)();
   const orphanAfterMs = Math.max(60 * 60 * 1000, options.orphanAfterMs ?? 24 * 60 * 60 * 1000);
-  const records = await fsListServerRecords<Record<string, unknown>>('serverProductionSceneArtifacts', 1000);
+  const records = await fsListServerRecordsByInFilter<Record<string, unknown>>(
+    'serverProductionSceneArtifacts',
+    'state',
+    ['written', 'orphan-candidate'],
+    100,
+    'production-checkpoints',
+  );
   const report: SceneArtifactReconciliationReport = { inspected: records.length, linked: 0, pending: 0, missing: 0, orphanCandidates: 0 };
 
   for (const record of records) {
@@ -723,18 +731,43 @@ export function startProductionWorkerLoop(
   orchestrator: ProductionOrchestrator,
   options: { intervalMs?: number; concurrency?: number; workerId?: string } = {},
 ): { stop: () => void; tick: () => Promise<void> } {
-  const intervalMs = Math.max(1000, options.intervalMs ?? Number(process.env.PRODUCTION_WORKER_POLL_MS ?? 3000));
+  const intervalMs = Math.max(2_000, options.intervalMs ?? Number(process.env.PRODUCTION_WORKER_POLL_MS ?? 5_000));
+  const maxIdleIntervalMs = Math.max(intervalMs * 6, 60_000);
   const concurrency = Math.max(1, Math.min(8, options.concurrency ?? Number(process.env.PRODUCTION_SCENE_WORKER_CONCURRENCY ?? 2)));
   const workerId = options.workerId ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
   let active = false;
+  let stopped = false;
+  let idleStreak = 0;
   let timer: NodeJS.Timeout | null = null;
   let lastJournalReconcileAt = 0;
+
+  const scheduleNext = (delayMs: number) => {
+    if (stopped) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      void runScheduledTick();
+    }, Math.max(1_000, Math.round(delayMs)));
+    timer.unref?.();
+  };
+
   const tick = async () => {
     if (active) return;
+    const cooldownMs = getSubsystemCooldownRemainingMs('production-worker');
+    if (cooldownMs > 0) return;
     active = true;
     try {
-      await Promise.all(Array.from({ length: concurrency }, (_, index) => orchestrator.processNextScene(`${workerId}-${index}`)));
+      const results = await Promise.all(
+        Array.from({ length: concurrency }, (_, index) => orchestrator.processNextScene(`${workerId}-${index}`)),
+      );
+      const processedAny = results.some(Boolean);
       await orchestrator.finalizeReadyRuns(`${workerId}-finalize`);
+      recordFirestoreSuccess('production-worker');
+      if (processedAny) {
+        idleStreak = 0;
+      } else {
+        idleStreak = Math.min(idleStreak + 1, 5);
+      }
       const now = Date.now();
       if (now - lastJournalReconcileAt >= 15 * 60 * 1000) {
         lastJournalReconcileAt = now;
@@ -744,25 +777,53 @@ export function startProductionWorkerLoop(
             console.info('Production scene artifact journal reconciled.', report);
           }
         } catch (error) {
+          recordFirestoreFailure('production-checkpoints', error);
           console.warn('Production scene artifact journal reconciliation deferred.', {
+            subsystem: 'production-checkpoints',
             error: error instanceof Error ? error.message.slice(0, 300) : String(error),
           });
         }
       }
     } catch (error) {
-      console.warn('Production worker poll failed; durable tasks will be retried.', {
+      const failure = recordFirestoreFailure('production-worker', error);
+      console.warn('Production worker poll failed; backing off.', {
+        subsystem: 'production-worker',
+        isQuota: failure.isQuota,
+        attempt: failure.attempt,
+        backoffMs: failure.backoffMs,
         error: error instanceof Error ? error.message.slice(0, 400) : String(error),
       });
     } finally {
       active = false;
     }
   };
-  const startup = setTimeout(() => { void tick(); }, 1500);
-  startup.unref?.();
-  timer = setInterval(() => { void tick(); }, intervalMs);
-  timer.unref?.();
+
+  const runScheduledTick = async () => {
+    if (stopped) return;
+    const cooldownMs = getSubsystemCooldownRemainingMs('production-worker');
+    if (cooldownMs > 0) {
+      scheduleNext(cooldownMs + 1_000);
+      return;
+    }
+    await tick();
+    const afterCooldownMs = getSubsystemCooldownRemainingMs('production-worker');
+    if (afterCooldownMs > 0) {
+      scheduleNext(afterCooldownMs + 1_000);
+      return;
+    }
+    const nextIdleDelay = idleStreak === 0
+      ? intervalMs
+      : Math.min(maxIdleIntervalMs, intervalMs * Math.pow(2, Math.min(idleStreak, 3)));
+    scheduleNext(nextIdleDelay);
+  };
+
+  scheduleNext(2_000);
   return {
-    stop: () => { clearTimeout(startup); if (timer) clearInterval(timer); timer = null; },
+    stop: () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+    },
     tick,
   };
 }

@@ -1009,29 +1009,81 @@ export async function processNextClaimedExportJob(options?: {
 
 let workerConsecutiveErrors = 0;
 let workerNextRetryAtMs = 0;
+let workerIdleStreak = 0;
+let exportWorkerLoopRunning = false;
+let exportWorkerBaseIntervalMs = 15_000;
+
+function scheduleExportWorkerTick(delayMs: number): void {
+  if (!exportWorkerLoopRunning) return;
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  pollTimer = setTimeout(() => {
+    pollTimer = null;
+    triggerLocalWorkerPump();
+  }, Math.max(2_000, Math.round(delayMs)));
+  pollTimer.unref?.();
+}
 
 function triggerLocalWorkerPump(): void {
   if (autoWorkerPausedForTest) return;
   if (pumpActive) return;
-  if (workerNextRetryAtMs > Date.now()) return;
+  if (workerNextRetryAtMs > Date.now()) {
+    if (exportWorkerLoopRunning) scheduleExportWorkerTick(workerNextRetryAtMs - Date.now() + 500);
+    return;
+  }
   pumpActive = true;
   void (async () => {
+    const {
+      getSubsystemCooldownRemainingMs,
+      recordFirestoreFailure,
+      recordFirestoreSuccess,
+    } = await import('./firestoreQuotaGuard');
+
+    const cooldownMs = getSubsystemCooldownRemainingMs('export-worker');
+    if (cooldownMs > 0) {
+      workerNextRetryAtMs = Date.now() + cooldownMs;
+      pumpActive = false;
+      if (exportWorkerLoopRunning) scheduleExportWorkerTick(cooldownMs + 500);
+      return;
+    }
+
+    let processedAny = false;
     try {
       while (!autoWorkerPausedForTest) {
         const res = await processNextClaimedExportJob();
         workerConsecutiveErrors = 0;
         workerNextRetryAtMs = 0;
+        recordFirestoreSuccess('export-worker');
         if (!res.processed) break;
+        processedAny = true;
+      }
+      if (processedAny) {
+        workerIdleStreak = 0;
+      } else {
+        workerIdleStreak = Math.min(workerIdleStreak + 1, 5);
+      }
+      if (exportWorkerLoopRunning) {
+        const nextDelay = processedAny
+          ? exportWorkerBaseIntervalMs
+          : Math.min(180_000, exportWorkerBaseIntervalMs * Math.pow(2, Math.min(workerIdleStreak, 3)));
+        scheduleExportWorkerTick(nextDelay);
       }
     } catch (error) {
-      workerConsecutiveErrors = Math.min(workerConsecutiveErrors + 1, 6);
-      const backoffMs = Math.min(60_000, 3_000 * (2 ** (workerConsecutiveErrors - 1)));
-      workerNextRetryAtMs = Date.now() + backoffMs;
+      const failure = recordFirestoreFailure('export-worker', error);
+      workerConsecutiveErrors = failure.attempt;
+      workerNextRetryAtMs = failure.nextAllowedAtMs;
       console.warn('Background export worker poll failed; backing off.', {
-        attempt: workerConsecutiveErrors,
-        backoffMs,
+        subsystem: 'export-worker',
+        isQuota: failure.isQuota,
+        attempt: failure.attempt,
+        backoffMs: failure.backoffMs,
         error: error instanceof Error ? error.message.slice(0, 300) : String(error),
       });
+      if (exportWorkerLoopRunning) {
+        scheduleExportWorkerTick(failure.backoffMs);
+      }
     } finally {
       pumpActive = false;
     }
@@ -1039,29 +1091,28 @@ function triggerLocalWorkerPump(): void {
 }
 
 /**
- * Starts periodic durable-queue polling so jobs created on another Cloud Run
- * instance or orphaned after a container crash/restart are automatically recovered.
+ * Starts adaptive durable-queue polling so jobs created on another Cloud Run
+ * instance or orphaned after a container crash/restart are automatically recovered
+ * without burning Firestore quota when idle or rate-limited.
  */
-export function startExportWorkerLoop(intervalMs = Number(process.env.EXPORT_WORKER_POLL_MS ?? 10_000)): void {
-  if (pollTimer) return;
+export function startExportWorkerLoop(intervalMs = Number(process.env.EXPORT_WORKER_POLL_MS ?? 15_000)): void {
+  if (exportWorkerLoopRunning) return;
+  exportWorkerLoopRunning = true;
+  exportWorkerBaseIntervalMs = Math.max(5_000, intervalMs);
+  workerIdleStreak = 0;
   // Defer initial poll slightly so server listen/health checks are never slowed by startup I/O.
-  const startupDelay = setTimeout(() => {
-    triggerLocalWorkerPump();
-  }, 1500);
-  startupDelay.unref?.();
-  pollTimer = setInterval(() => {
-    triggerLocalWorkerPump();
-  }, Math.max(2000, intervalMs));
-  pollTimer.unref?.();
+  scheduleExportWorkerTick(3_000);
 }
 
 export function stopExportWorkerLoop(): void {
+  exportWorkerLoopRunning = false;
   if (pollTimer) {
-    clearInterval(pollTimer);
+    clearTimeout(pollTimer);
     pollTimer = null;
   }
   workerConsecutiveErrors = 0;
   workerNextRetryAtMs = 0;
+  workerIdleStreak = 0;
 }
 
 async function dispatchJobExecution(jobId: string): Promise<void> {

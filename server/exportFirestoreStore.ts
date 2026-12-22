@@ -5,6 +5,7 @@ import type {
   ExportUploadRecord,
   PersistentExportRecord,
 } from './exportStore';
+import { isFirestoreQuotaError, recordFirestoreRead, type FirestoreSubsystem } from './firestoreQuotaGuard';
 
 type FirestoreDoc = {
   name: string;
@@ -58,9 +59,11 @@ async function fsRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
     const err = new Error(body.error?.message ?? `Firestore export store error (${response.status})`) as Error & {
       status?: number;
       code?: string;
+      isQuotaError?: boolean;
     };
     err.status = response.status;
     err.code = body.error?.status;
+    err.isQuotaError = response.status === 429 || body.error?.status === 'RESOURCE_EXHAUSTED' || isFirestoreQuotaError(err);
     throw err;
   }
   if (response.status === 204 || init.method === 'DELETE') return null as T;
@@ -99,7 +102,24 @@ export function encodeFirestoreSafeRecord(record: Record<string, unknown>): {
     fields.payloadJson = { stringValue: json };
   }
 
-  for (const key of ['userId', 'status', 'idempotencyKey', 'workerId', 'leaseExpiresAt', 'updatedAt', 'startedAt', 'createdAt', 'expiresAt', 'cancelRequestedAt']) {
+  for (const key of [
+    'userId',
+    'ownerUserId',
+    'parentJobId',
+    'projectId',
+    'sceneId',
+    'status',
+    'stage',
+    'state',
+    'idempotencyKey',
+    'workerId',
+    'leaseExpiresAt',
+    'updatedAt',
+    'startedAt',
+    'createdAt',
+    'expiresAt',
+    'cancelRequestedAt',
+  ]) {
     const val = record[key];
     if (typeof val === 'string') {
       fields[key] = { stringValue: val };
@@ -182,17 +202,28 @@ function normalizeFirestoreCollectionPath(collectionPath: string): string {
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }
 
-async function listCollectionDocs(collectionPath: string, pageSize = 200): Promise<FirestoreDoc[]> {
+async function listCollectionDocs(
+  collectionPath: string,
+  pageSize = 50,
+  maxDocs = 200,
+  subsystem: FirestoreSubsystem = 'unknown',
+): Promise<FirestoreDoc[]> {
   const documents: FirestoreDoc[] = [];
   let pageToken: string | undefined;
+  const boundedMax = Math.max(1, Math.min(2000, Math.floor(maxDocs)));
+  const boundedPageSize = Math.max(1, Math.min(boundedMax, Math.min(200, Math.floor(pageSize))));
   try {
     do {
-      const query = new URLSearchParams({ pageSize: String(Math.max(1, Math.min(1000, pageSize))) });
+      const remaining = boundedMax - documents.length;
+      if (remaining <= 0) break;
+      const query = new URLSearchParams({ pageSize: String(Math.min(boundedPageSize, remaining)) });
       if (pageToken) query.set('pageToken', pageToken);
       const result = await fsRequest<{ documents?: FirestoreDoc[]; nextPageToken?: string }>(`${collectionPath}?${query.toString()}`);
-      documents.push(...(result.documents ?? []));
+      const batch = result.documents ?? [];
+      recordFirestoreRead(subsystem, Math.max(1, batch.length));
+      documents.push(...batch);
       pageToken = result.nextPageToken;
-    } while (pageToken && documents.length < 10_000);
+    } while (pageToken && documents.length < boundedMax);
     return documents;
   } catch (err) {
     if ((err as { status?: number })?.status === 404) return [];
@@ -298,13 +329,25 @@ export async function fsSaveServerRecordCAS(
   }
 }
 
-export async function fsListServerRecords<T>(collectionPath: string, pageSize = 1000): Promise<T[]> {
-  const docs = await listCollectionDocs(normalizeFirestoreCollectionPath(collectionPath), Math.max(1, Math.min(1000, pageSize)));
+export async function fsListServerRecords<T>(collectionPath: string, limit = 100): Promise<T[]> {
+  const boundedLimit = Math.max(1, Math.min(500, Math.floor(limit)));
+  const docs = await listCollectionDocs(
+    normalizeFirestoreCollectionPath(collectionPath),
+    Math.min(100, boundedLimit),
+    boundedLimit,
+    'production-checkpoints',
+  );
   return docs.map(doc => decodeFirestoreSafeRecord<T>(doc)).filter((value): value is T => value !== null);
 }
 
 /** Query server records by an indexed top-level identity field instead of scanning the collection. */
-export async function fsListServerRecordsByStringField<T>(collectionPath: string, fieldPath: string, value: string, limit = 25): Promise<T[]> {
+export async function fsListServerRecordsByStringField<T>(
+  collectionPath: string,
+  fieldPath: string,
+  value: string,
+  limit = 25,
+  subsystem: FirestoreSubsystem = 'production-history',
+): Promise<T[]> {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(fieldPath)) throw new Error('FIRESTORE_QUERY_FIELD_INVALID');
   const normalized = normalizeFirestoreCollectionPath(collectionPath);
   const segments = normalized.split('/').filter(Boolean);
@@ -316,7 +359,62 @@ export async function fsListServerRecordsByStringField<T>(collectionPath: string
     method: 'POST',
     body: JSON.stringify({ structuredQuery: { from: [{ collectionId }], where: { fieldFilter: { field: { fieldPath }, op: 'EQUAL', value: { stringValue: value } } }, limit: boundedLimit } }),
   });
+  recordFirestoreRead(subsystem, Math.max(1, rows.filter(r => r.document).length));
   return rows.map(row => decodeFirestoreSafeRecord<T>(row.document ?? null)).filter((item): item is T => item !== null);
+}
+
+/** Query server records with a single-field IN filter (uses automatic single-field indexes, avoiding collection scans). */
+export async function fsListServerRecordsWithDocByInFilter<T>(
+  collectionPath: string,
+  fieldPath: string,
+  values: string[],
+  limit = 25,
+  subsystem: FirestoreSubsystem = 'production-worker',
+): Promise<Array<{ doc: FirestoreDoc; value: T }>> {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(fieldPath)) throw new Error('FIRESTORE_QUERY_FIELD_INVALID');
+  const uniqueValues = Array.from(new Set(values.filter(v => typeof v === 'string' && v.length > 0))).slice(0, 10);
+  if (uniqueValues.length === 0) return [];
+  const normalized = normalizeFirestoreCollectionPath(collectionPath);
+  const segments = normalized.split('/').filter(Boolean);
+  const collectionId = segments.at(-1);
+  if (!collectionId) throw new Error('FIRESTORE_COLLECTION_PATH_INVALID');
+  const parentPath = segments.length > 1 ? '/' + segments.slice(0, -1).join('/') : '';
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const rows = await fsRequest<Array<{ document?: FirestoreDoc }>>(parentPath + ':runQuery', {
+    method: 'POST',
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath },
+            op: 'IN',
+            value: { arrayValue: { values: uniqueValues.map(stringValue => ({ stringValue })) } },
+          },
+        },
+        limit: boundedLimit,
+      },
+    }),
+  });
+  const docs = rows.map(row => row.document).filter((doc): doc is FirestoreDoc => Boolean(doc));
+  recordFirestoreRead(subsystem, Math.max(1, docs.length));
+  const out: Array<{ doc: FirestoreDoc; value: T }> = [];
+  for (const doc of docs) {
+    const decoded = decodeFirestoreSafeRecord<T>(doc);
+    if (decoded !== null) out.push({ doc, value: decoded });
+  }
+  return out;
+}
+
+export async function fsListServerRecordsByInFilter<T>(
+  collectionPath: string,
+  fieldPath: string,
+  values: string[],
+  limit = 25,
+  subsystem: FirestoreSubsystem = 'production-worker',
+): Promise<T[]> {
+  const matched = await fsListServerRecordsWithDocByInFilter<T>(collectionPath, fieldPath, values, limit, subsystem);
+  return matched.map(entry => entry.value);
 }
 
 export async function fsUpsertExportJob(job: ExportJobRecord): Promise<void> {
@@ -330,35 +428,54 @@ export async function fsUpsertExportJob(job: ExportJobRecord): Promise<void> {
 
 export async function fsGetExportJobById(jobId: string): Promise<ExportJobRecord | null> {
   const doc = await getDocument(`/serverExportJobs/${encodeURIComponent(jobId)}`);
+  recordFirestoreRead('export-history', 1);
   return decodeJsonRecord<ExportJobRecord>(doc);
 }
 
 export async function fsListUserExportJobs(userId: string, limit = 25): Promise<ExportJobRecord[]> {
-  const docs = await listCollectionDocs(`/users/${encodeURIComponent(userId)}/exportJobs`, Math.max(limit, 50));
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const docs = await listCollectionDocs(
+    `/users/${encodeURIComponent(userId)}/exportJobs`,
+    boundedLimit,
+    boundedLimit,
+    'export-history',
+  );
   return docs
     .map(doc => decodeJsonRecord<ExportJobRecord>(doc))
     .filter((item): item is ExportJobRecord => Boolean(item && item.userId === userId))
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-    .slice(0, limit);
+    .slice(0, boundedLimit);
 }
 
 export async function fsFindExportJobByIdempotency(userId: string, idempotencyKey: string): Promise<ExportJobRecord | null> {
-  const jobs = await fsListUserExportJobs(userId, 100);
-  return jobs.find(j => j.idempotencyKey === idempotencyKey && j.status !== 'failed' && j.status !== 'cancelled') ?? null;
+  const matches = await fsListServerRecordsByStringField<ExportJobRecord>(
+    `/users/${encodeURIComponent(userId)}/exportJobs`,
+    'idempotencyKey',
+    idempotencyKey,
+    10,
+    'export-history',
+  );
+  return matches.find(j => j.userId === userId && j.idempotencyKey === idempotencyKey && j.status !== 'failed' && j.status !== 'cancelled') ?? null;
 }
 
 /**
  * Atomic compare-and-swap distributed job claim using Firestore `currentDocument.updateTime`.
- * Even when multiple Cloud Run instances poll simultaneously, only ONE instance wins the lease.
+ * Uses an indexed status IN query so completed/failed/cancelled history is never scanned.
  */
 export async function fsClaimNextQueuedJob(workerId: string, leaseDurationMs: number): Promise<ExportJobRecord | null> {
-  const docs = await listCollectionDocs('/serverExportJobs', 100);
+  const activeEntries = await fsListServerRecordsWithDocByInFilter<ExportJobRecord>(
+    '/serverExportJobs',
+    'status',
+    ['queued', 'rendering', 'converting', 'validating', 'saving'],
+    25,
+    'export-worker',
+  );
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const leaseExpiresAt = new Date(nowMs + leaseDurationMs).toISOString();
 
-  const candidates = docs
-    .map(doc => ({ doc, job: decodeJsonRecord<ExportJobRecord>(doc) }))
+  const candidates = activeEntries
+    .map(({ doc, value }) => ({ doc, job: value }))
     .filter((item): item is { doc: FirestoreDoc; job: ExportJobRecord } => {
       if (!item.job) return false;
       if (item.job.cancelRequestedAt) return false;
@@ -450,19 +567,28 @@ export async function fsGetExportUploadById(uploadId: string): Promise<ExportUpl
 }
 
 export async function fsFindExportUploadByIdempotency(userId: string, idempotencyKey: string): Promise<ExportUploadRecord | null> {
-  const docs = await listCollectionDocs('/serverExportUploads', 100);
-  const matches = docs
-    .map(doc => decodeJsonRecord<ExportUploadRecord>(doc))
-    .filter((u): u is ExportUploadRecord => Boolean(u && u.userId === userId && u.idempotencyKey === idempotencyKey && u.status !== 'aborted'))
+  const matches = await fsListServerRecordsByStringField<ExportUploadRecord>(
+    '/serverExportUploads',
+    'idempotencyKey',
+    idempotencyKey,
+    10,
+    'export-uploads',
+  );
+  const filtered = matches
+    .filter(u => u.userId === userId && u.idempotencyKey === idempotencyKey && u.status !== 'aborted')
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return matches[0] ?? null;
+  return filtered[0] ?? null;
 }
 
 export async function fsListExpiredExportUploads(nowIso: string): Promise<ExportUploadRecord[]> {
-  const docs = await listCollectionDocs('/serverExportUploads', 100);
-  return docs
-    .map(doc => decodeJsonRecord<ExportUploadRecord>(doc))
-    .filter((u): u is ExportUploadRecord => Boolean(u && u.status === 'uploading' && u.expiresAt < nowIso));
+  const uploading = await fsListServerRecordsByStringField<ExportUploadRecord>(
+    '/serverExportUploads',
+    'status',
+    'uploading',
+    50,
+    'export-uploads',
+  );
+  return uploading.filter(u => u.status === 'uploading' && u.expiresAt < nowIso);
 }
 
 export async function fsInsertPersistentExport(record: PersistentExportRecord): Promise<void> {
@@ -474,12 +600,18 @@ export async function fsInsertPersistentExport(record: PersistentExportRecord): 
 }
 
 export async function fsListUserPersistentExports(userId: string, limit = 100): Promise<PersistentExportRecord[]> {
-  const docs = await listCollectionDocs(`/users/${encodeURIComponent(userId)}/exports`, Math.max(limit, 100));
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const docs = await listCollectionDocs(
+    `/users/${encodeURIComponent(userId)}/exports`,
+    boundedLimit,
+    boundedLimit,
+    'export-history',
+  );
   return docs
     .map(doc => decodeJsonRecord<PersistentExportRecord>(doc))
     .filter((item): item is PersistentExportRecord => Boolean(item && item.userId === userId))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, limit);
+    .slice(0, boundedLimit);
 }
 
 export async function fsGetPersistentExportById(exportId: string): Promise<PersistentExportRecord | null> {

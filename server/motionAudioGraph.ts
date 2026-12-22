@@ -5,6 +5,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { getSceneTimeRanges } from '../src/lib/motion/motionTimeline';
 import type { MotionAudioTrack, MotionLayer, MotionProject } from '../src/lib/motion/motionTypes';
 import { MotionExportValidationError } from './motionLimits';
+import { GENERATED_AUDIO_URL_PREFIX, resolveGeneratedMotionAudioPath } from './motionVoiceoverEngine';
 import { downloadR2ObjectToFile } from './r2';
 
 export interface ResolvedMediaFile {
@@ -244,30 +245,46 @@ export async function resolveMotionMediaBundle(params: {
       } catch {
         throw new MotionExportValidationError('MOTION_MEDIA_ASSET_UNAVAILABLE', `Media asset "${opts.label}" has an invalid local path.`, 422);
       }
-      if (!decodedLocalPath.startsWith('/assets/motion/showcases/') || decodedLocalPath.includes('\\') || decodedLocalPath.includes('\0') || decodedLocalPath.split('/').includes('..')) {
-        throw new MotionExportValidationError(
-          'MOTION_MEDIA_ASSET_UNAVAILABLE',
-          `Media asset "${opts.label}" is not an approved bundled showcase asset.`,
-          422,
-        );
-      }
-      const publicRoot = resolve(process.cwd(), 'public');
-      const showcaseRoot = resolve(publicRoot, 'assets/motion/showcases');
-      const sourcePath = resolve(publicRoot, `.${decodedLocalPath}`);
-      if (!sourcePath.startsWith(`${showcaseRoot}${sep}`) || !existsSync(sourcePath) || !statSync(sourcePath).isFile()) {
-        throw new MotionExportValidationError(
-          'MOTION_MEDIA_ASSET_UNAVAILABLE',
-          `Bundled showcase asset "${opts.label}" could not be found.`,
-          422,
-        );
-      }
-      const resolvedSourcePath = realpathSync(sourcePath);
-      if (!resolvedSourcePath.startsWith(`${showcaseRoot}${sep}`)) {
-        throw new MotionExportValidationError(
-          'MOTION_MEDIA_ASSET_UNAVAILABLE',
-          `Bundled showcase asset "${opts.label}" resolves outside the approved asset directory.`,
-          422,
-        );
+      let resolvedSourcePath: string;
+      let sourcePath: string;
+      if (decodedLocalPath.startsWith(GENERATED_AUDIO_URL_PREFIX)) {
+        const fileName = decodedLocalPath.slice(GENERATED_AUDIO_URL_PREFIX.length);
+        const audioPath = resolveGeneratedMotionAudioPath(fileName);
+        if (!audioPath) {
+          throw new MotionExportValidationError(
+            'MOTION_MEDIA_ASSET_UNAVAILABLE',
+            `Generated voiceover/score asset "${opts.label}" is no longer cached on the render worker. Regenerate voiceover and retry export.`,
+            422,
+          );
+        }
+        sourcePath = audioPath;
+        resolvedSourcePath = audioPath;
+      } else {
+        if (!decodedLocalPath.startsWith('/assets/motion/showcases/') || decodedLocalPath.includes('\\') || decodedLocalPath.includes('\0') || decodedLocalPath.split('/').includes('..')) {
+          throw new MotionExportValidationError(
+            'MOTION_MEDIA_ASSET_UNAVAILABLE',
+            `Media asset "${opts.label}" is not an approved bundled showcase asset.`,
+            422,
+          );
+        }
+        const publicRoot = resolve(process.cwd(), 'public');
+        const showcaseRoot = resolve(publicRoot, 'assets/motion/showcases');
+        sourcePath = resolve(publicRoot, `.${decodedLocalPath}`);
+        if (!sourcePath.startsWith(`${showcaseRoot}${sep}`) || !existsSync(sourcePath) || !statSync(sourcePath).isFile()) {
+          throw new MotionExportValidationError(
+            'MOTION_MEDIA_ASSET_UNAVAILABLE',
+            `Bundled showcase asset "${opts.label}" could not be found.`,
+            422,
+          );
+        }
+        resolvedSourcePath = realpathSync(sourcePath);
+        if (!resolvedSourcePath.startsWith(`${showcaseRoot}${sep}`)) {
+          throw new MotionExportValidationError(
+            'MOTION_MEDIA_ASSET_UNAVAILABLE',
+            `Bundled showcase asset "${opts.label}" resolves outside the approved asset directory.`,
+            422,
+          );
+        }
       }
       const size = statSync(resolvedSourcePath).size;
       if (size <= 0 || size > MAX_ASSET_BYTES) {
@@ -412,12 +429,15 @@ export async function resolveMotionMediaBundle(params: {
         : linked?.dataUrl?.startsWith('data:')
           ? linked.dataUrl
           : undefined;
+    const candidateLocal = track.src || linked?.localUrl;
+    const localPath = candidateLocal?.startsWith(GENERATED_AUDIO_URL_PREFIX) ? candidateLocal : undefined;
     const file = await ensureDownloaded({
       label,
       objectKey,
       dataUrl,
+      localPath,
       fallbackMime: linked?.mimeType || 'audio/wav',
-      lookupKeys: [objectKey, track.assetId, track.id],
+      lookupKeys: [objectKey, track.assetId, track.id, localPath],
     });
     audioTrackInputs.push({ track, filePath: file.filePath });
   };

@@ -4,12 +4,17 @@ import {
   createPaperCutoutDocumentaryTemplate,
 } from './motionTemplates';
 import { createPremiumHeadphoneRealismProject } from './motionRealismDemoStories';
-import { createLastBroadcastMotionProject, isLastBroadcastProject } from './lastBroadcastProduction';
+import {
+  createLastBroadcastMotionProject,
+  ensureLastBroadcastProjectIntegrity,
+  isLastBroadcastProject,
+  LAST_BROADCAST_PROJECT_ID,
+} from './lastBroadcastProduction';
 
 export const MOTION_LOCAL_STORAGE_KEY = 'conversation-studio:motion-projects:v1';
 const LAST_BROADCAST_IDB_DB = 'conversation-studio-motion';
 const LAST_BROADCAST_IDB_STORE = 'featured-projects';
-const LAST_BROADCAST_IDB_KEY = 'the-last-broadcast';
+const LAST_BROADCAST_IDB_KEY = LAST_BROADCAST_PROJECT_ID;
 
 function openMotionProjectDatabase(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null);
@@ -33,7 +38,11 @@ export async function loadFeaturedMotionProjects(): Promise<MotionProject[]> {
     request.onsuccess = () => {
       const checked = MotionProjectSchema.safeParse(request.result);
       db.close();
-      resolve(checked.success ? [checked.data as unknown as MotionProject] : []);
+      if (!checked.success) {
+        resolve([]);
+        return;
+      }
+      resolve([ensureLastBroadcastProjectIntegrity(checked.data as unknown as MotionProject)]);
     };
     request.onerror = () => { db.close(); resolve([]); };
   });
@@ -63,7 +72,10 @@ export function parseMotionProjects(raw: string | null): MotionProject[] {
     const valid: MotionProject[] = [];
     for (const item of parsed) {
       const checked = MotionProjectSchema.safeParse(item);
-      if (checked.success) valid.push(checked.data as unknown as MotionProject);
+      if (checked.success) {
+        const project = checked.data as unknown as MotionProject;
+        valid.push(isLastBroadcastProject(project) ? ensureLastBroadcastProjectIntegrity(project) : project);
+      }
     }
     return valid.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   } catch {
@@ -71,16 +83,38 @@ export function parseMotionProjects(raw: string | null): MotionProject[] {
   }
 }
 
-export function loadLocalMotionProjects(uid?: string): MotionProject[] {
-  if (typeof window === 'undefined') return [];
-  const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
-  const stored = parseMotionProjects(window.localStorage.getItem(key));
-  // Keep the featured production in its own IndexedDB record so an unrelated,
-  // oversized project collection cannot prevent this project from being saved.
-  if (stored.some(isLastBroadcastProject)) return stored;
+/**
+ * Guarantees that "The Last Broadcast" (12 locked shots, 1920x1080 @ 24fps) is always
+ * present in the Motion Studio project list without duplicating or overwriting user edits.
+ */
+export function ensureLastBroadcastInProjects(projects: MotionProject[]): MotionProject[] {
+  const normalized = projects.map(project =>
+    isLastBroadcastProject(project) ? ensureLastBroadcastProjectIntegrity(project) : project,
+  );
+  const existingLastBroadcast = normalized.filter(isLastBroadcastProject);
+  if (existingLastBroadcast.length === 1) return normalized;
+  if (existingLastBroadcast.length > 1) {
+    // Deduplicate while keeping the most recently edited revision.
+    const latest = [...existingLastBroadcast].sort(
+      (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || b.revision - a.revision,
+    )[0];
+    return [latest, ...normalized.filter(p => !isLastBroadcastProject(p))];
+  }
   const featured = createLastBroadcastMotionProject();
   void saveFeaturedMotionProject(featured);
-  if (stored.length > 0) return [...stored, featured];
+  return [featured, ...normalized];
+}
+
+export function loadLocalMotionProjects(uid?: string): MotionProject[] {
+  if (typeof window === 'undefined') return [createLastBroadcastMotionProject()];
+  const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
+  const stored = parseMotionProjects(window.localStorage.getItem(key));
+  if (stored.some(isLastBroadcastProject)) {
+    return ensureLastBroadcastInProjects(stored);
+  }
+  const featured = createLastBroadcastMotionProject();
+  void saveFeaturedMotionProject(featured);
+  if (stored.length > 0) return [featured, ...stored];
   const defaults = [
     featured,
     createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' }),
@@ -92,24 +126,35 @@ export function loadLocalMotionProjects(uid?: string): MotionProject[] {
 }
 
 export function saveLocalMotionProjects(projects: MotionProject[], uid?: string): void {
+  const featured = projects.find(isLastBroadcastProject);
+  if (featured) {
+    // Always persist The Last Broadcast in its dedicated IndexedDB record so localStorage
+    // quota pressure from unrelated projects can never cause edits to be dropped.
+    void saveFeaturedMotionProject(featured);
+  }
   if (typeof window === 'undefined') return;
   const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
   try {
     window.localStorage.setItem(key, JSON.stringify(projects));
   } catch {
-    // Strip optional thumbnails if storage quota is tight
-    const compact = projects.map(p => ({ ...p, thumbnailDataUrl: undefined }));
+    // Strip optional thumbnails and defer the featured project to IndexedDB if localStorage quota is tight.
+    const compact = projects
+      .filter(p => !isLastBroadcastProject(p))
+      .map(p => ({ ...p, thumbnailDataUrl: undefined }));
     try {
       window.localStorage.setItem(key, JSON.stringify(compact));
     } catch {
-      // Ignore quota failure; cloud sync remains active if signed in
+      // Ignore quota failure; IndexedDB holds The Last Broadcast and cloud sync remains active if signed in
     }
   }
 }
 
 export function mergeMotionProjects(local: MotionProject[], cloud: MotionProject[]): MotionProject[] {
   const byId = new Map<string, MotionProject>();
-  for (const project of [...local, ...cloud]) {
+  for (const rawProject of [...local, ...cloud]) {
+    const project = isLastBroadcastProject(rawProject)
+      ? ensureLastBroadcastProjectIntegrity(rawProject)
+      : rawProject;
     const existing = byId.get(project.id);
     if (!existing) {
       byId.set(project.id, project);

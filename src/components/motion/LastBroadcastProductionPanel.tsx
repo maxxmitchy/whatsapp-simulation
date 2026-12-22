@@ -1,21 +1,45 @@
-
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getFreshIdToken, type FirebaseSession } from '../../services/firebaseRest';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 import { motionProjectToProductionIr } from '../../lib/motion/engine/productionIr';
 import {
   applyLastBroadcastShotManifest,
+  getLastBroadcastShotDirection,
   isLastBroadcastProject,
+  LAST_BROADCAST_BLEND_BYTE_LENGTH,
+  LAST_BROADCAST_BLEND_OBJECT_KEY,
+  LAST_BROADCAST_BLEND_SHA256,
+  LAST_BROADCAST_CHARACTER_RIGS,
+  LAST_BROADCAST_HOSTED_SCENE_ID,
+  LAST_BROADCAST_SCENE_REVISION,
   LAST_BROADCAST_SHOTS,
+  type LastBroadcastBlenderInspectionManifest,
+  type LastBroadcastSourceStatus,
 } from '../../lib/motion/lastBroadcastProduction';
+import {
+  getLastBroadcastSourceStatus,
+  inspectLastBroadcastBlenderSource,
+  type CreativeProductionApiError,
+} from '../../services/creativeProductionService';
 
 type ProductionJobView = {
-  job?: { jobId?: string; status?: string; state?: string; [key: string]: unknown };
+  job?: { jobId?: string; status?: string; state?: string; errorMessage?: string; [key: string]: unknown };
   progress?: { completedScenes?: number; totalScenes?: number; overallProgressPercent?: number; [key: string]: unknown };
-  tasks?: Array<{ taskId?: string; sceneId?: string; status?: string; progressPercent?: number; errorMessage?: string; attempt?: number; maxAttempts?: number; outputArtifactUri?: string; outputSha256?: string }>;
+  tasks?: Array<{
+    taskId?: string;
+    sceneId?: string;
+    status?: string;
+    progressPercent?: number;
+    errorMessage?: string;
+    attempt?: number;
+    maxAttempts?: number;
+    outputArtifactUri?: string;
+    outputSha256?: string;
+  }>;
   run?: {
     runId?: string;
     stage?: string;
+    errorMessage?: string;
     finalDownloadUrl?: string | null;
     finalArtifact?: { exportId?: string; sha256?: string; durationSec?: number; width?: number; height?: number; fps?: number; fileSize?: number };
     qaReport?: { passed?: boolean; score?: number };
@@ -24,12 +48,16 @@ type ProductionJobView = {
     recentHistory?: Array<{ seq: number; timestamp: string; actor: string; event: string; stage: string; notes?: string }>;
     [key: string]: unknown;
   };
-  exportJob?: { status?: string; progress?: number; [key: string]: unknown } | null;
+  exportJob?: { status?: string; progress?: number; errorMessage?: string | null; [key: string]: unknown } | null;
 };
 
 type Props = {
   project: MotionProject;
-  session: FirebaseSession;
+  session: FirebaseSession | null;
+  activeSceneId?: string;
+  onSelectScene?: (sceneId: string) => void;
+  onInspectionReady?: (manifest: LastBroadcastBlenderInspectionManifest) => void;
+  onRequireSignIn?: (reason: string) => void;
   onClose: () => void;
 };
 
@@ -54,27 +82,75 @@ async function request<T>(session: FirebaseSession, path: string, init?: Request
       },
     });
   }
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message ?? body.error ?? `Production request failed (${response.status}).`);
+  const body = await response.json().catch(() => ({})) as {
+    message?: string;
+    error?: string;
+    subsystem?: string;
+    retryAfterSec?: number;
+  };
+  if (!response.ok) {
+    const err = new Error(body.message ?? body.error ?? `Production request failed (${response.status}).`) as CreativeProductionApiError;
+    err.status = response.status;
+    err.code = body.error;
+    err.subsystem = body.subsystem;
+    err.retryAfterSec = body.retryAfterSec;
+    throw err;
+  }
   return body as T;
 }
 
-export default function LastBroadcastProductionPanel({ project, session, onClose }: Props) {
+export default function LastBroadcastProductionPanel({
+  project,
+  session,
+  activeSceneId,
+  onSelectScene,
+  onInspectionReady,
+  onRequireSignIn,
+  onClose,
+}: Props) {
   const [jobs, setJobs] = useState<ProductionJobView[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [loading, setLoading] = useState(false);
   const [historyChecked, setHistoryChecked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
   const [error, setError] = useState('');
+  const [quotaInfo, setQuotaInfo] = useState<{ subsystem?: string; retryAfterSec?: number } | null>(null);
   const [notice, setNotice] = useState('');
+  const [sourceStatus, setSourceStatus] = useState<LastBroadcastSourceStatus | null>(null);
+  const [sourceError, setSourceError] = useState('');
+
   const eligible = isLastBroadcastProject(project)
     && project.scenes.length === LAST_BROADCAST_SHOTS.length
     && project.fps === 24
     && project.width === 1920
     && project.height === 1080;
 
+  // Read-only, zero-Firestore, zero-Gemini source capability & cached inspection probe.
+  useEffect(() => {
+    let cancelled = false;
+    void getLastBroadcastSourceStatus()
+      .then(status => {
+        if (cancelled) return;
+        setSourceStatus(status);
+        setSourceError('');
+        if (status.inspection) {
+          onInspectionReady?.(status.inspection);
+        }
+      })
+      .catch(err => {
+        if (cancelled) return;
+        setSourceError(err instanceof Error ? err.message : 'Unable to probe hosted Blender source status.');
+      });
+    return () => { cancelled = true; };
+  }, [onInspectionReady]);
+
   const refresh = useCallback(async (manual = false) => {
     if (!manual) return;
+    if (!session) {
+      onRequireSignIn?.('Sign in to load durable production history and dispatch Blender renders.');
+      return;
+    }
     setLoading(true);
     try {
       const result = await request<{ jobs?: ProductionJobView[] }>(session, '/api/creative/production/jobs?limit=20');
@@ -84,23 +160,58 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
         ? current
         : next[0]?.job?.jobId ?? '');
       setError('');
+      setQuotaInfo(null);
       setHistoryChecked(true);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unable to load production jobs.';
+      const apiErr = err as CreativeProductionApiError;
+      const message = apiErr instanceof Error ? apiErr.message : 'Unable to load production jobs.';
       setError(message);
+      if (apiErr.status === 429 || apiErr.code === 'FIRESTORE_QUOTA_EXHAUSTED' || /quota|resource_exhausted|429/i.test(message)) {
+        setQuotaInfo({ subsystem: apiErr.subsystem ?? 'production-history', retryAfterSec: apiErr.retryAfterSec });
+      }
       setHistoryChecked(true);
     } finally {
       setLoading(false);
     }
-  }, [session]);
+  }, [session, onRequireSignIn]);
 
-  // Opening the editor must never trigger Firestore history reads. History is opt-in.
-  // The local 12-shot manifest below remains available even when cloud quota is exhausted.
+  const runLiveInspection = async () => {
+    if (!session) {
+      onRequireSignIn?.('Sign in to trigger Blender 5.2.5 source inspection.');
+      return;
+    }
+    if (inspecting) return;
+    setInspecting(true);
+    setSourceError('');
+    setNotice('');
+    try {
+      const token = await getFreshIdToken(session);
+      const { manifest } = await inspectLastBroadcastBlenderSource(token);
+      setSourceStatus(prev => prev ? { ...prev, inspection: manifest, inspectionSource: 'local-cache' } : prev);
+      onInspectionReady?.(manifest);
+      setNotice(`Verified Blender ${manifest.blenderVersion} source (${manifest.shots.filter(s => Boolean(s.previewSha256)).length}/12 previews extracted).`);
+    } catch (err) {
+      setSourceError(err instanceof Error ? err.message : 'Live Blender inspection is unavailable in this environment.');
+    } finally {
+      setInspecting(false);
+    }
+  };
+
+  // Opening the editor or drawer NEVER triggers Firestore history reads or auto-polling.
+  // History is strictly manual/opt-in. The local 12-shot manifest & Blender source contract remain fully available.
 
   const selected = useMemo(
     () => jobs.find(item => item.job?.jobId === selectedId) ?? jobs[0] ?? null,
     [jobs, selectedId],
   );
+
+  const selectedTasksByShot = useMemo(() => {
+    const map = new Map<string, NonNullable<ProductionJobView['tasks']>[number]>();
+    for (const task of selected?.tasks ?? []) {
+      if (task.sceneId) map.set(task.sceneId, task);
+    }
+    return map;
+  }, [selected]);
 
   const firstShotAccepted = jobs.some(item =>
     item.tasks?.length === 1
@@ -113,6 +224,10 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
 
   const submit = async (mode: 'first-shot' | 'full-production') => {
     if (!eligible || busy) return;
+    if (!session) {
+      onRequireSignIn?.('Sign in to dispatch a durable Blender production run.');
+      return;
+    }
     setBusy(true);
     setError('');
     setNotice('');
@@ -123,9 +238,8 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
         visualStyle: 'cinematic historical reconstruction',
         preferredModalities: ['native-3d', 'mixed-media'],
       }));
-      // Acceptance is deliberately isolated: only shot 01 is queued, and full-film
-      // audio tracks are excluded so unrelated timeline material cannot contaminate
-      // the 18-second single-shot QA/export. The authored 12-shot project is untouched.
+      // Shot 01 acceptance is strictly isolated: only 01_CITY_DAWN is queued, and full-film
+      // audio tracks are excluded so unrelated timeline material cannot contaminate the 18s shot QA.
       const ir = mode === 'first-shot'
         ? { ...manifestIr, scenes: [manifestIr.scenes[0]], audioTracks: [] }
         : manifestIr;
@@ -145,11 +259,15 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
       setSelectedId(id);
       setNotice(mode === 'first-shot'
         ? 'Shot 01 acceptance job accepted. No other shots have been queued.'
-        : 'Full 12-shot production job accepted. Shot progress and review evidence will update below.');
-      await refresh();
+        : 'Full 12-shot production job accepted. Use Refresh History to inspect worker progress.');
+      await refresh(true);
       if (id) setSelectedId(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit the production job.');
+      const apiErr = err as CreativeProductionApiError;
+      setError(apiErr instanceof Error ? apiErr.message : 'Unable to submit the production job.');
+      if (apiErr.status === 429) {
+        setQuotaInfo({ subsystem: apiErr.subsystem ?? 'production-history', retryAfterSec: apiErr.retryAfterSec });
+      }
     } finally {
       setBusy(false);
     }
@@ -157,13 +275,13 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
 
   const cancel = async () => {
     const id = selected?.job?.jobId;
-    if (!id || busy) return;
+    if (!id || busy || !session) return;
     setBusy(true);
     setError('');
     try {
       await request(session, `/api/creative/production/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' });
       setNotice('Cancellation requested. The worker will stop at its next safe cancellation check.');
-      await refresh();
+      await refresh(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to cancel this job.');
     } finally {
@@ -173,7 +291,7 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
 
   const approve = async () => {
     const id = selected?.job?.jobId;
-    if (!id || busy) return;
+    if (!id || busy || !session) return;
     setBusy(true);
     setError('');
     try {
@@ -181,8 +299,8 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
         method: 'POST',
         body: JSON.stringify({ notes: 'Reviewed in Motion Studio.' }),
       });
-      setNotice('Final production approved.');
-      await refresh();
+      setNotice('Final production approved and locked.');
+      await refresh(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to approve this production.');
     } finally {
@@ -193,65 +311,229 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
   const completed = selected?.progress?.completedScenes ?? 0;
   const total = selected?.progress?.totalScenes ?? LAST_BROADCAST_SHOTS.length;
   const percent = selected?.progress?.overallProgressPercent ?? (total > 0 ? Math.max(0, Math.min(100, Math.round((Number(completed) / Number(total)) * 100))) : 0);
-  const status = String(selected?.job?.status ?? selected?.job?.state ?? selected?.run?.stage ?? 'No run yet');
+  const status = String(selected?.job?.status ?? selected?.job?.state ?? selected?.run?.stage ?? 'Local manifest ready');
+  const inspection = sourceStatus?.inspection ?? null;
 
   return (
-    <div className="last-broadcast-production-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="last-broadcast-production-panel" role="dialog" aria-modal="true" aria-labelledby="last-broadcast-production-title">
+    <div className="last-broadcast-production-backdrop" role="presentation">
+      <aside className="last-broadcast-production-panel" role="complementary" aria-label="The Last Broadcast Production Drawer">
         <header className="last-broadcast-production-header">
-          <div><span className="motion-eyebrow">DURABLE PRODUCTION · BLENDER 5.2.5</span><h2 id="last-broadcast-production-title">The Last Broadcast</h2><p>12 shots · 4,320 frames · 24 fps · 1920 × 1080</p></div>
+          <div>
+            <span className="motion-eyebrow">DURABLE PRODUCTION · BLENDER 5.2.5 · ZERO GEMINI</span>
+            <h2 id="last-broadcast-production-title">The Last Broadcast</h2>
+            <p>12 shots · 4,320 frames · 24 fps · 1920 × 1080 · Rev {LAST_BROADCAST_SCENE_REVISION}</p>
+          </div>
           <button type="button" className="motion-btn" onClick={onClose}>Close</button>
         </header>
+
         <div className="last-broadcast-production-body">
           <div className="last-broadcast-production-summary">
-            <div><strong>{status}</strong><span>Selected production status</span></div>
-            <div><strong>{completed}/{total}</strong><span>Shots completed</span></div>
-            <div><strong>{percent}%</strong><span>Shot completion</span></div>
+            <div><strong>{status}</strong><span>Production state</span></div>
+            <div><strong>{completed}/{total}</strong><span>Shots rendered</span></div>
+            <div><strong>{percent}%</strong><span>Progress</span></div>
           </div>
           <div className="last-broadcast-production-progress"><span style={{ width: `${percent}%` }} /></div>
-          {!eligible && <p className="last-broadcast-production-warning">This project does not match the locked production contract. Open the 12-scene, 24 fps, 1920 × 1080 “The Last Broadcast” project before dispatch.</p>}
-          {error && <p className="last-broadcast-production-warning" role="status">{/quota|resource_exhausted|rate.?limit/i.test(error) ? 'Production history is temporarily unavailable because the Firestore quota is exhausted. Your local 12-shot project manifest remains available below.' : error}</p>}
+
+          {/* Pinned Blender Source & Inspection Provenance */}
+          <section className="last-broadcast-source-card" aria-label="Hosted Blender source provenance">
+            <div className="last-broadcast-source-head">
+              <strong>Hosted Blender Source · Rev {LAST_BROADCAST_SCENE_REVISION}</strong>
+              <span className={`last-broadcast-badge ${inspection?.all12CamerasPresent ? 'verified' : 'pending'}`}>
+                {inspection?.all12CamerasPresent ? 'Inspected' : 'Awaiting Worker Inspection'}
+              </span>
+            </div>
+            <div className="last-broadcast-source-meta">
+              <span>Project ID: <code>{LAST_BROADCAST_HOSTED_SCENE_ID}</code></span>
+              <span>R2 Key: <code>{LAST_BROADCAST_BLEND_OBJECT_KEY}</code></span>
+              <span>SHA-256: <code>{LAST_BROADCAST_BLEND_SHA256.slice(0, 20)}…</code> ({LAST_BROADCAST_BLEND_BYTE_LENGTH.toLocaleString()} B)</span>
+              <span>Rigs: {LAST_BROADCAST_CHARACTER_RIGS.map(r => r.name).join(', ')}</span>
+            </div>
+            <div className="last-broadcast-runtime-row">
+              <span>R2: <b>{sourceStatus?.runtime.r2Configured ? 'Configured' : 'Not configured'}</b></span>
+              <span>Blender: <b>{sourceStatus?.runtime.blenderAvailable ? (sourceStatus.runtime.blenderVersion ?? 'Available') : 'Worker required'}</b></span>
+              <span>FFmpeg: <b>{sourceStatus?.runtime.ffmpegAvailable ? 'Ready' : 'Unavailable'}</b></span>
+              <span>Gemini: <b>Not required</b></span>
+            </div>
+            {inspection && (
+              <div className="last-broadcast-source-meta">
+                <span>
+                  Verified {inspection.totalObjects} objects · {inspection.materialCount} materials · {inspection.lights.length} lights · {inspection.armatures.length} armatures · {inspection.shots.filter(s => Boolean(s.previewSha256)).length}/12 previews
+                </span>
+              </div>
+            )}
+            <div className="last-broadcast-source-actions">
+              <button
+                type="button"
+                className="motion-btn"
+                onClick={() => void runLiveInspection()}
+                disabled={inspecting || busy}
+              >
+                {inspecting ? 'Inspecting .blend…' : 'Verify & Inspect Blender Source'}
+              </button>
+            </div>
+            {sourceError && <p className="last-broadcast-production-warning" role="status">{sourceError}</p>}
+          </section>
+
+          {!eligible && (
+            <p className="last-broadcast-production-warning">
+              This project does not match the locked production contract (12 scenes, 24 fps, 1920 × 1080).
+            </p>
+          )}
+          {error && (
+            <p className="last-broadcast-production-warning" role="status">
+              {quotaInfo
+                ? `Firestore quota backed off (subsystem: ${quotaInfo.subsystem ?? 'production-history'}${quotaInfo.retryAfterSec ? `, retry in ~${Math.ceil(quotaInfo.retryAfterSec / 60)} min` : ''}). Your local 12-shot project manifest and Motion Studio canvas remain fully usable.`
+                : error}
+            </p>
+          )}
           {notice && <p className="last-broadcast-production-notice" role="status">{notice}</p>}
+
           <div className="last-broadcast-production-actions">
-            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy}>{historyChecked ? 'Retry production history' : 'Load production history'}</button>
+            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy}>
+              {loading ? 'Loading…' : historyChecked ? 'Refresh history' : 'Load production history'}
+            </button>
             <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading}>
-              {busy ? 'Working…' : 'Run shot 01 acceptance'}
+              {busy ? 'Working…' : 'Run Shot 01 Acceptance'}
             </button>
             <button type="button" className="motion-btn" onClick={() => void submit('full-production')} disabled={!eligible || busy || loading || !firstShotAccepted}>
-              Start 12-shot production
+              Start 12-Shot Production
             </button>
-            {!firstShotAccepted && <p className="last-broadcast-production-warning">Full production unlocks after shot 01 is rendered, independently QA-passed and approved.</p>}
-            {selected && !['completed', 'failed', 'cancelled', 'awaiting-approval', 'approved'].includes(status) && <button type="button" className="motion-btn" onClick={() => void cancel()} disabled={busy}>Cancel run</button>}
-            {selected?.run?.stage === 'awaiting-approval' && selected.run.qaReport?.passed && <button type="button" className="motion-btn primary" onClick={() => void approve()} disabled={busy}>Approve final</button>}
+            {selected && !['completed', 'failed', 'cancelled', 'awaiting-approval', 'approved', 'Local manifest ready'].includes(status) && (
+              <button type="button" className="motion-btn" onClick={() => void cancel()} disabled={busy}>Cancel run</button>
+            )}
+            {selected?.run?.stage === 'awaiting-approval' && selected.run.qaReport?.passed && (
+              <button type="button" className="motion-btn primary" onClick={() => void approve()} disabled={busy}>Approve final</button>
+            )}
           </div>
-          <div className="last-broadcast-production-jobs">
-            <h3>Production runs</h3>
-            {loading ? <p>Loading durable job history…</p> : jobs.length === 0 ? <p>{historyChecked ? 'No production runs are available in the history response.' : 'Production history has not been queried. The local shot manifest is independent of Firestore.'}</p> : jobs.map(item => {
-              const id = item.job?.jobId ?? '';
-              const itemStatus = String(item.job?.status ?? item.job?.state ?? item.run?.stage ?? 'unknown');
-              return <button key={id} type="button" className={`last-broadcast-production-job ${selectedId === id ? 'selected' : ''}`} onClick={() => setSelectedId(id)}>
-                <span><strong>{id.slice(0, 12) || 'Production run'}</strong><small>{itemStatus}</small></span>
-                <span>{item.progress?.completedScenes ?? 0}/{item.progress?.totalScenes ?? 12}</span>
-              </button>;
+          {!firstShotAccepted && (
+            <p className="last-broadcast-production-hint">
+              12-shot dispatch unlocks only after Shot 01 (01_CITY_DAWN) renders, passes independent QA, and is approved. Manual refresh only — zero background polling.
+            </p>
+          )}
+
+          {/* Interactive 12-Shot Manifest (always independent of Firestore!) */}
+          <div className="last-broadcast-production-shots">
+            <h3>12-Shot Manifest · Click any shot to jump in Motion Studio</h3>
+            {LAST_BROADCAST_SHOTS.map(shot => {
+              const direction = getLastBroadcastShotDirection(shot.id);
+              const inspected = inspection?.shots.find(item => item.shotId === shot.id);
+              const task = selectedTasksByShot.get(shot.id);
+              const qa = selected?.run?.sceneQaReports?.[shot.id];
+              const isActive = activeSceneId === shot.id;
+              const frameCount = shot.endFrame - shot.startFrame + 1;
+              return (
+                <div key={shot.id} className={`last-broadcast-shot-card ${isActive ? 'active' : ''}`}>
+                  <button
+                    type="button"
+                    className="last-broadcast-shot-main"
+                    onClick={() => onSelectScene?.(shot.id)}
+                  >
+                    <div className="last-broadcast-shot-thumb" aria-hidden="true">
+                      {inspected?.previewUrl && inspected?.previewSha256 ? (
+                        <img src={inspected.previewUrl} alt={`${shot.id} preview`} />
+                      ) : (
+                        <span>{String(shot.index).padStart(2, '0')}</span>
+                      )}
+                    </div>
+                    <div className="last-broadcast-shot-info">
+                      <div className="last-broadcast-shot-title-row">
+                        <strong>{String(shot.index).padStart(2, '0')} · {direction?.title ?? shot.id}</strong>
+                        <span className="last-broadcast-shot-duration">{(frameCount / 24).toFixed(1)}s</span>
+                      </div>
+                      <small className="last-broadcast-shot-meta">
+                        {shot.camera}{inspected?.focalLengthMm ? ` · ${inspected.focalLengthMm}mm` : ''} · Frames {shot.startFrame}–{shot.endFrame}
+                      </small>
+                      <small className="last-broadcast-shot-status">
+                        {task
+                          ? `Job: ${task.status ?? 'queued'} (${task.progressPercent ?? 0}% · attempt ${task.attempt ?? 0}/${task.maxAttempts ?? 3})`
+                          : inspected?.previewSha256
+                            ? `Preview verified (${inspected.previewRenderEngine ?? 'Blender'})`
+                            : 'Preview pending Blender inspection'}
+                      </small>
+                    </div>
+                  </button>
+                  {task?.errorMessage && (
+                    <div className="last-broadcast-production-shot-evidence failed">
+                      <small>{task.errorMessage}</small>
+                    </div>
+                  )}
+                  {qa && (
+                    <div className={`last-broadcast-production-shot-evidence ${qa.passed ? 'passed' : 'failed'}`}>
+                      <strong>Independent QA: {qa.passed ? 'Passed' : 'Needs correction'}{typeof qa.score === 'number' ? ` · ${qa.score}/100` : ''}</strong>
+                      {(qa.issues ?? []).slice(0, 2).map(issue => (
+                        <small key={issue.id}>{issue.severity.toUpperCase()} · {issue.code}: {issue.message}</small>
+                      ))}
+                    </div>
+                  )}
+                  {task?.outputArtifactUri && (
+                    <small className="last-broadcast-production-artifact">
+                      R2 artifact · SHA-256 {task.outputSha256?.slice(0, 16) ?? 'recorded'}…
+                    </small>
+                  )}
+                </div>
+              );
             })}
           </div>
-          <div className="last-broadcast-production-shots"><h3>Project shot manifest · local</h3>{LAST_BROADCAST_SHOTS.map(shot => <div key={shot.id} className="last-broadcast-production-shot"><span>{String(shot.index).padStart(2, '0')} · {shot.id.slice(3).replaceAll('_', ' ')}</span><span>Frames {shot.startFrame}–{shot.endFrame}</span><span>{((shot.endFrame - shot.startFrame + 1) / 24).toFixed(1)}s</span></div>)}</div>
-          {selected?.tasks?.length ? <div className="last-broadcast-production-shots"><h3>Shot execution and evidence</h3>{selected.tasks.map(task => {
-            const qa = task.sceneId ? selected.run?.sceneQaReports?.[task.sceneId] : undefined;
-            return <div key={task.taskId ?? task.sceneId} className="last-broadcast-production-shot-wrap">
-              <div className="last-broadcast-production-shot"><span>{task.sceneId ?? 'Scene'}</span><span>{task.status ?? 'queued'}{typeof task.attempt === 'number' ? ` · ${task.attempt}/${task.maxAttempts ?? 3}` : ''}</span><span>{typeof task.progressPercent === 'number' ? `${task.progressPercent}%` : task.errorMessage ?? ''}</span></div>
-              {qa && <div className={`last-broadcast-production-shot-evidence ${qa.passed ? 'passed' : 'failed'}`}>
-                <strong>Independent shot QA: {qa.passed ? 'Passed' : 'Needs correction'}{typeof qa.score === 'number' ? ` · ${qa.score}/100` : ''}</strong>
-                {(qa.issues ?? []).slice(0, 2).map(issue => <small key={issue.id}>{issue.severity.toUpperCase()} · {issue.code}: {issue.message} Suggested: {issue.recommendedAction}</small>)}
-              </div>}
-              {task.outputArtifactUri && <small className="last-broadcast-production-artifact">Persisted shot artifact · SHA-256 {task.outputSha256?.slice(0, 16) ?? 'recorded'}…</small>}
-            </div>;
-          })}</div> : null}
-          {selected?.run?.finalArtifact && <div className="last-broadcast-production-final-evidence"><strong>Final artifact persisted and verified</strong><span>{selected.run.finalArtifact.width} × {selected.run.finalArtifact.height} · {selected.run.finalArtifact.fps} fps · {selected.run.finalArtifact.durationSec}s</span><small>SHA-256 {selected.run.finalArtifact.sha256?.slice(0, 24) ?? 'recorded'}… · Export {selected.run.finalArtifact.exportId}</small></div>}
-          {selected?.run?.recentHistory?.length ? <details className="last-broadcast-production-history"><summary>Audit and recovery history ({selected.run.historyCount ?? selected.run.recentHistory.length})</summary>{selected.run.recentHistory.slice(-12).reverse().map(entry => <div key={`${entry.seq}-${entry.event}`}><strong>{entry.event.replaceAll('-', ' ')}</strong><small>{entry.timestamp} · {entry.actor} · {entry.stage}</small>{entry.notes && <small>{entry.notes}</small>}</div>)}</details> : null}
-          {selected?.run?.finalDownloadUrl && <div className="last-broadcast-production-review"><h3>Final review</h3><video src={selected.run.finalDownloadUrl} controls playsInline preload="metadata" /><a href={selected.run.finalDownloadUrl} target="_blank" rel="noreferrer">Open final render</a></div>}
+
+          <div className="last-broadcast-production-jobs">
+            <h3>Durable production runs</h3>
+            {loading ? (
+              <p>Loading durable job history…</p>
+            ) : jobs.length === 0 ? (
+              <p>
+                {historyChecked
+                  ? 'No durable production runs found for your account.'
+                  : 'Production history has not been queried. Click "Load production history" when needed.'}
+              </p>
+            ) : (
+              jobs.map(item => {
+                const id = item.job?.jobId ?? '';
+                const itemStatus = String(item.job?.status ?? item.job?.state ?? item.run?.stage ?? 'unknown');
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`last-broadcast-production-job ${selectedId === id ? 'selected' : ''}`}
+                    onClick={() => setSelectedId(id)}
+                  >
+                    <span><strong>{id.slice(0, 14) || 'Production run'}</strong><small>{itemStatus}</small></span>
+                    <span>{item.progress?.completedScenes ?? 0}/{item.progress?.totalScenes ?? 12}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {selected?.run?.finalArtifact && (
+            <div className="last-broadcast-production-final-evidence">
+              <strong>Final artifact persisted and verified</strong>
+              <span>{selected.run.finalArtifact.width} × {selected.run.finalArtifact.height} · {selected.run.finalArtifact.fps} fps · {selected.run.finalArtifact.durationSec}s</span>
+              <small>SHA-256 {selected.run.finalArtifact.sha256?.slice(0, 24) ?? 'recorded'}… · Export {selected.run.finalArtifact.exportId}</small>
+            </div>
+          )}
+
+          {selected?.run?.recentHistory?.length ? (
+            <details className="last-broadcast-production-history">
+              <summary>Audit and recovery history ({selected.run.historyCount ?? selected.run.recentHistory.length})</summary>
+              {selected.run.recentHistory.slice(-12).reverse().map(entry => (
+                <div key={`${entry.seq}-${entry.event}`}>
+                  <strong>{entry.event.replaceAll('-', ' ')}</strong>
+                  <small>{entry.timestamp} · {entry.actor} · {entry.stage}</small>
+                  {entry.notes && <small>{entry.notes}</small>}
+                </div>
+              ))}
+            </details>
+          ) : null}
+
+          {selected?.run?.finalDownloadUrl && (
+            <div className="last-broadcast-production-review">
+              <h3>Final review</h3>
+              <video src={selected.run.finalDownloadUrl} controls playsInline preload="metadata" />
+              <a href={selected.run.finalDownloadUrl} target="_blank" rel="noreferrer">Open final render</a>
+            </div>
+          )}
         </div>
-      </section>
+      </aside>
     </div>
   );
 }

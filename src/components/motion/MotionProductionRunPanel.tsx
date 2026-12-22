@@ -9,6 +9,7 @@ import {
   cancelCreativeProductionJob,
   listCreativeProductionJobs,
   submitCreativeProductionJob,
+  type CreativeProductionApiError,
   type CreativeProductionJobStatus,
 } from '../../services/creativeProductionService';
 
@@ -32,9 +33,11 @@ function isTerminal(status: string): boolean {
 export default function MotionProductionRunPanel({ open, onClose, project, session, onRequireSignIn }: MotionProductionRunPanelProps) {
   const [jobs, setJobs] = useState<CreativeProductionJobStatus[]>([]);
   const [loading, setLoading] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [actingJobId, setActingJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [quotaPaused, setQuotaPaused] = useState(false);
   const idempotencyKeyRef = useRef<string | null>(null);
   const signInPromptedRef = useRef(false);
 
@@ -44,16 +47,26 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
     if (!session?.idToken) return;
     setLoading(true);
     try {
-      const result = await listCreativeProductionJobs(session.idToken, 30);
+      const result = await listCreativeProductionJobs(session.idToken, 15);
       setJobs(result.jobs);
       setError(null);
+      setQuotaPaused(false);
+      setHistoryLoaded(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load production history.');
+      const apiErr = cause as CreativeProductionApiError;
+      const msg = apiErr instanceof Error ? apiErr.message : 'Could not load production history.';
+      setError(msg);
+      if (apiErr.status === 429 || apiErr.code === 'FIRESTORE_QUOTA_EXHAUSTED' || /quota|resource_exhausted|429/i.test(msg)) {
+        setQuotaPaused(true);
+      }
+      setHistoryLoaded(true);
     } finally {
       setLoading(false);
     }
   }, [session?.idToken]);
 
+  // Do NOT hammer Firestore with aggressive 5-second background polling.
+  // Fetch once when opened; only schedule a gentle 20s refresh if an active non-terminal job exists and quota is healthy.
   useEffect(() => {
     if (!open) { signInPromptedRef.current = false; return; }
     if (!session?.idToken) {
@@ -64,10 +77,18 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
       return;
     }
     signInPromptedRef.current = false;
-    void refresh();
-    const timer = window.setInterval(() => { void refresh(); }, 5000);
-    return () => window.clearInterval(timer);
-  }, [open, session?.idToken, refresh, onRequireSignIn]);
+    if (!historyLoaded && !quotaPaused) {
+      void refresh();
+    }
+  }, [open, session?.idToken, historyLoaded, quotaPaused, refresh, onRequireSignIn]);
+
+  const hasActiveJob = jobs.some(item => !isTerminal(item.job.status));
+
+  useEffect(() => {
+    if (!open || !session?.idToken || !hasActiveJob || quotaPaused) return;
+    const timer = window.setTimeout(() => { void refresh(); }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [open, session?.idToken, hasActiveJob, quotaPaused, jobs, refresh]);
 
   const handleSubmit = async () => {
     if (!session?.idToken) {
@@ -138,17 +159,17 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
         <div className="motion-production-toolbar">
           <button type="button" className="motion-production-primary" disabled={submitting || !project.scenes.length} onClick={() => void handleSubmit()}>
             {submitting ? <Loader2 size={14} className="motion-production-spin" /> : <Activity size={14} />}
-            {submitting ? 'Submitting…' : isLastBroadcastProject(project) ? 'Run 12-shot production' : 'Run current project'}
+            {submitting ? 'Submitting…' : 'Run current project'}
           </button>
           <button type="button" className="motion-production-secondary" disabled={loading} onClick={() => void refresh()}>
             {loading ? <Loader2 size={14} className="motion-production-spin" /> : <RefreshCw size={14} />} Refresh
           </button>
-          <span className="motion-production-poll-note"><Clock3 size={12} /> Auto-refresh every 5 seconds</span>
-          {isLastBroadcastProject(project) && <span className="motion-production-poll-note">12 shots · 180 sec · 24 fps · Hosted Blender revision 10</span>}
+          <span className="motion-production-poll-note">
+            <Clock3 size={12} /> {quotaPaused ? 'Paused on Firestore quota' : hasActiveJob ? 'Active run · refreshes every 20s' : 'Manual refresh (idle)'}
+          </span>
         </div>
 
         {error && <div className="motion-production-error" role="alert"><AlertCircle size={15} /> {error}</div>}
-        {isLastBroadcastProject(project) && <div className="motion-production-export">Shot manifest is connected to durable Motion Studio scene jobs. This run uses the application Production IR renderer; the hosted Blender scene is tracked as a separate source until its native 3D render adapter is connected.</div>}
 
         <div className="motion-production-list">
           {jobs.length === 0 && !loading ? (

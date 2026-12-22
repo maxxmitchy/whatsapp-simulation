@@ -41,6 +41,12 @@ export const MotionPacingProfileSchema = z.enum([
 
 export type MotionPacingProfile = z.infer<typeof MotionPacingProfileSchema>;
 
+export const MotionVoiceoverVoiceSchema = z.enum(['Charon', 'Kore', 'Puck', 'Fenrir', 'Zephyr']);
+export type MotionVoiceoverVoice = z.infer<typeof MotionVoiceoverVoiceSchema>;
+
+export const MotionScoreMoodSchema = z.enum(['editorial-pulse', 'scientific-ambient', 'noir-tension', 'none']);
+export type MotionScoreMood = z.infer<typeof MotionScoreMoodSchema>;
+
 export const MotionAiBriefSchema = z.object({
   prompt: z.string().trim().min(10).max(4000),
   primaryStyleId: z.string().max(80).default('technical-3d-cutaway'),
@@ -56,6 +62,9 @@ export const MotionAiBriefSchema = z.object({
   narrationTone: z.enum(['documentary', 'friendly', 'technical', 'dramatic', 'editorial']).default('documentary'),
   skipStoryboardReview: z.boolean().optional(),
   flagshipEditorialMode: z.boolean().optional(),
+  generateVoiceover: z.boolean().optional(),
+  voiceoverVoice: MotionVoiceoverVoiceSchema.optional(),
+  scoreMood: MotionScoreMoodSchema.optional(),
   sourceStoryId: z.string().max(80).optional(),
   sourceAccuracyNote: z.string().max(1000).optional(),
   referenceNotes: z.string().max(1000).optional(),

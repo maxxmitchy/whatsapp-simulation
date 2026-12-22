@@ -29,6 +29,10 @@ import {
   reviseMotionProjectWithGemini,
   startMotionAiJobRecoveryLoop,
 } from './motionAiDirector';
+import {
+  resolveGeneratedMotionAudioPath,
+  synthesizeProjectVoiceoverAndScore,
+} from './motionVoiceoverEngine';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import {
@@ -445,14 +449,34 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
 
 app.get('/api/creative/production/jobs', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
+    const { isSubsystemCoolingDown, getSubsystemCooldownRemainingMs, recordFirestoreSuccess } = await import('./firestoreQuotaGuard');
+    if (isSubsystemCoolingDown('production-history')) {
+      const retryAfterSec = Math.max(5, Math.ceil(getSubsystemCooldownRemainingMs('production-history') / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      res.status(429).json({
+        error: 'FIRESTORE_QUOTA_EXHAUSTED',
+        subsystem: 'production-history',
+        retryAfterSec,
+        message: `Production history temporarily backed off after Firestore quota exhaustion (~${Math.ceil(retryAfterSec / 60)} min remaining). Local Motion Studio editing and manifest views remain available.`,
+      });
+      return;
+    }
     const orchestrator = getProductionOrchestrator();
     if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
     const requestedLimit = Number(req.query.limit ?? 10);
     const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(20, Math.floor(requestedLimit))) : 10;
     const jobs = await orchestrator.listJobStatuses(req.userId!, limit);
+    recordFirestoreSuccess('production-history');
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({ jobs });
   } catch (error) {
+    const { isFirestoreQuotaError, formatFirestoreQuotaHttpResponse } = await import('./firestoreQuotaGuard');
+    if (isFirestoreQuotaError(error)) {
+      const formatted = formatFirestoreQuotaHttpResponse('production-history', error);
+      res.setHeader('Retry-After', String(formatted.body.retryAfterSec));
+      res.status(formatted.status).json(formatted.body);
+      return;
+    }
     const err = error as Error;
     res.status(503).json({ error: 'PRODUCTION_JOB_HISTORY_LOOKUP_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
@@ -467,9 +491,82 @@ app.get('/api/creative/production/jobs/:jobId', requireFirebaseUser, async (req:
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(result);
   } catch (error) {
+    const { isFirestoreQuotaError, formatFirestoreQuotaHttpResponse } = await import('./firestoreQuotaGuard');
+    if (isFirestoreQuotaError(error)) {
+      const formatted = formatFirestoreQuotaHttpResponse('production-history', error);
+      res.setHeader('Retry-After', String(formatted.body.retryAfterSec));
+      res.status(formatted.status).json(formatted.body);
+      return;
+    }
     const err = error as Error;
     res.status(503).json({ error: 'PRODUCTION_JOB_LOOKUP_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
+});
+
+app.get('/api/system/firestore-diagnostics', requireFirebaseUser, async (_req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const { getFirestoreQuotaDiagnostics } = await import('./firestoreQuotaGuard');
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json(getFirestoreQuotaDiagnostics());
+});
+
+// Zero-Firestore, zero-Gemini endpoints for The Last Broadcast pinned Blender Rev 10 source inspection & verified shot previews.
+app.get('/api/creative/production/last-broadcast/source', async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const { getLastBroadcastSourceStatus } = await import('./autonomous/hostedBlenderSceneRenderer');
+    const status = await getLastBroadcastSourceStatus();
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(status);
+  } catch (error) {
+    res.status(503).json({
+      error: 'LAST_BROADCAST_SOURCE_STATUS_FAILED',
+      message: error instanceof Error ? error.message : 'Unable to read hosted Blender source status.',
+    });
+  }
+});
+
+app.post('/api/creative/production/last-broadcast/inspect', requireFirebaseUser, async (_req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const { getLastBroadcastRuntimeCapabilities, inspectHostedBlenderScene } = await import('./autonomous/hostedBlenderSceneRenderer');
+    const caps = await getLastBroadcastRuntimeCapabilities();
+    const missing: string[] = [];
+    if (!caps.r2Configured) missing.push('Cloudflare R2 credentials (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)');
+    if (!caps.blenderAvailable) missing.push('Blender 5.2.5 LTS binary (BLENDER_BINARY)');
+    if (missing.length > 0) {
+      res.status(503).json({
+        error: 'BLENDER_INSPECTION_PREREQUISITES_MISSING',
+        missing,
+        runtime: caps,
+        message: `Live Blender inspection requires: ${missing.join(' and ')}. Run "npm run import:last-broadcast-blend" on the Blender 5.2.5 worker node to verify scene.blend and publish the 12 shot previews to R2.`,
+      });
+      return;
+    }
+    const manifest = await inspectHostedBlenderScene({ renderPreviews: true, uploadToR2: true });
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ manifest });
+  } catch (error) {
+    const err = error as Error;
+    res.status(503).json({
+      error: 'BLENDER_INSPECTION_FAILED',
+      message: sanitizeProductionFailureMessage(err.message),
+    });
+  }
+});
+
+app.get('/api/creative/production/last-broadcast/previews/:shotId', async (req: Request, res: Response): Promise<void> => {
+  const shotId = String(req.params.shotId ?? '').trim();
+  if (!/^[0-9]{2}_[A-Z0-9_]{3,40}$/.test(shotId)) {
+    res.status(400).json({ error: 'INVALID_SHOT_ID' });
+    return;
+  }
+  const { resolveLastBroadcastPreviewBuffer } = await import('./autonomous/hostedBlenderSceneRenderer');
+  const resolved = await resolveLastBroadcastPreviewBuffer(shotId);
+  if (!resolved) {
+    res.status(404).json({ error: 'SHOT_PREVIEW_NOT_GENERATED' });
+    return;
+  }
+  res.setHeader('Content-Type', resolved.mimeType);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.status(200).send(resolved.buffer);
 });
 
 app.post('/api/creative/production/jobs/:jobId/cancel', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -705,6 +802,99 @@ app.post(
       const job = await motionAiJobManager.retryScene(userId, String(req.params.jobId ?? ''), parsed.data.sceneIndex);
       if (!job) { res.status(404).json({ error: 'JOB_NOT_FOUND', message: 'Motion AI job or scene not found.' }); return; }
       res.status(200).json({ job });
+    } catch (error) {
+      const mapped = formatMotionAiError(error);
+      res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+    }
+  },
+);
+
+app.get('/api/ai/motion/audio/:fileName', (req: Request, res: Response): void => {
+  const fileName = String(req.params.fileName ?? '');
+  const resolvedPath = resolveGeneratedMotionAudioPath(fileName);
+  if (!resolvedPath) {
+    res.status(404).json({ error: 'AUDIO_NOT_FOUND', message: 'Generated audio clip not found or expired.' });
+    return;
+  }
+  res.setHeader('Content-Type', 'audio/wav');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.sendFile(resolvedPath);
+});
+
+const motionProjectVoiceoverRequestSchema = z.object({
+  project: z.any(),
+  voice: z.enum(['Charon', 'Kore', 'Puck', 'Fenrir', 'Zephyr']).optional(),
+  scoreMood: z.enum(['editorial-pulse', 'scientific-ambient', 'noir-tension', 'none']).optional(),
+  includeVoiceover: z.boolean().optional(),
+  includeScore: z.boolean().optional(),
+  narrationTone: z.string().max(40).optional(),
+  language: z.string().max(40).optional(),
+  autoFitSceneTiming: z.boolean().optional(),
+});
+
+app.post(
+  '/api/ai/motion/voiceover',
+  requireFirebaseUser,
+  express.json({ limit: '6mb', strict: true }),
+  async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const userId = req.userId;
+    if (!userId) { res.status(401).json({ error: 'UNAUTHENTICATED' }); return; }
+
+    const parsedBody = motionProjectVoiceoverRequestSchema.safeParse(req.body);
+    if (!parsedBody.success) {
+      res.status(400).json({
+        error: 'INVALID_VOICEOVER_REQUEST',
+        message: parsedBody.error.issues[0]?.message ?? 'Invalid voiceover synthesis request.',
+      });
+      return;
+    }
+
+    const parsedProject = MotionProjectSchema.safeParse(parsedBody.data.project);
+    if (!parsedProject.success) {
+      res.status(400).json({
+        error: 'INVALID_MOTION_PROJECT',
+        message: 'The current Motion Studio project failed schema validation.',
+      });
+      return;
+    }
+
+    const includeVoiceover = parsedBody.data.includeVoiceover !== false;
+    if (includeVoiceover && !(process.env.GEMINI_API_KEY || '').trim()) {
+      res.status(503).json({
+        error: 'GEMINI_API_KEY_NOT_CONFIGURED',
+        message: 'GEMINI_API_KEY is not configured on the server for Gemini TTS narration.',
+      });
+      return;
+    }
+
+    try {
+      const allowed = await consumeRateLimit(userId, 'generation', 20, 60 * 60_000);
+      if (!allowed) {
+        res.status(429).json({
+          error: 'MOTION_AI_RATE_LIMITED',
+          message: 'Too many voiceover requests recently. Please wait a few minutes.',
+        });
+        return;
+      }
+    } catch {
+      // Graceful fallback in local dev.
+    }
+
+    try {
+      const normalizedProject = {
+        ...parsedProject.data,
+        fps: parsedProject.data.fps ?? 30,
+      } as unknown as Parameters<typeof synthesizeProjectVoiceoverAndScore>[0];
+      const result = await synthesizeProjectVoiceoverAndScore(normalizedProject, {
+        voice: parsedBody.data.voice ?? 'Charon',
+        scoreMood: parsedBody.data.scoreMood ?? 'editorial-pulse',
+        includeVoiceover,
+        includeScore: parsedBody.data.includeScore !== false,
+        narrationTone: parsedBody.data.narrationTone,
+        language: parsedBody.data.language ?? parsedProject.data.aiMeta?.language ?? 'English',
+        autoFitSceneTiming: parsedBody.data.autoFitSceneTiming ?? false,
+      });
+      res.status(200).json(result);
     } catch (error) {
       const mapped = formatMotionAiError(error);
       res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
@@ -1211,19 +1401,48 @@ app.get('/api/export-jobs/:jobId/stream', requireFirebaseUser, async (req: Authe
   };
 
   const unsubscribe = subscribeToExportJob(req.params.jobId, sendEvent);
-  // Also poll durable store so SSE stays live even when a different Cloud Run instance executes the job
-  const crossInstancePoll = setInterval(() => {
-    void getAuthorizedJobAsync(userId, req.params.jobId)
-      .then(latest => { if (latest) sendEvent(latest); })
-      .catch(() => undefined);
-  }, 2000);
+  // Adaptive cross-instance poll: starts at 4s, relaxes to 15s when unchanged, and pauses on Firestore quota exhaustion.
+  let crossPollTimer: NodeJS.Timeout | null = null;
+  let unchangedPolls = 0;
+  const scheduleCrossPoll = (delayMs: number) => {
+    if (closed) return;
+    crossPollTimer = setTimeout(() => {
+      crossPollTimer = null;
+      if (closed) return;
+      void (async () => {
+        const { isSubsystemCoolingDown, getSubsystemCooldownRemainingMs, isFirestoreQuotaError, recordFirestoreFailure } = await import('./firestoreQuotaGuard');
+        if (isSubsystemCoolingDown('export-sse')) {
+          scheduleCrossPoll(Math.min(60_000, getSubsystemCooldownRemainingMs('export-sse') + 1_000));
+          return;
+        }
+        try {
+          const prevKey = lastSentKey;
+          const latest = await getAuthorizedJobAsync(userId, req.params.jobId);
+          if (latest) sendEvent(latest);
+          unchangedPolls = lastSentKey === prevKey ? Math.min(unchangedPolls + 1, 4) : 0;
+          scheduleCrossPoll(Math.min(15_000, 4_000 * Math.pow(1.5, unchangedPolls)));
+        } catch (err) {
+          if (isFirestoreQuotaError(err)) {
+            const failure = recordFirestoreFailure('export-sse', err);
+            scheduleCrossPoll(Math.min(120_000, failure.backoffMs));
+          } else {
+            scheduleCrossPoll(10_000);
+          }
+        }
+      })();
+    }, Math.max(2_000, Math.round(delayMs)));
+  };
+  scheduleCrossPoll(4_000);
   const keepalive = setInterval(() => {
     if (!closed) res.write(': heartbeat\n\n');
   }, 15_000);
 
   const cleanup = () => {
     closed = true;
-    clearInterval(crossInstancePoll);
+    if (crossPollTimer) {
+      clearTimeout(crossPollTimer);
+      crossPollTimer = null;
+    }
     clearInterval(keepalive);
     unsubscribe();
   };
@@ -2072,7 +2291,13 @@ export function startServer(port = Number(process.env.PORT ?? 8080)) {
   } else {
     console.log('Background export worker disabled; set EXPORT_WORKER_ENABLED=true to enable queue polling.');
   }
-  startMotionAiJobRecoveryLoop();
+  const motionAiRecoveryEnabled = process.env.MOTION_AI_RECOVERY_ENABLED === 'true'
+    || (process.env.NODE_ENV === 'production' && process.env.MOTION_AI_RECOVERY_ENABLED !== 'false');
+  if (motionAiRecoveryEnabled) {
+    startMotionAiJobRecoveryLoop();
+  } else {
+    console.log('Motion AI durable recovery loop disabled; set MOTION_AI_RECOVERY_ENABLED=true to enable.');
+  }
   const orchestrator = getProductionOrchestrator();
   if (orchestrator && !productionWorkerStarted && process.env.PRODUCTION_WORKER_ENABLED === 'true') {
     startProductionWorkerLoop(orchestrator);

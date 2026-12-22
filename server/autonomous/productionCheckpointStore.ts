@@ -1,7 +1,7 @@
 import { computeIrSnapshotHash } from './boundedAutoCorrector';
 import { ProductionIrSchema, type ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import type { QaReviewReport } from './independentQaReviewer';
-import { fsGetServerRecord, fsListServerRecords, fsSaveServerRecordCAS } from '../exportFirestoreStore';
+import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 import { sanitizeProductionFailureMessage } from './productionObservability';
 import { inspectR2Object, readR2Object, uploadR2Object } from '../r2';
 import { isR2Configured } from '../exportJobs';
@@ -573,7 +573,13 @@ export class FirestoreProductionCheckpointStore {
     return Object.values(run.sceneCheckpoints).filter(scene => scene.status !== 'completed').map(scene => scene.sceneId);
   }
   async listRunsPendingFinalExport(): Promise<ProductionRunRecord[]> {
-    const stored = await fsListServerRecords<ProductionRunRecord>(this.collection, 1000);
+    const stored = await fsListServerRecordsByInFilter<ProductionRunRecord>(
+      this.collection,
+      'stage',
+      ['assets-resolved', 'scenes-rendered', 'audio-mixed', 'qa-reviewed'],
+      25,
+      'production-checkpoints',
+    );
     const candidates = stored.filter(run => !run.finalArtifact && !run.cancelled && run.stage !== 'failed' && Object.values(run.sceneCheckpoints).length > 0 && Object.values(run.sceneCheckpoints).every(scene => scene.status === 'completed'));
     return await Promise.all(candidates.map(run => this.hydrateRun(run)));
   }
