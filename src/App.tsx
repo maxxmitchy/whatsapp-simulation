@@ -1993,7 +1993,7 @@ export default function App() {
     setMotionProjectMenuId(null);
     navigate('motion-editor', project.id);
   };
-  const createAndOpenMotionProject = async (preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'ai' = 'aurelia') => {
+  const createAndOpenMotionProject = async (preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'ai' | 'last-broadcast' = 'aurelia') => {
     const { createMotionProjectByPreset, saveLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
     const created = createMotionProjectByPreset(preset === 'ai' ? 'blank' : preset);
     setMotionProjects(current => {
@@ -2002,12 +2002,22 @@ export default function App() {
       return next;
     });
     if (firebaseSession) {
-      void import('./services/motionFirebase').then(({ saveCloudMotionProject }) => saveCloudMotionProject(firebaseSession, created)).catch(() => undefined);
+      if (preset === 'last-broadcast') {
+        try {
+          const { saveCloudMotionProject } = await import('./services/motionFirebase');
+          await saveCloudMotionProject(firebaseSession, created);
+          notify('The Last Broadcast saved to your Motion Studio cloud library');
+        } catch (error) {
+          notify(error instanceof Error ? `The Last Broadcast is saved locally, but cloud sync failed: ${error.message}` : 'The Last Broadcast is saved locally, but cloud sync failed.');
+        }
+      } else {
+        void import('./services/motionFirebase').then(({ saveCloudMotionProject }) => saveCloudMotionProject(firebaseSession, created)).catch(() => undefined);
+      }
     }
     setMotionOpenAiOnMount(preset === 'ai');
     setActiveMotionId(created.id);
     navigate('motion-editor', created.id);
-    notify(preset === 'ai' ? 'Motion Studio AI director ready' : 'Motion Studio project created');
+    if (preset !== 'last-broadcast') notify(preset === 'ai' ? 'Motion Studio AI director ready' : 'Motion Studio project created');
   };
   const duplicateMotionProject = async (project: MotionProject) => {
     const { duplicateMotionProjectRecord, saveLocalMotionProjects } = await import('./lib/motion/motionProjectStorage');
