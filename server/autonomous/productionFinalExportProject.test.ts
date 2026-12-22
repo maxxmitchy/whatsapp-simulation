@@ -9,6 +9,7 @@ import { buildProductionFinalExportProject } from './productionOrchestrator';
 test('final export uses persisted Blender shot MP4s rather than rerendering the IR scenes', () => {
   const project = createMotionProjectByPreset('geo');
   project.title = 'The Last Broadcast';
+  project.fps = 24;
   project.scenes = Array.from({ length: 12 }, (_, index) => ({ ...project.scenes[0], id: 'source-' + index, name: 'Shot ' + index, durationMs: 15000 }));
   const ir = applyLastBroadcastShotManifest(motionProjectToProductionIr(project));
   const store = new ProductionCheckpointStore();
@@ -31,6 +32,7 @@ test('final export uses persisted Blender shot MP4s rather than rerendering the 
 test('final export rejects missing, foreign-owner and mixed-source shot artifacts', () => {
   const project = createMotionProjectByPreset('geo');
   project.title = 'The Last Broadcast';
+  project.fps = 24;
   project.scenes = Array.from({ length: 12 }, (_, index) => ({ ...project.scenes[0], id: 'source-' + index, name: 'Shot ' + index, durationMs: 15000 }));
   const ir = applyLastBroadcastShotManifest(motionProjectToProductionIr(project));
   const store = new ProductionCheckpointStore();
