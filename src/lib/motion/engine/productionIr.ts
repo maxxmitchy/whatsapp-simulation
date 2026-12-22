@@ -426,6 +426,15 @@ export function productionIrToMotionProject(ir: ProductionIr): MotionProject {
   const validated = ProductionIrSchema.parse(ir);
   const nowIso = new Date().toISOString();
   const meta = validated.legacyProjectMeta ?? {};
+  const legacyAiMeta = meta.aiMeta && typeof meta.aiMeta === 'object'
+    ? { ...(meta.aiMeta as Record<string, unknown>) }
+    : null;
+  if (legacyAiMeta && typeof legacyAiMeta.language === 'string' && legacyAiMeta.language.length > 40) {
+    // Older saved Last Broadcast projects included editorial notes in the language field.
+    // Preserve the language list while keeping the note in the project's editorial metadata.
+    const languageLabel = legacyAiMeta.language.split(' — ')[0]?.trim();
+    legacyAiMeta.language = languageLabel && languageLabel.length <= 40 ? languageLabel : 'English';
+  }
 
   const scenes: MotionScene[] = validated.scenes.map(scene => ({
     id: scene.id,
@@ -484,7 +493,7 @@ export function productionIrToMotionProject(ir: ProductionIr): MotionProject {
     audioTracks: validated.audioTracks as MotionAudioTrack[],
     ...(typeof meta.templateId === 'string' ? { templateId: meta.templateId } : {}),
     ...(typeof meta.thumbnailDataUrl === 'string' ? { thumbnailDataUrl: meta.thumbnailDataUrl } : {}),
-    ...(meta.aiMeta ? { aiMeta: meta.aiMeta as MotionProject['aiMeta'] } : {}),
+    ...(legacyAiMeta ? { aiMeta: legacyAiMeta as MotionProject['aiMeta'] } : {}),
     ...(meta.aspectVariants ? { aspectVariants: meta.aspectVariants as MotionProject['aspectVariants'] } : {}),
   };
 
