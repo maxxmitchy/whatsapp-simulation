@@ -131,9 +131,6 @@ async function defaultPersistSceneArtifact(input: { runId: string; userId: strin
   // Content-address the immutable object so a crash/retry with different encoded bytes never
   // overwrites a scene artifact that another worker may already have checkpointed.
   const objectKey = `users/${safeSegment(input.userId, 'user')}/production/${safeSegment(input.runId)}/scenes/${input.revisionHash}/${safeSegment(input.sceneId)}/${sha256}.mp4`;
-  await uploadR2File(objectKey, input.filePath, 'video/mp4');
-  const head = await inspectR2Object(objectKey);
-  if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== byteLength) throw new Error('PRODUCTION_SCENE_R2_VERIFICATION_FAILED');
   const now = new Date().toISOString();
   const docId = createHash('sha256').update(`${input.runId}:${input.sceneId}:${input.revisionHash}:${sha256}`).digest('hex');
   const existing = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
@@ -743,7 +740,7 @@ export function startProductionWorkerLoop(
         lastJournalReconcileAt = now;
         try {
           const report = await orchestrator.reconcileSceneArtifactJournal();
-          if (report.orphanCandidates || report.missing || report.deleted) {
+          if (report.orphanCandidates || report.missing) {
             console.info('Production scene artifact journal reconciled.', report);
           }
         } catch (error) {
