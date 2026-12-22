@@ -51,6 +51,8 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
   let child: ReturnType<typeof spawn> | null = null;
   let cancelTimer: ReturnType<typeof setInterval> | null = null;
   let renderTimeout: ReturnType<typeof setTimeout> | null = null;
+  let renderTimedOut = false;
+  let encodeTimedOut = false;
   try {
     if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
     const downloaded = await downloadR2ObjectToFile(sourceKey, blendPath, 64 * 1024 * 1024);
@@ -89,13 +91,15 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
     let cancellationSent = false;
     cancelTimer = setInterval(() => { if (!input.isCancelled() || cancellationSent) return; cancellationSent = true; child?.kill('SIGTERM'); setTimeout(() => { if (child && child.exitCode === null) child.kill('SIGKILL'); }, 5000).unref?.(); }, 750);
     cancelTimer.unref?.();
-    renderTimeout = setTimeout(() => child?.kill('SIGKILL'), 60 * 60 * 1000);
+    renderTimeout = setTimeout(() => { renderTimedOut = true; child?.kill('SIGKILL'); }, 60 * 60 * 1000);
     renderTimeout.unref?.();
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolve({ code, signal })); });
     if (cancellationSent || input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    if (renderTimedOut) throw new Error('BLENDER_RENDER_TIMEOUT: exceeded 60 minute shot render limit');
     if (exit.code !== 0) throw new Error('BLENDER_RENDER_FAILED: exit=' + (exit.code ?? exit.signal) + '; ' + outputTail.slice(-1500));
     if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
-    input.onProgress(80);
+    // Frame callbacks may already have advanced to 94%; keep progress monotonic during encoding.
+    input.onProgress(95);
     child = spawn(process.env.FFMPEG_BINARY || 'ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-framerate', String(shot.fps), '-start_number', String(shot.startFrame), '-i', framePrefix + '%04d.png', '-frames:v', String(shot.endFrame - shot.startFrame + 1), '-c:v', 'libx264', '-preset', process.env.BLENDER_FFMPEG_PRESET || 'medium', '-crf', process.env.BLENDER_FFMPEG_CRF || '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outputPath], { cwd: tempDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     outputTail = '';
     child.stdout?.on('data', consume); child.stderr?.on('data', consume);
@@ -104,10 +108,11 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
     cancelTimer = setInterval(() => { if (!input.isCancelled() || encodeCancelled) return; encodeCancelled = true; child?.kill('SIGTERM'); setTimeout(() => { if (child && child.exitCode === null) child.kill('SIGKILL'); }, 5000).unref?.(); }, 750);
     cancelTimer.unref?.();
     if (renderTimeout) clearTimeout(renderTimeout);
-    renderTimeout = setTimeout(() => child?.kill('SIGKILL'), 15 * 60 * 1000);
+    renderTimeout = setTimeout(() => { encodeTimedOut = true; child?.kill('SIGKILL'); }, 15 * 60 * 1000);
     renderTimeout.unref?.();
     const encoded = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolve({ code, signal })); });
     if (encodeCancelled || input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    if (encodeTimedOut) throw new Error('BLENDER_FFMPEG_ENCODE_TIMEOUT: exceeded 15 minute encode limit');
     if (encoded.code !== 0) throw new Error('BLENDER_FFMPEG_ENCODE_FAILED: exit=' + (encoded.code ?? encoded.signal) + '; ' + outputTail.slice(-1500));
     const output = await readFile(outputPath).catch(() => null);
     if (!output || output.byteLength < 1024) throw new Error('BLENDER_RENDER_OUTPUT_MISSING_OR_EMPTY');
