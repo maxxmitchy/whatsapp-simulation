@@ -118,6 +118,31 @@ jobs:
         run: |
           test "$(docker inspect --format '{{.Config.User}}' conversation-studio-blender-worker:ci)" = "node"
           docker run --rm --entrypoint blender conversation-studio-blender-worker:ci --background --factory-startup --python-expr "import bpy; assert bpy.app.version_string == '5.2.5', bpy.app.version_string"
+      - name: Verify dedicated Blender worker health endpoint
+        run: |
+          docker run --detach --name conversation-studio-blender-worker-ci --publish 8081:8080 \
+            --env NODE_ENV=production \
+            --env PORT=8080 \
+            --env PRODUCTION_WORKER_ENABLED=true \
+            --env PRODUCTION_WORKER_POLL_MS=60000 \
+            --env PRODUCTION_SCENE_WORKER_CONCURRENCY=1 \
+            --env FIREBASE_PROJECT_ID=demo-conversation-studio \
+            --env EXPORT_STORE_BACKEND=firestore \
+            --env PRODUCTION_CHECKPOINT_BACKEND=firestore \
+            conversation-studio-blender-worker:ci
+          trap 'docker rm --force conversation-studio-blender-worker-ci >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8081/healthz; then
+              echo
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              docker logs conversation-studio-blender-worker-ci
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$(docker inspect --format '{{.Config.User}}' conversation-studio-blender-worker-ci)" = "node"
       - name: Set up Java for Firebase emulators
         uses: actions/setup-java@v4
         with:
