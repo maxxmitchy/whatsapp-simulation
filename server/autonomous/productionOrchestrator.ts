@@ -684,7 +684,8 @@ export async function reconcileProductionSceneArtifactJournal(
       continue;
     }
 
-    const current = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', record.id as string);
+    const docId = createHash('sha256').update(`${metadata.runId}:${metadata.sceneId}:${String(metadata.revisionHash ?? '')}:${metadata.sha256}`).digest('hex');
+    const current = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
     if (!current || current.value.sha256 !== metadata.sha256 || current.value.objectKey !== metadata.objectKey) {
       report.pending += 1;
       continue;
@@ -696,7 +697,7 @@ export async function reconcileProductionSceneArtifactJournal(
         orphanedAt: new Date(now).toISOString(),
         updatedAt: new Date(now).toISOString(),
       };
-      if (!await fsSaveServerRecordCAS('serverProductionSceneArtifacts', record.id as string, updated, current.updateTime)) {
+      if (!await fsSaveServerRecordCAS('serverProductionSceneArtifacts', docId, updated, current.updateTime)) {
         report.pending += 1;
         continue;
       }
