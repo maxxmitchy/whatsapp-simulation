@@ -144,3 +144,16 @@ html,body{max-width:100%;overflow-x:clip}.app-shell,.main-area,.workspace,.edito
 .last-broadcast-production-review video{display:block;width:100%;max-height:420px;border-radius:12px;background:#020617}
 .last-broadcast-production-review a{display:inline-block;margin-top:9px;color:#7dd3fc;font-size:12px}
 @media(max-width:640px){.last-broadcast-production-backdrop{padding:8px}.last-broadcast-production-panel{max-height:94vh;border-radius:14px}.last-broadcast-production-header{padding:16px}.last-broadcast-production-body{padding:14px}.last-broadcast-production-summary{gap:6px}.last-broadcast-production-summary>div{padding:10px}.last-broadcast-production-summary strong{font-size:16px}.last-broadcast-production-summary span{font-size:10px}.last-broadcast-production-shot{grid-template-columns:minmax(0,1fr) 75px 70px;padding-inline:4px;font-size:10px}}
+
+/* Shot-level persisted artifact and review evidence */
+.last-broadcast-production-shot-wrap{padding:7px 0;border-bottom:1px solid rgba(148,163,184,.1)}
+.last-broadcast-production-shot-evidence{display:grid;gap:4px;margin:4px 0 5px 10px;padding:8px 10px;border-left:2px solid #64748b;background:rgba(30,41,59,.28);font-size:11px}
+.last-broadcast-production-shot-evidence.passed{border-left-color:#34d399}
+.last-broadcast-production-shot-evidence.failed{border-left-color:#f87171}
+.last-broadcast-production-shot-evidence small,.last-broadcast-production-artifact,.last-broadcast-production-final-evidence small,.last-broadcast-production-history small{color:#94a3b8;font-size:10px;line-height:1.45}
+.last-broadcast-production-artifact{display:block;margin:2px 0 0 10px}
+.last-broadcast-production-final-evidence{display:grid;gap:5px;margin-top:18px;padding:13px;border:1px solid rgba(52,211,153,.28);border-radius:10px;background:rgba(16,185,129,.07);font-size:12px}
+.last-broadcast-production-final-evidence span{color:#cbd5e1}
+.last-broadcast-production-history{margin-top:18px;border-top:1px solid rgba(148,163,184,.16);padding-top:12px;font-size:12px}
+.last-broadcast-production-history summary{cursor:pointer;color:#cbd5e1}
+.last-broadcast-production-history>div{display:grid;gap:3px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,.08)}
