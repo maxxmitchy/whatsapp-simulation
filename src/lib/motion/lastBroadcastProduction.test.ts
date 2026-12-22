@@ -7,7 +7,9 @@ import {
   getLastBroadcastShot,
   isLastBroadcastProject,
   LAST_BROADCAST_SHOTS,
+  createLastBroadcastMotionProject,
 } from './lastBroadcastProduction';
+import { productionIrToMotionProject } from './engine/productionIr';
 
 test('Last Broadcast shot manifest maps 12 Motion Studio scenes to exact frame ranges', () => {
   const project = createMotionProjectByPreset('geo');
@@ -39,4 +41,21 @@ test('Last Broadcast manifest refuses wrong scene count and frame rate', () => {
   assert.throws(() => applyLastBroadcastShotManifest(ir), /LAST_BROADCAST_REQUIRES_12_SCENES/);
   assert.equal(isLastBroadcastProject(project), true);
   assert.equal(isLastBroadcastProject({ id: 'other', title: 'A different film' }), false);
+});
+
+
+test('Last Broadcast language metadata stays within the MotionProject schema limit', () => {
+  const project = createLastBroadcastMotionProject();
+  assert.equal(project.aiMeta?.language, 'English, Igbo and Nigerian Pidgin');
+  assert.ok((project.aiMeta?.language?.length ?? 0) <= 40);
+
+  // Previously saved copies may still contain the old descriptive language string.
+  project.aiMeta = {
+    ...project.aiMeta,
+    language: 'English, Igbo and Nigerian Pidgin — dialogue mix pending editorial approval',
+  };
+  const ir = motionProjectToProductionIr(project);
+  const normalized = productionIrToMotionProject(ir);
+  assert.equal(normalized.aiMeta?.language, 'English, Igbo and Nigerian Pidgin');
+  assert.ok((normalized.aiMeta?.language?.length ?? 0) <= 40);
 });
