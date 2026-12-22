@@ -26,7 +26,7 @@ export interface ProductionCheckpointRepository {
   getRun(runId: string): Awaitable<ProductionRunRecord | null>;
   createRun(runId: string, ir: ProductionIr, actor?: string, ownerUserId?: string): Awaitable<ProductionRunRecord>;
   saveStageCheckpoint(runId: string, stage: 'brief-compiled' | 'assets-resolved' | 'scenes-rendered' | 'audio-mixed' | 'qa-reviewed' | 'awaiting-approval' | 'failed', updatedIr: ProductionIr, actor?: string, notes?: string): Awaitable<ProductionRunRecord>;
-  markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor?: string, artifactUri?: string): Awaitable<ProductionRunRecord>;
+  markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor?: string, artifactUri?: string, artifactByteLength?: number): Awaitable<ProductionRunRecord>;
   saveQaReport(runId: string, report: QaReviewReport, actor?: string): Awaitable<ProductionRunRecord>;
   saveSceneQaReport(runId: string, sceneId: string, report: QaReviewReport, actor?: string): Awaitable<ProductionRunRecord>;
   claimFinalExport(runId: string, workerId: string, leaseDurationMs?: number): Awaitable<boolean>;
@@ -208,13 +208,13 @@ export function buildProductionFinalExportProject(run: ProductionRunRecord): Mot
     const item = shots.find(candidate => candidate.scene.id === scene.id);
     if (!item?.shot) throw new Error('BLENDER_FINAL_SEQUENCE_SCENE_MISSING: ' + scene.id);
     const checkpoint = run.sceneCheckpoints[scene.id];
-    if (!checkpoint?.artifactUri || !checkpoint.artifactHash) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_MISSING: ' + scene.id);
+    if (!checkpoint?.artifactUri || !checkpoint.artifactHash || !Number.isSafeInteger(checkpoint.artifactByteLength) || (checkpoint.artifactByteLength ?? 0) <= 0) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_METADATA_INCOMPLETE: ' + scene.id);
     if (!checkpoint.artifactUri.startsWith('r2://')) throw new Error('BLENDER_FINAL_SEQUENCE_REQUIRES_R2_ARTIFACTS');
     const objectKey = checkpoint.artifactUri.slice('r2://'.length);
     const ownerPrefix = 'users/' + safeSegment(run.ownerUserId ?? '', 'user') + '/production/' + safeSegment(run.runId) + '/scenes/' + run.revisionHash + '/' + safeSegment(scene.id) + '/';
     if (!objectKey.startsWith(ownerPrefix) || !objectKey.endsWith('/' + checkpoint.artifactHash + '.mp4') || objectKey.includes('..')) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_OWNERSHIP_MISMATCH: ' + scene.id);
     const assetId = 'blender-render-' + scene.id;
-    generatedAssets.push({ id: assetId, name: 'Blender render — ' + scene.name, kind: 'video', mimeType: 'video/mp4', size: 0, objectKey, durationSec: scene.durationMs / 1000, createdAt: checkpoint.updatedAt });
+    generatedAssets.push({ id: assetId, name: 'Blender render — ' + scene.name, kind: 'video', mimeType: 'video/mp4', size: checkpoint.artifactByteLength!, objectKey, durationSec: scene.durationMs / 1000, createdAt: checkpoint.updatedAt });
     // A hosted Blender project can legitimately have no native Motion Studio layers.
     // Build a schema-complete video layer instead of borrowing a layer from an unrelated template.
     const layer: MotionLayer = {
@@ -416,7 +416,7 @@ export class ProductionOrchestrator {
         ? await this.dependencies.persistSceneArtifact({ runId: run.runId, userId: task.userId, sceneId: scene.id, revisionHash: run.revisionHash, filePath: rendered.filePath })
         : await defaultPersistSceneArtifact({ runId: run.runId, userId: task.userId, sceneId: scene.id, revisionHash: run.revisionHash, filePath: rendered.filePath });
       if (!leaseOwned) throw new Error('PRODUCTION_WORKER_LEASE_LOST');
-      await this.checkpoints.markSceneCompleted(run.runId, scene.id, persisted.sha256, workerId, persisted.artifactUri);
+      await this.checkpoints.markSceneCompleted(run.runId, scene.id, persisted.sha256, workerId, persisted.artifactUri, persisted.byteLength);
       const completed = await this.coordinator.completeTask(task.taskId, workerId, { artifactUri: persisted.artifactUri, sha256: persisted.sha256 });
       if (!completed) throw new Error('PRODUCTION_TASK_COMPLETION_LEASE_LOST');
       return true;
