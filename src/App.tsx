@@ -42,7 +42,6 @@ import type { BillingEntitlement, BillingLedgerEntry, BillingOrderResult, Billin
 import type { FirebaseSession } from './services/firebaseRest';
 import { getR2DownloadUrlWithMeta, isAbortError, uploadMediaToR2WithMeta } from './services/r2Service';
 import { WHATSAPP_DEMO_STATE } from './platforms/whatsappPlatform';
-import './studio.css';
 import './whatsappExport.css';
 
 type Project = ProjectRecord;
