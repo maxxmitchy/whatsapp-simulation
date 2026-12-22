@@ -11,8 +11,8 @@ import {
 
 type ProductionJobView = {
   job?: { jobId?: string; status?: string; state?: string; [key: string]: unknown };
-  progress?: { completed?: number; total?: number; completedTasks?: number; totalTasks?: number; [key: string]: unknown };
-  tasks?: Array<{ taskId?: string; sceneId?: string; status?: string; progress?: number; error?: string }>;
+  progress?: { completedScenes?: number; totalScenes?: number; overallProgressPercent?: number; [key: string]: unknown };
+  tasks?: Array<{ taskId?: string; sceneId?: string; status?: string; progressPercent?: number; errorMessage?: string }>;
   run?: { runId?: string; stage?: string; finalDownloadUrl?: string | null; qaReport?: { passed?: boolean }; [key: string]: unknown };
   exportJob?: { status?: string; progress?: number; [key: string]: unknown } | null;
 };
@@ -160,9 +160,9 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
     }
   };
 
-  const completed = selected?.progress?.completedTasks ?? selected?.progress?.completed ?? 0;
-  const total = selected?.progress?.totalTasks ?? selected?.progress?.total ?? LAST_BROADCAST_SHOTS.length;
-  const percent = total > 0 ? Math.max(0, Math.min(100, Math.round((Number(completed) / Number(total)) * 100))) : 0;
+  const completed = selected?.progress?.completedScenes ?? 0;
+  const total = selected?.progress?.totalScenes ?? LAST_BROADCAST_SHOTS.length;
+  const percent = selected?.progress?.overallProgressPercent ?? (total > 0 ? Math.max(0, Math.min(100, Math.round((Number(completed) / Number(total)) * 100))) : 0);
   const status = String(selected?.job?.status ?? selected?.job?.state ?? selected?.run?.stage ?? 'No run yet');
 
   return (
@@ -197,11 +197,11 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
               const itemStatus = String(item.job?.status ?? item.job?.state ?? item.run?.stage ?? 'unknown');
               return <button key={id} type="button" className={`last-broadcast-production-job ${selectedId === id ? 'selected' : ''}`} onClick={() => setSelectedId(id)}>
                 <span><strong>{id.slice(0, 12) || 'Production run'}</strong><small>{itemStatus}</small></span>
-                <span>{item.progress?.completedTasks ?? item.progress?.completed ?? 0}/{item.progress?.totalTasks ?? item.progress?.total ?? 12}</span>
+                <span>{item.progress?.completedScenes ?? 0}/{item.progress?.totalScenes ?? 12}</span>
               </button>;
             })}
           </div>
-          {selected?.tasks?.length ? <div className="last-broadcast-production-shots"><h3>Shot execution</h3>{selected.tasks.map(task => <div key={task.taskId ?? task.sceneId} className="last-broadcast-production-shot"><span>{task.sceneId ?? 'Scene'}</span><span>{task.status ?? 'queued'}</span><span>{typeof task.progress === 'number' ? `${task.progress}%` : task.error ?? ''}</span></div>)}</div> : null}
+          {selected?.tasks?.length ? <div className="last-broadcast-production-shots"><h3>Shot execution</h3>{selected.tasks.map(task => <div key={task.taskId ?? task.sceneId} className="last-broadcast-production-shot"><span>{task.sceneId ?? 'Scene'}</span><span>{task.status ?? 'queued'}</span><span>{typeof task.progressPercent === 'number' ? `${task.progressPercent}%` : task.errorMessage ?? ''}</span></div>)}</div> : null}
           {selected?.run?.finalDownloadUrl && <div className="last-broadcast-production-review"><h3>Final review</h3><video src={selected.run.finalDownloadUrl} controls playsInline preload="metadata" /><a href={selected.run.finalDownloadUrl} target="_blank" rel="noreferrer">Open final render</a></div>}
         </div>
       </section>
