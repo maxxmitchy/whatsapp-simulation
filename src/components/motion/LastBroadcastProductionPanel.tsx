@@ -62,7 +62,8 @@ async function request<T>(session: FirebaseSession, path: string, init?: Request
 export default function LastBroadcastProductionPanel({ project, session, onClose }: Props) {
   const [jobs, setJobs] = useState<ProductionJobView[]>([]);
   const [selectedId, setSelectedId] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [historyChecked, setHistoryChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -74,8 +75,8 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
     && project.height === 1080;
 
   const refresh = useCallback(async (manual = false) => {
-    if (quotaBlockedRef.current && !manual) return;
-    if (manual) quotaBlockedRef.current = false;
+    if (!manual) return;
+    quotaBlockedRef.current = false;
     try {
       const result = await request<{ jobs?: ProductionJobView[] }>(session, '/api/creative/production/jobs?limit=20');
       const next = result.jobs ?? [];
@@ -84,20 +85,19 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
         ? current
         : next[0]?.job?.jobId ?? '');
       setError('');
+      setHistoryChecked(true);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to load production jobs.';
       if (/quota|resource_exhausted|rate.?limit/i.test(message)) quotaBlockedRef.current = true;
       setError(message);
+      setHistoryChecked(true);
     } finally {
       setLoading(false);
     }
   }, [session]);
 
-  useEffect(() => {
-    void refresh();
-    const timer = window.setInterval(() => void refresh(), 30000);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+  // Opening the editor must never trigger Firestore history reads. History is opt-in.
+  // The local 12-shot manifest below remains available even when cloud quota is exhausted.
 
   const selected = useMemo(
     () => jobs.find(item => item.job?.jobId === selectedId) ?? jobs[0] ?? null,
@@ -212,10 +212,10 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
           </div>
           <div className="last-broadcast-production-progress"><span style={{ width: `${percent}%` }} /></div>
           {!eligible && <p className="last-broadcast-production-warning">This project does not match the locked production contract. Open the 12-scene, 24 fps, 1920 × 1080 “The Last Broadcast” project before dispatch.</p>}
-          {error && <p className="last-broadcast-production-error" role="alert">{error}</p>}
+          {error && <p className="last-broadcast-production-warning" role="status">{/quota|resource_exhausted|rate.?limit/i.test(error) ? 'Production history is temporarily unavailable because the Firestore quota is exhausted. Your local 12-shot project manifest remains available below.' : error}</p>}
           {notice && <p className="last-broadcast-production-notice" role="status">{notice}</p>}
           <div className="last-broadcast-production-actions">
-            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy}>Retry status</button>
+            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy}>{historyChecked ? 'Retry production history' : 'Load production history'}</button>
             <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading}>
               {busy ? 'Working…' : 'Run shot 01 acceptance'}
             </button>
@@ -228,7 +228,7 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
           </div>
           <div className="last-broadcast-production-jobs">
             <h3>Production runs</h3>
-            {loading ? <p>Loading durable job history…</p> : jobs.length === 0 ? <p>No production runs have been submitted for this account yet.</p> : jobs.map(item => {
+            {loading ? <p>Loading durable job history…</p> : jobs.length === 0 ? <p>{historyChecked ? 'No production runs are available in the history response.' : 'Production history has not been queried. The local shot manifest is independent of Firestore.'}</p> : jobs.map(item => {
               const id = item.job?.jobId ?? '';
               const itemStatus = String(item.job?.status ?? item.job?.state ?? item.run?.stage ?? 'unknown');
               return <button key={id} type="button" className={`last-broadcast-production-job ${selectedId === id ? 'selected' : ''}`} onClick={() => setSelectedId(id)}>
@@ -237,6 +237,7 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
               </button>;
             })}
           </div>
+          <div className="last-broadcast-production-shots"><h3>Project shot manifest · local</h3>{LAST_BROADCAST_SHOTS.map(shot => <div key={shot.id} className="last-broadcast-production-shot"><span>{String(shot.index).padStart(2, '0')} · {shot.id.replace(/^\\d+_/, '').replaceAll('_', ' ')}</span><span>Frames {shot.startFrame}–{shot.endFrame}</span><span>{((shot.endFrame - shot.startFrame + 1) / 24).toFixed(1)}s</span></div>)}</div>
           {selected?.tasks?.length ? <div className="last-broadcast-production-shots"><h3>Shot execution and evidence</h3>{selected.tasks.map(task => {
             const qa = task.sceneId ? selected.run?.sceneQaReports?.[task.sceneId] : undefined;
             return <div key={task.taskId ?? task.sceneId} className="last-broadcast-production-shot-wrap">
