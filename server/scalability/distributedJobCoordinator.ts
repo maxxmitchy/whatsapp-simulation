@@ -6,6 +6,7 @@ import {
   encodeFirestoreSafeRecord,
   fsGetServerRecord,
   fsListServerRecords,
+  fsListServerRecordsByStringField,
   fsSaveServerRecordCAS,
   shouldUseFirestoreExportStore,
 } from '../exportFirestoreStore';
@@ -185,10 +186,8 @@ export class FirestoreCasStore implements CasBackingStore {
     return fsSaveServerRecordCAS(this.parents, job.jobId, { ...job, version: (expectedVersion ?? 0) + 1 }, existing?.updateTime ?? null);
   }
   async listParentJobsForUser(userId: string, limit = 25): Promise<DistributedParentJob[]> {
-    const rows = await fsListServerRecords<DistributedParentJob>(this.parents, 1000);
-    return rows.filter(job => job.userId === userId)
-      .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
-      .slice(0, Math.max(1, Math.min(100, limit)));
+    const rows = await fsListServerRecordsByStringField<DistributedParentJob>(this.parents, 'userId', userId, Math.max(1, Math.min(100, limit)));
+    return rows.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
   }
 
   async getTask(taskId: string): Promise<SceneWorkerTask | null> {
