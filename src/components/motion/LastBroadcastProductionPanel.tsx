@@ -12,8 +12,18 @@ import {
 type ProductionJobView = {
   job?: { jobId?: string; status?: string; state?: string; [key: string]: unknown };
   progress?: { completedScenes?: number; totalScenes?: number; overallProgressPercent?: number; [key: string]: unknown };
-  tasks?: Array<{ taskId?: string; sceneId?: string; status?: string; progressPercent?: number; errorMessage?: string }>;
-  run?: { runId?: string; stage?: string; finalDownloadUrl?: string | null; finalArtifact?: unknown; qaReport?: { passed?: boolean }; [key: string]: unknown };
+  tasks?: Array<{ taskId?: string; sceneId?: string; status?: string; progressPercent?: number; errorMessage?: string; attempt?: number; maxAttempts?: number; outputArtifactUri?: string; outputSha256?: string }>;
+  run?: {
+    runId?: string;
+    stage?: string;
+    finalDownloadUrl?: string | null;
+    finalArtifact?: { exportId?: string; sha256?: string; durationSec?: number; width?: number; height?: number; fps?: number; fileSize?: number };
+    qaReport?: { passed?: boolean; score?: number };
+    sceneQaReports?: Record<string, { passed?: boolean; score?: number; reviewedAt?: string; issues?: Array<{ id: string; severity: string; code: string; message: string; recommendedAction: string }> }>;
+    historyCount?: number;
+    recentHistory?: Array<{ seq: number; timestamp: string; actor: string; event: string; stage: string; notes?: string }>;
+    [key: string]: unknown;
+  };
   exportJob?: { status?: string; progress?: number; [key: string]: unknown } | null;
 };
 
@@ -222,7 +232,19 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
               </button>;
             })}
           </div>
-          {selected?.tasks?.length ? <div className="last-broadcast-production-shots"><h3>Shot execution</h3>{selected.tasks.map(task => <div key={task.taskId ?? task.sceneId} className="last-broadcast-production-shot"><span>{task.sceneId ?? 'Scene'}</span><span>{task.status ?? 'queued'}</span><span>{typeof task.progressPercent === 'number' ? `${task.progressPercent}%` : task.errorMessage ?? ''}</span></div>)}</div> : null}
+          {selected?.tasks?.length ? <div className="last-broadcast-production-shots"><h3>Shot execution and evidence</h3>{selected.tasks.map(task => {
+            const qa = task.sceneId ? selected.run?.sceneQaReports?.[task.sceneId] : undefined;
+            return <div key={task.taskId ?? task.sceneId} className="last-broadcast-production-shot-wrap">
+              <div className="last-broadcast-production-shot"><span>{task.sceneId ?? 'Scene'}</span><span>{task.status ?? 'queued'}{typeof task.attempt === 'number' ? ` · ${task.attempt}/${task.maxAttempts ?? 3}` : ''}</span><span>{typeof task.progressPercent === 'number' ? `${task.progressPercent}%` : task.errorMessage ?? ''}</span></div>
+              {qa && <div className={`last-broadcast-production-shot-evidence ${qa.passed ? 'passed' : 'failed'}`}>
+                <strong>Independent shot QA: {qa.passed ? 'Passed' : 'Needs correction'}{typeof qa.score === 'number' ? ` · ${qa.score}/100` : ''}</strong>
+                {(qa.issues ?? []).slice(0, 2).map(issue => <small key={issue.id}>{issue.severity.toUpperCase()} · {issue.code}: {issue.message} Suggested: {issue.recommendedAction}</small>)}
+              </div>}
+              {task.outputArtifactUri && <small className="last-broadcast-production-artifact">Persisted shot artifact · SHA-256 {task.outputSha256?.slice(0, 16) ?? 'recorded'}…</small>}
+            </div>;
+          })}</div> : null}
+          {selected?.run?.finalArtifact && <div className="last-broadcast-production-final-evidence"><strong>Final artifact persisted and verified</strong><span>{selected.run.finalArtifact.width} × {selected.run.finalArtifact.height} · {selected.run.finalArtifact.fps} fps · {selected.run.finalArtifact.durationSec}s</span><small>SHA-256 {selected.run.finalArtifact.sha256?.slice(0, 24) ?? 'recorded'}… · Export {selected.run.finalArtifact.exportId}</small></div>}
+          {selected?.run?.recentHistory?.length ? <details className="last-broadcast-production-history"><summary>Audit and recovery history ({selected.run.historyCount ?? selected.run.recentHistory.length})</summary>{selected.run.recentHistory.slice(-12).reverse().map(entry => <div key={`${entry.seq}-${entry.event}`}><strong>{entry.event.replaceAll('-', ' ')}</strong><small>{entry.timestamp} · {entry.actor} · {entry.stage}</small>{entry.notes && <small>{entry.notes}</small>}</div>)}</details> : null}
           {selected?.run?.finalDownloadUrl && <div className="last-broadcast-production-review"><h3>Final review</h3><video src={selected.run.finalDownloadUrl} controls playsInline preload="metadata" /><a href={selected.run.finalDownloadUrl} target="_blank" rel="noreferrer">Open final render</a></div>}
         </div>
       </section>
