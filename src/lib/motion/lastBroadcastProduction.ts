@@ -64,9 +64,9 @@ export function applyLastBroadcastShotManifest(ir: ProductionIr): ProductionIr {
       return {
         ...scene,
         id: shot.id,
-        name: shot.id.replace(/^\\d+_/, '').replaceAll('_', ' '),
+        name: shot.id.replace(/^\d+_/, '').replaceAll('_', ' '),
         durationMs,
-        notes: [scene.notes, `[motion-studio-shot:v1] ${metadata}`].filter(Boolean).join('\\n'),
+        notes: [scene.notes, `[motion-studio-shot:v1] ${metadata}`].filter(Boolean).join('\n'),
       };
     }),
   };
