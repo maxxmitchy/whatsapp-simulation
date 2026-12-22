@@ -201,7 +201,7 @@ export function validateInspectionManifest(raw: unknown): LastBroadcastBlenderIn
         !Number.isFinite(shot.focalLengthMm) || !Number.isFinite(shot.previewFrame) ||
         !shot.previewFileName || !/^[a-f0-9]{64}$/i.test(shot.previewSha256 ?? '') ||
         !Number.isFinite(shot.previewByteLength) || (shot.previewByteLength ?? 0) <= 512 ||
-        !shot.previewRenderEngine || !shot.previewUrl || !shot.previewR2Key) return null;
+        !shot.previewRenderEngine || !shot.previewUrl) return null;
   }
   return candidate as LastBroadcastBlenderInspectionManifest;
 }
