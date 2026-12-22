@@ -267,3 +267,43 @@ test('worker recovery adopts a durable scene checkpoint when the prior lease exp
   assert.equal(firstTaskAfterRecovery?.outputArtifactUri, afterSuspension?.sceneCheckpoints[firstScene.id].artifactUri);
   assert.equal(renderCount, 1, 'recovery adopts the persisted artifact instead of rendering the scene twice');
 });
+
+
+test('invalid persisted artifact metadata never poisons a scene checkpoint and remains retryable', async () => {
+  const coordinator = new DistributedProductionCoordinator(new FirestoreCompatibleCasStore());
+  const checkpoints = new ProductionCheckpointStore();
+  let persistenceAttempts = 0;
+  const orchestrator = new ProductionOrchestrator(coordinator, checkpoints, {
+    r2Configured: () => true,
+    persistIrSnapshot: async input => ({
+      artifactUri: 'r2://ir/' + input.runId, objectKey: 'ir/' + input.runId,
+      sha256: input.revisionHash, byteLength: 10, storageBackend: 'r2',
+    }),
+    renderScene: async input => ({ filePath: '/tmp/' + input.sceneId + '.mp4', cleanup: async () => undefined }),
+    reviewScene: async (_path, ir, sceneId) => passedQa(ir.projectId + ':' + sceneId),
+    persistSceneArtifact: async input => {
+      persistenceAttempts += 1;
+      return {
+        artifactUri: 'r2://scenes/' + input.sceneId, objectKey: 'scenes/' + input.sceneId,
+        sha256: persistenceAttempts === 1 ? 'invalid-hash' : createHash('sha256').update(input.sceneId).digest('hex'),
+        byteLength: 4096, storageBackend: 'r2',
+      };
+    },
+  });
+  const ir = createAudioAwareIr();
+  const submitted = await orchestrator.submitProductionJob({
+    userId: 'artifact-validation-user', ir, idempotencyKey: 'invalid-artifact-metadata-retry',
+    maxAttemptsPerScene: 2,
+  });
+
+  await orchestrator.processNextScene('invalid-metadata-worker');
+  const afterInvalid = await checkpoints.getRun(submitted.job.jobId);
+  assert.equal(afterInvalid?.sceneCheckpoints[ir.scenes[0].id].status, 'pending');
+  assert.equal((await coordinator.getTasksForParent(submitted.job.jobId))[0].status, 'queued');
+
+  await orchestrator.processNextScene('valid-metadata-retry-worker');
+  const afterValid = await checkpoints.getRun(submitted.job.jobId);
+  assert.equal(afterValid?.sceneCheckpoints[ir.scenes[0].id].status, 'completed');
+  assert.match(afterValid?.sceneCheckpoints[ir.scenes[0].id].artifactHash ?? '', /^[a-f0-9]{64}$/);
+  assert.equal(persistenceAttempts, 2);
+});
