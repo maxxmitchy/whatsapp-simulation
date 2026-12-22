@@ -38,6 +38,7 @@ export interface ResolvedMotionMediaBundle {
 }
 
 const MAX_ASSET_BYTES = 25 * 1024 * 1024;
+const MAX_VIDEO_ASSET_BYTES = 1024 * 1024 * 1024;
 
 export function isOwnedUserR2Key(userId: string, objectKey: string): boolean {
   const safeUser = userId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80);
@@ -175,6 +176,7 @@ export async function resolveMotionMediaBundle(params: {
     localPath?: string;
     fallbackMime: string;
     lookupKeys: Array<string | undefined>;
+    maxBytes?: number;
   }): Promise<ResolvedMediaFile> => {
     const sourceKey = opts.objectKey
       ? `r2:${opts.objectKey}`
@@ -214,7 +216,7 @@ export async function resolveMotionMediaBundle(params: {
       }
       const mimeType = guessMimeFromExt(opts.objectKey, opts.fallbackMime);
       const destPath = join(mediaDir, `${fileId}.${extForMime(mimeType)}`);
-      const ok = await downloadR2ObjectToFile(opts.objectKey, destPath, MAX_ASSET_BYTES);
+      const ok = await downloadR2ObjectToFile(opts.objectKey, destPath, opts.maxBytes ?? MAX_ASSET_BYTES);
       if (!ok) {
         throw new MotionExportValidationError(
           'MOTION_MEDIA_ASSET_UNAVAILABLE',
@@ -368,6 +370,7 @@ export async function resolveMotionMediaBundle(params: {
           objectKey,
           dataUrl,
           fallbackMime: linked?.mimeType || 'video/mp4',
+          maxBytes: MAX_VIDEO_ASSET_BYTES,
           lookupKeys: [objectKey, layer.mediaConfig?.assetId, layer.id, layer.mediaConfig?.src],
         });
 

@@ -198,6 +198,30 @@ async function defaultReviewScene(filePath: string, ir: ProductionIr, sceneId: s
   });
 }
 
+function buildProductionFinalExportProject(run: ProductionRunRecord): MotionProject {
+  const project = productionIrToMotionProject(run.ir);
+  const shots = run.ir.scenes.map(scene => ({ scene, shot: readHostedBlenderShotMetadata(scene.notes) }));
+  if (shots.every(item => item.shot === null)) return project;
+  if (shots.some(item => item.shot === null)) throw new Error('BLENDER_FINAL_SEQUENCE_MIXED_RENDER_SOURCES');
+  const generatedAssets: MotionProject['assets'] = [];
+  const scenes = project.scenes.map(scene => {
+    const item = shots.find(candidate => candidate.scene.id === scene.id);
+    if (!item?.shot) throw new Error('BLENDER_FINAL_SEQUENCE_SCENE_MISSING: ' + scene.id);
+    const checkpoint = run.sceneCheckpoints[scene.id];
+    if (!checkpoint?.artifactUri || !checkpoint.artifactHash) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_MISSING: ' + scene.id);
+    if (!checkpoint.artifactUri.startsWith('r2://')) throw new Error('BLENDER_FINAL_SEQUENCE_REQUIRES_R2_ARTIFACTS');
+    const objectKey = checkpoint.artifactUri.slice('r2://'.length);
+    const ownerPrefix = 'users/' + safeSegment(run.ownerUserId ?? '', 'user') + '/production/' + safeSegment(run.runId) + '/scenes/' + run.revisionHash + '/' + safeSegment(scene.id) + '/';
+    if (!objectKey.startsWith(ownerPrefix) || !objectKey.endsWith('/' + checkpoint.artifactHash + '.mp4') || objectKey.includes('..')) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_OWNERSHIP_MISMATCH: ' + scene.id);
+    const assetId = 'blender-render-' + scene.id;
+    generatedAssets.push({ id: assetId, name: 'Blender render — ' + scene.name, kind: 'video', mimeType: 'video/mp4', size: 0, objectKey, durationSec: scene.durationMs / 1000, createdAt: checkpoint.updatedAt });
+    const template = scene.layers[0] ?? project.scenes[0]?.layers[0];
+    if (!template) throw new Error('BLENDER_FINAL_SEQUENCE_LAYER_TEMPLATE_MISSING');
+    const layer = { ...template, id: 'blender-video-' + scene.id, name: 'Rendered shot — ' + scene.name, kind: 'video' as const, x: 0, y: 0, width: project.width, height: project.height, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1, anchorX: 0.5, anchorY: 0.5, zIndex: 0, visible: true, locked: true, startMs: 0, endMs: scene.durationMs, tracks: [], mediaConfig: { assetId, fit: 'cover' as const, muted: true, loop: false, trimStartMs: 0, trimEndMs: scene.durationMs } };
+    return { ...scene, layers: [layer] };
+  });
+  return { ...project, assets: [...project.assets, ...generatedAssets], scenes };
+}
 async function defaultSubmitFinalExport(input: { userId: string; project: MotionProject; idempotencyKey: string; bitrateMbps: Mp4BitrateMbps }): Promise<{ jobId: string }> {
   const job = await createMotionRenderExportJob(input);
   return { jobId: job.jobId };
@@ -465,7 +489,7 @@ export class ProductionOrchestrator {
     }, 30_000);
     heartbeat.unref?.();
     try {
-      const project = productionIrToMotionProject(run.ir);
+      const project = buildProductionFinalExportProject(run);
       const submit = this.dependencies.submitFinalExport ?? defaultSubmitFinalExport;
       const exportJob = await submit({
         userId: run.ownerUserId!, project,
