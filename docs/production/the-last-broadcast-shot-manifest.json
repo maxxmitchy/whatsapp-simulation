@@ -1,0 +1,236 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": {
+    "id": "the-last-broadcast",
+    "title": "The Last Broadcast",
+    "hostedSceneProjectId": "a2e1cf05-66d4-4c59-86ac-0b9b4444e8c5",
+    "hostedSceneRevision": 10,
+    "runtimeSeconds": 180,
+    "fps": 24,
+    "totalFrames": 4320,
+    "resolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "creditGenerationAllowed": false
+  },
+  "characterRigs": [
+    {
+      "id": "nnamdi",
+      "armature": "ARM_NNAMDI",
+      "boneCount": 23,
+      "boundMeshParts": 62,
+      "meshParts": 62,
+      "status": "blocking-functional-controls"
+    },
+    {
+      "id": "adaeze",
+      "armature": "ARM_ADAEZE",
+      "boneCount": 23,
+      "boundMeshParts": 31,
+      "meshParts": 31,
+      "status": "blocking-functional-controls"
+    },
+    {
+      "id": "kene",
+      "armature": "ARM_KENE",
+      "boneCount": 23,
+      "boundMeshParts": 47,
+      "meshParts": 47,
+      "status": "blocking-functional-controls"
+    },
+    {
+      "id": "nneka",
+      "armature": "ARM_NNEKA",
+      "boneCount": 23,
+      "boundMeshParts": 52,
+      "meshParts": 52,
+      "status": "blocking-functional-controls"
+    },
+    {
+      "id": "chika",
+      "armature": "ARM_CHIKA",
+      "boneCount": 23,
+      "boundMeshParts": 47,
+      "meshParts": 47,
+      "status": "blocking-functional-controls"
+    },
+    {
+      "id": "mama-ugo",
+      "armature": "ARM_MAMA_UGO",
+      "boneCount": 23,
+      "boundMeshParts": 31,
+      "meshParts": 31,
+      "status": "blocking-functional-controls"
+    }
+  ],
+  "shots": [
+    {
+      "id": "01_CITY_DAWN",
+      "index": 1,
+      "camera": "CAM_01_CITY_DAWN",
+      "startFrame": 1,
+      "endFrame": 432,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "02_RAILWAY",
+      "index": 2,
+      "camera": "CAM_02_RAILWAY",
+      "startFrame": 433,
+      "endFrame": 816,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "03_STREET",
+      "index": 3,
+      "camera": "CAM_03_STREET",
+      "startFrame": 817,
+      "endFrame": 1200,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "04_HOME_REVEAL",
+      "index": 4,
+      "camera": "CAM_04_HOME_REVEAL",
+      "startFrame": 1201,
+      "endFrame": 1608,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "05_KENE_FOOTBALL",
+      "index": 5,
+      "camera": "CAM_05_KENE_FOOTBALL",
+      "startFrame": 1609,
+      "endFrame": 1992,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "06_NNEKA_SKETCH",
+      "index": 6,
+      "camera": "CAM_06_NNEKA_SKETCH",
+      "startFrame": 1993,
+      "endFrame": 2376,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "07_RADIO_INSERT",
+      "index": 7,
+      "camera": "CAM_07_RADIO_INSERT",
+      "startFrame": 2377,
+      "endFrame": 2808,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "08_NNAMDI_ENTERS",
+      "index": 8,
+      "camera": "CAM_08_NNAMDI_ENTERS",
+      "startFrame": 2809,
+      "endFrame": 3216,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "09_NOTEBOOK",
+      "index": 9,
+      "camera": "CAM_09_NOTEBOOK",
+      "startFrame": 3217,
+      "endFrame": 3600,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "10_STREET_FRIENDS",
+      "index": 10,
+      "camera": "CAM_10_STREET_FRIENDS",
+      "startFrame": 3601,
+      "endFrame": 4008,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "11_COURTYARD_RETURN",
+      "index": 11,
+      "camera": "CAM_11_COURTYARD_RETURN",
+      "startFrame": 4009,
+      "endFrame": 4224,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    },
+    {
+      "id": "12_FINAL_HOME_HOLD",
+      "index": 12,
+      "camera": "CAM_12_FINAL_HOME_HOLD",
+      "startFrame": 4225,
+      "endFrame": 4320,
+      "reviewStatus": "pending",
+      "proxyArtifact": null,
+      "finalArtifact": null,
+      "defects": []
+    }
+  ],
+  "renderPolicy": {
+    "oneActiveRenderPerProject": true,
+    "proxyResolution": {
+      "width": 960,
+      "height": 540
+    },
+    "finalResolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "proxyEngine": "BLENDER_EEVEE",
+    "shotScopedRenders": true,
+    "masterSceneImmutableDuringShotReview": true,
+    "requiredChecks": [
+      "frame-count",
+      "duration",
+      "constant-cadence",
+      "decodeability",
+      "camera-and-composition",
+      "lighting-and-materials",
+      "character-continuity",
+      "audio-sync-when-expected"
+    ]
+  },
+  "acceptance": {
+    "status": "blocked",
+    "blockers": [
+      "deformation-ready-skinning",
+      "IK-and-foot-contact",
+      "facial-shape-keys-and-visemes",
+      "shot-proxy-render-and-visual-inspection",
+      "all-12-shot-review",
+      "full-sequence-export-and-playback"
+    ]
+  }
+}
