@@ -4,6 +4,7 @@ import {
   createPaperCutoutDocumentaryTemplate,
 } from './motionTemplates';
 import { createPremiumHeadphoneRealismProject } from './motionRealismDemoStories';
+import { createLastBroadcastMotionProject } from './lastBroadcastProduction';
 
 export const MOTION_LOCAL_STORAGE_KEY = 'conversation-studio:motion-projects:v1';
 
@@ -75,7 +76,8 @@ export function mergeMotionProjects(local: MotionProject[], cloud: MotionProject
   return [...byId.values()].sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
 }
 
-export function createMotionProjectByPreset(preset: 'aurelia' | 'geo' | 'doc' | 'blank' = 'aurelia'): MotionProject {
+export function createMotionProjectByPreset(preset: 'aurelia' | 'geo' | 'doc' | 'blank' | 'last-broadcast' = 'aurelia'): MotionProject {
+  if (preset === 'last-broadcast') return createLastBroadcastMotionProject();
   if (preset === 'aurelia') return createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' });
   if (preset === 'doc') return createPaperCutoutDocumentaryTemplate();
   if (preset === 'blank') {
