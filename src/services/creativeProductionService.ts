@@ -101,6 +101,7 @@ export interface CreativeProductionJobStatus {
     finalDownloadUrl?: string | null;
     finalArtifact?: { exportId: string; sha256: string; durationSec: number; width: number; height: number };
     approved?: boolean;
+    sceneQaReports?: Record<string, { passed: boolean; score: number; reviewedAt: string; issues: Array<{ id: string; severity: 'error' | 'warning'; code: string; message: string; recommendedAction: string }> }>;
   };
   exportJob: { jobId: string; status: string; exportId: string | null; errorCode?: string | null; errorMessage?: string | null } | null;
 }

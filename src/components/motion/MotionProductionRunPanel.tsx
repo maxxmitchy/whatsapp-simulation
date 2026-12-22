@@ -186,6 +186,10 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
                         <span>{task.sceneIndex + 1}. {getLastBroadcastShot(task.sceneId) ? `${getLastBroadcastShot(task.sceneId)!.id.replace(/^\\d+_/, '').replaceAll('_', ' ')} · frames ${getLastBroadcastShot(task.sceneId)!.startFrame}–${getLastBroadcastShot(task.sceneId)!.endFrame}` : task.sceneId}</span>
                         <b>{task.status} · attempt {task.attempt}/{task.maxAttempts}</b>
                       </div>
+                      {item.run.sceneQaReports?.[task.sceneId] && <div className={`motion-production-export ${item.run.sceneQaReports[task.sceneId].passed ? '' : 'motion-production-error--inline'}`}>
+                        Shot QA: <b>{item.run.sceneQaReports[task.sceneId].passed ? 'passed' : 'needs correction'}</b> · score {item.run.sceneQaReports[task.sceneId].score}/100
+                        {item.run.sceneQaReports[task.sceneId].issues.slice(0, 3).map(issue => <div key={issue.id}><small>{issue.severity.toUpperCase()} · {issue.code}: {issue.message} Suggested: {issue.recommendedAction}</small></div>)}
+                      </div>}
                       {task.attemptHistory?.length ? (
                         <div className="motion-production-attempts" aria-label={`Attempt history for ${task.sceneId}`}>
                           {task.attemptHistory.map(attempt => (
