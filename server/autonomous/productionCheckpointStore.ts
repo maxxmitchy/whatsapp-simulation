@@ -22,6 +22,7 @@ export interface SceneCheckpoint {
   status: 'pending' | 'completed' | 'invalidated' | 'failed';
   artifactHash?: string;
   artifactUri?: string;
+  artifactByteLength?: number;
   updatedAt: string;
 }
 
@@ -153,7 +154,7 @@ export class ProductionCheckpointStore {
     return this.getRun(runId)!;
   }
 
-  markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker', artifactUri?: string): ProductionRunRecord {
+  markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker', artifactUri?: string, artifactByteLength?: number): ProductionRunRecord {
     const run = this.runs.get(runId);
     if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
     this.assertMutable(run, `markSceneCompleted(${sceneId})`);
@@ -164,6 +165,7 @@ export class ProductionCheckpointStore {
       status: 'completed',
       artifactHash,
       ...(artifactUri ? { artifactUri } : {}),
+      ...(Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? { artifactByteLength } : {}),
       updatedAt: new Date().toISOString(),
     };
     this.appendHistory(run, actor, `scene-completed:${sceneId}`, `artifactHash=${artifactHash}`);
@@ -443,12 +445,12 @@ export class FirestoreProductionCheckpointStore {
       return this.audit(run, actor, `checkpoint:${stage}`, notes);
     });
   }
-  async markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker', artifactUri?: string): Promise<ProductionRunRecord> {
+  async markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor = 'worker', artifactUri?: string, artifactByteLength?: number): Promise<ProductionRunRecord> {
     return this.mutate(runId, run => {
       if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
       if (run.cancelled) throw new Error('RUN_CANCELLED');
       if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
-      run.sceneCheckpoints[sceneId] = { sceneId, status: 'completed', artifactHash, ...(artifactUri ? { artifactUri } : {}), updatedAt: new Date().toISOString() };
+      run.sceneCheckpoints[sceneId] = { sceneId, status: 'completed', artifactHash, ...(artifactUri ? { artifactUri } : {}), ...(Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? { artifactByteLength } : {}), updatedAt: new Date().toISOString() };
       return this.audit(run, actor, `scene-completed:${sceneId}`);
     });
   }
