@@ -109,3 +109,38 @@ html,body{max-width:100%;overflow-x:clip}.app-shell,.main-area,.workspace,.edito
   }
 }
 
+
+
+/* Durable Blender production control room */
+.last-broadcast-production-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:20px;background:rgba(2,6,23,.78);backdrop-filter:blur(10px)}
+.last-broadcast-production-panel{width:min(920px,100%);max-height:min(88vh,900px);display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(148,163,184,.22);border-radius:18px;background:#0b1220;color:#e5edf8;box-shadow:0 28px 100px rgba(0,0,0,.55)}
+.last-broadcast-production-header{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:22px 24px;border-bottom:1px solid rgba(148,163,184,.16)}
+.last-broadcast-production-header h2{margin:6px 0 3px;font-size:22px;letter-spacing:-.03em}
+.last-broadcast-production-header p{margin:0;color:#94a3b8;font-size:12px}
+.last-broadcast-production-header .motion-eyebrow{font-size:10px;letter-spacing:.13em;color:#8da7c9}
+.last-broadcast-production-body{overflow:auto;padding:20px 24px 24px}
+.last-broadcast-production-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.last-broadcast-production-summary>div{display:grid;gap:5px;padding:14px;border:1px solid rgba(148,163,184,.16);border-radius:12px;background:rgba(30,41,59,.48)}
+.last-broadcast-production-summary strong{font-size:20px;line-height:1.2}
+.last-broadcast-production-summary span,.last-broadcast-production-jobs small{font-size:11px;color:#94a3b8}
+.last-broadcast-production-progress{height:7px;margin:14px 0 18px;overflow:hidden;border-radius:99px;background:#1e293b}
+.last-broadcast-production-progress span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#38bdf8,#34d399);transition:width .25s ease}
+.last-broadcast-production-warning,.last-broadcast-production-error,.last-broadcast-production-notice{padding:11px 13px;border-radius:10px;font-size:12px;line-height:1.5}
+.last-broadcast-production-warning{background:rgba(245,158,11,.1);color:#fbbf24}
+.last-broadcast-production-error{background:rgba(239,68,68,.12);color:#fca5a5}
+.last-broadcast-production-notice{background:rgba(16,185,129,.1);color:#6ee7b7}
+.last-broadcast-production-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 22px}
+.last-broadcast-production-jobs h3,.last-broadcast-production-shots h3,.last-broadcast-production-review h3{margin:0 0 10px;font-size:13px}
+.last-broadcast-production-jobs>p{color:#94a3b8;font-size:12px}
+.last-broadcast-production-job{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border:1px solid rgba(148,163,184,.14);border-radius:10px;background:rgba(30,41,59,.36);color:inherit;text-align:left;cursor:pointer}
+.last-broadcast-production-job+.last-broadcast-production-job{margin-top:7px}
+.last-broadcast-production-job.selected{border-color:#38bdf8;background:rgba(14,116,144,.15)}
+.last-broadcast-production-job>span:first-child{display:grid;gap:3px}
+.last-broadcast-production-job>span:last-child{font-size:12px;color:#cbd5e1}
+.last-broadcast-production-shots{margin-top:20px}
+.last-broadcast-production-shot{display:grid;grid-template-columns:minmax(0,1fr) 110px 100px;gap:10px;padding:8px 10px;border-bottom:1px solid rgba(148,163,184,.1);font-size:11px;color:#cbd5e1}
+.last-broadcast-production-shot span:nth-child(2),.last-broadcast-production-shot span:nth-child(3){color:#94a3b8;text-align:right}
+.last-broadcast-production-review{margin-top:20px}
+.last-broadcast-production-review video{display:block;width:100%;max-height:420px;border-radius:12px;background:#020617}
+.last-broadcast-production-review a{display:inline-block;margin-top:9px;color:#7dd3fc;font-size:12px}
+@media(max-width:640px){.last-broadcast-production-backdrop{padding:8px}.last-broadcast-production-panel{max-height:94vh;border-radius:14px}.last-broadcast-production-header{padding:16px}.last-broadcast-production-body{padding:14px}.last-broadcast-production-summary{gap:6px}.last-broadcast-production-summary>div{padding:10px}.last-broadcast-production-summary strong{font-size:16px}.last-broadcast-production-summary span{font-size:10px}.last-broadcast-production-shot{grid-template-columns:minmax(0,1fr) 75px 70px;padding-inline:4px;font-size:10px}}
