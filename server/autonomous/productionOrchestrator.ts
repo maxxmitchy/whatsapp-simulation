@@ -463,6 +463,10 @@ export class ProductionOrchestrator {
     }
   }
 
+  async reconcileSceneArtifactJournal(options: { orphanAfterMs?: number; gcAfterMs?: number; now?: () => number } = {}): Promise<SceneArtifactReconciliationReport> {
+    return reconcileProductionSceneArtifactJournal(this.checkpoints, this.coordinator, options);
+  }
+
   async finalizeReadyRuns(workerId = `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}-finalize`): Promise<void> {
     const runs = await this.checkpoints.listRunsPendingFinalExport();
     for (const run of runs) {
@@ -771,10 +775,7 @@ export function startProductionWorkerLoop(
       if (now - lastJournalReconcileAt >= 15 * 60 * 1000) {
         lastJournalReconcileAt = now;
         try {
-          const report = await reconcileProductionSceneArtifactJournal(
-            (orchestrator as unknown as { checkpoints: ProductionCheckpointRepository }).checkpoints,
-            (orchestrator as unknown as { coordinator: DistributedProductionCoordinator }).coordinator,
-          );
+          const report = await orchestrator.reconcileSceneArtifactJournal();
           if (report.orphanCandidates || report.missing || report.deleted) {
             console.info('Production scene artifact journal reconciled.', report);
           }
