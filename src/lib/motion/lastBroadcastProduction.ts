@@ -124,7 +124,7 @@ export function createLastBroadcastMotionProject(): MotionProject {
     aiMeta: {
       prompt: 'A cinematic historical family drama set in 1960s Enugu, Nigeria. The family story unfolds through the city, railway, neighbourhood, home, children, radio and notebook.',
       styleName: 'Archival cinematic drama',
-      language: 'English, Igbo and Nigerian Pidgin — dialogue mix pending editorial approval',
+      language: 'English, Igbo and Nigerian Pidgin',
       productionBible: {
         setting: 'Enugu, Nigeria, 1960s',
         characters: ['Nnamdi', 'Adaeze', 'Kene', 'Nneka', 'Chika', 'Mama Ugo'],
