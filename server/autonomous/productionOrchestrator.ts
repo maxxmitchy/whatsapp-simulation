@@ -198,7 +198,7 @@ async function defaultReviewScene(filePath: string, ir: ProductionIr, sceneId: s
   });
 }
 
-function buildProductionFinalExportProject(run: ProductionRunRecord): MotionProject {
+export function buildProductionFinalExportProject(run: ProductionRunRecord): MotionProject {
   const project = productionIrToMotionProject(run.ir);
   const shots = run.ir.scenes.map(scene => ({ scene, shot: readHostedBlenderShotMetadata(scene.notes) }));
   if (shots.every(item => item.shot === null)) return project;
