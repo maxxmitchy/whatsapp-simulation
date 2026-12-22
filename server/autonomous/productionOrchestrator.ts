@@ -134,17 +134,42 @@ async function defaultPersistSceneArtifact(input: { runId: string; userId: strin
   await uploadR2File(objectKey, input.filePath, 'video/mp4');
   const head = await inspectR2Object(objectKey);
   if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== byteLength) throw new Error('PRODUCTION_SCENE_R2_VERIFICATION_FAILED');
-  const metadata = {
-    runId: input.runId, userId: input.userId, sceneId: input.sceneId,
-    objectKey, sha256, byteLength, contentType: 'video/mp4', revisionHash: input.revisionHash,
-    createdAt: new Date().toISOString(),
-  };
+  const now = new Date().toISOString();
   const docId = createHash('sha256').update(`${input.runId}:${input.sceneId}:${input.revisionHash}:${sha256}`).digest('hex');
-  const existing = await fsGetServerRecord<typeof metadata>('serverProductionSceneArtifacts', docId);
-  if (existing && existing.value.sha256 !== sha256) throw new Error('PRODUCTION_SCENE_ARTIFACT_CONFLICT');
-  if (!existing && !await fsSaveServerRecordCAS('serverProductionSceneArtifacts', docId, metadata, null)) {
-    const winner = await fsGetServerRecord<typeof metadata>('serverProductionSceneArtifacts', docId);
-    if (!winner || winner.value.sha256 !== sha256) throw new Error('PRODUCTION_SCENE_ARTIFACT_CONFLICT');
+  const existing = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
+  if (existing && (existing.value.sha256 !== sha256 || existing.value.objectKey !== objectKey)) {
+    throw new Error('PRODUCTION_SCENE_ARTIFACT_CONFLICT');
+  }
+  if (!existing) {
+    const intent = {
+      runId: input.runId, userId: input.userId, sceneId: input.sceneId,
+      objectKey, sha256, byteLength, contentType: 'video/mp4', revisionHash: input.revisionHash,
+      state: 'uploading' as const, createdAt: now, updatedAt: now,
+    };
+    if (!await fsSaveServerRecordCAS('serverProductionSceneArtifacts', docId, intent, null)) {
+      const winner = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
+      if (!winner || winner.value.sha256 !== sha256 || winner.value.objectKey !== objectKey) {
+        throw new Error('PRODUCTION_SCENE_ARTIFACT_CONFLICT');
+      }
+    }
+  }
+  // The durable intent is written before upload. A worker crash after R2 accepts the
+  // bytes can therefore be reconciled without guessing object keys from bucket contents.
+  await uploadR2File(objectKey, input.filePath, 'video/mp4');
+  const head = await inspectR2Object(objectKey);
+  if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== byteLength) throw new Error('PRODUCTION_SCENE_R2_VERIFICATION_FAILED');
+  const current = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
+  if (!current || current.value.sha256 !== sha256 || current.value.objectKey !== objectKey) {
+    throw new Error('PRODUCTION_SCENE_ARTIFACT_INTENT_MISSING');
+  }
+  if (current.value.state !== 'uploaded') {
+    const persisted = { ...current.value, state: 'uploaded', updatedAt: new Date().toISOString() };
+    if (!await fsSaveServerRecordCAS('serverProductionSceneArtifacts', docId, persisted, current.updateTime)) {
+      const winner = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
+      if (!winner || winner.value.sha256 !== sha256 || winner.value.objectKey !== objectKey || winner.value.state !== 'uploaded') {
+        throw new Error('PRODUCTION_SCENE_ARTIFACT_METADATA_CONFLICT');
+      }
+    }
   }
   return { artifactUri: `r2://${objectKey}`, objectKey, sha256, byteLength, storageBackend: 'r2' };
 }
