@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { MotionProject } from '../../src/lib/motion/motionTypes';
+import { createDefaultShadow, type MotionLayer, type MotionProject } from '../../src/lib/motion/motionTypes';
 import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
 import { fsGetServerRecord, fsSaveServerRecordCAS } from '../exportFirestoreStore';
@@ -215,9 +215,21 @@ export function buildProductionFinalExportProject(run: ProductionRunRecord): Mot
     if (!objectKey.startsWith(ownerPrefix) || !objectKey.endsWith('/' + checkpoint.artifactHash + '.mp4') || objectKey.includes('..')) throw new Error('BLENDER_FINAL_SEQUENCE_ARTIFACT_OWNERSHIP_MISMATCH: ' + scene.id);
     const assetId = 'blender-render-' + scene.id;
     generatedAssets.push({ id: assetId, name: 'Blender render — ' + scene.name, kind: 'video', mimeType: 'video/mp4', size: 0, objectKey, durationSec: scene.durationMs / 1000, createdAt: checkpoint.updatedAt });
-    const template = scene.layers[0] ?? project.scenes[0]?.layers[0];
-    if (!template) throw new Error('BLENDER_FINAL_SEQUENCE_LAYER_TEMPLATE_MISSING');
-    const layer = { ...template, id: 'blender-video-' + scene.id, name: 'Rendered shot — ' + scene.name, kind: 'video' as const, x: 0, y: 0, width: project.width, height: project.height, scaleX: 1, scaleY: 1, rotation: 0, opacity: 1, anchorX: 0.5, anchorY: 0.5, zIndex: 0, visible: true, locked: true, startMs: 0, endMs: scene.durationMs, tracks: [], mediaConfig: { assetId, fit: 'cover' as const, muted: true, loop: false, trimStartMs: 0, trimEndMs: scene.durationMs } };
+    // A hosted Blender project can legitimately have no native Motion Studio layers.
+    // Build a schema-complete video layer instead of borrowing a layer from an unrelated template.
+    const layer: MotionLayer = {
+      id: 'blender-video-' + scene.id,
+      name: 'Rendered shot — ' + scene.name,
+      kind: 'video',
+      x: 0, y: 0, width: project.width, height: project.height,
+      scaleX: 1, scaleY: 1, rotation: 0, opacity: 1,
+      anchorX: 0.5, anchorY: 0.5, zIndex: 0,
+      color: '#ffffff', backgroundColor: 'transparent', borderColor: 'transparent',
+      borderWidth: 0, borderRadius: 0, shadow: createDefaultShadow(false), blur: 0,
+      mask: 'none', clipOverflow: false, visible: true, locked: true,
+      startMs: 0, endMs: scene.durationMs, tracks: [],
+      mediaConfig: { assetId, fit: 'cover', muted: true, loop: false, trimStartMs: 0, trimEndMs: scene.durationMs },
+    };
     return { ...scene, layers: [layer] };
   });
   return { ...project, assets: [...project.assets, ...generatedAssets], scenes };
