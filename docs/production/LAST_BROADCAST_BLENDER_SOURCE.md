@@ -17,11 +17,11 @@ The hosted `.blend` file still needs to be placed in the application's configure
 npm run ingest:last-broadcast-blend -- /path/to/the-last-broadcast-r10.blend
 ```
 
-The ingestion script verifies exact size and SHA-256 before upload, then verifies the stored object size. Do not replace this object with a later scene revision. A revision change requires a new object key and source pin.
+The ingestion script verifies exact size and SHA-256 before upload, then downloads the stored object back from R2 and verifies its byte length and SHA-256 again. Do not replace this object with a later scene revision. A revision change requires a new object key and source pin.
 
 ## Dedicated worker deployment
 
-Build `renderer/blender-worker.Dockerfile` and deploy it as a separate worker service with the same Firestore and R2 credentials as the application. The image pins Blender 5.2.5 LTS and verifies the executable version during build. Start with concurrency 1; increase only after measured memory and render-time tests. The ordinary Node application image intentionally remains Blender-free.
+Build `renderer/blender-worker.Dockerfile` and deploy it as a separate worker service with the same Firestore and R2 credentials as the application. The image pins Blender 5.2.5 LTS and verifies the executable version during build. The image runs as the unprivileged `node` user. Start with concurrency 1; increase only after measured memory and render-time tests. The ordinary Node application image intentionally remains Blender-free.
 
 Required worker configuration: `NODE_ENV=production`, Firestore credentials, R2 credentials, and optionally `PRODUCTION_SCENE_WORKER_CONCURRENCY`, `PRODUCTION_WORKER_POLL_MS`, and `PRODUCTION_WORKER_ID`.
 
