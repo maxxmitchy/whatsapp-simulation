@@ -435,6 +435,9 @@ export class DistributedProductionCoordinator {
     const parent = await this.store.getParentJob(task.parentJobId);
     if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) return false;
     const now = this.clock();
+    // An expired worker no longer owns the task, even if no replacement has claimed it yet.
+    // Let claimNextTask perform the lease-expired transition so stale workers cannot reset it.
+    if (task.leaseExpiresAtMs !== null && task.leaseExpiresAtMs <= now) return false;
     const terminal = task.attempt >= task.maxAttempts;
     const safeError = sanitizeProductionFailureMessage(errorMessage);
     const attemptHistory = [...(task.attemptHistory ?? [])];
