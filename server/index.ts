@@ -2062,7 +2062,16 @@ export function attachStaticRoutes(): void {
 
 export function startServer(port = Number(process.env.PORT ?? 8080)) {
   attachStaticRoutes();
-  startExportWorkerLoop();
+  // The export queue is durable and may be backed by Firestore. Do not start a
+  // background poller in local development unless explicitly requested; this
+  // keeps opening the editor independent of cloud quota and avoids noisy retries.
+  const exportWorkerEnabled = process.env.EXPORT_WORKER_ENABLED === 'true'
+    || (process.env.NODE_ENV === 'production' && process.env.EXPORT_WORKER_ENABLED !== 'false');
+  if (exportWorkerEnabled) {
+    startExportWorkerLoop();
+  } else {
+    console.log('Background export worker disabled; set EXPORT_WORKER_ENABLED=true to enable queue polling.');
+  }
   startMotionAiJobRecoveryLoop();
   const orchestrator = getProductionOrchestrator();
   if (orchestrator && !productionWorkerStarted && process.env.PRODUCTION_WORKER_ENABLED === 'true') {
