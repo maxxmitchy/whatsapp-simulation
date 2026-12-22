@@ -637,7 +637,7 @@ export interface SceneArtifactReconciliationReport {
 export async function reconcileProductionSceneArtifactJournal(
   checkpoints: ProductionCheckpointRepository,
   coordinator: DistributedProductionCoordinator,
-  options: { orphanAfterMs?: number; now?: () => number } = {},
+  options: { orphanAfterMs?: number; gcAfterMs?: number; now?: () => number } = {},
 ): Promise<SceneArtifactReconciliationReport> {
   const now = (options.now ?? Date.now)();
   const orphanAfterMs = Math.max(60 * 60 * 1000, options.orphanAfterMs ?? 24 * 60 * 60 * 1000);
@@ -649,6 +649,7 @@ export async function reconcileProductionSceneArtifactJournal(
       runId?: string; sceneId?: string; sha256?: string; objectKey?: string;
       state?: string; createdAt?: string; artifactUri?: string;
     };
+    if (metadata.state === 'deleted') continue;
     if (!metadata.runId || !metadata.sceneId || !metadata.sha256 || !metadata.objectKey) {
       report.pending += 1;
       continue;
@@ -759,12 +760,30 @@ export function startProductionWorkerLoop(
   const workerId = options.workerId ?? `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
   let active = false;
   let timer: NodeJS.Timeout | null = null;
+  let lastJournalReconcileAt = 0;
   const tick = async () => {
     if (active) return;
     active = true;
     try {
       await Promise.all(Array.from({ length: concurrency }, (_, index) => orchestrator.processNextScene(`${workerId}-${index}`)));
       await orchestrator.finalizeReadyRuns(`${workerId}-finalize`);
+      const now = Date.now();
+      if (now - lastJournalReconcileAt >= 15 * 60 * 1000) {
+        lastJournalReconcileAt = now;
+        try {
+          const report = await reconcileProductionSceneArtifactJournal(
+            (orchestrator as unknown as { checkpoints: ProductionCheckpointRepository }).checkpoints,
+            (orchestrator as unknown as { coordinator: DistributedProductionCoordinator }).coordinator,
+          );
+          if (report.orphanCandidates || report.missing || report.deleted) {
+            console.info('Production scene artifact journal reconciled.', report);
+          }
+        } catch (error) {
+          console.warn('Production scene artifact journal reconciliation deferred.', {
+            error: error instanceof Error ? error.message.slice(0, 300) : String(error),
+          });
+        }
+      }
     } catch (error) {
       console.warn('Production worker poll failed; durable tasks will be retried.', {
         error: error instanceof Error ? error.message.slice(0, 400) : String(error),
