@@ -153,11 +153,12 @@ test('hosted Blender final export composes video layers for the layerless Last B
   for (const scene of ir.scenes) {
     const sha256 = createHash('sha256').update(scene.id).digest('hex');
     const artifactUri = `r2://users/user-1/production/last-broadcast-run/scenes/${run.revisionHash}/${scene.id}/${sha256}.mp4`;
-    run = checkpoints.markSceneCompleted(run.runId, scene.id, sha256, 'test', artifactUri);
+    run = checkpoints.markSceneCompleted(run.runId, scene.id, sha256, 'test', artifactUri, 4096);
   }
   const finalProject = buildProductionFinalExportProject(run);
   assert.equal(finalProject.scenes.length, 12);
   assert.equal(finalProject.assets.length, 12);
   assert.ok(finalProject.scenes.every(scene => scene.layers.length === 1 && scene.layers[0].kind === 'video'));
   assert.ok(finalProject.scenes.every(scene => scene.layers[0].mediaConfig?.assetId === `blender-render-${scene.id}`));
+  assert.ok(finalProject.assets.every(asset => asset.size === 4096), 'persisted byte lengths are carried into Motion Studio asset metadata');
 });
