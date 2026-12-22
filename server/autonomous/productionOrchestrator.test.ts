@@ -214,3 +214,55 @@ test('scene artifact checkpoints are idempotent for the same object and immutabl
   const replacement = store.markSceneCompleted(run.runId, sceneId, otherHash, 'retry-worker', 'r2://scenes/artifact-b.mp4', 8192);
   assert.equal(replacement.sceneCheckpoints[sceneId].artifactHash, otherHash, 'explicit invalidation opens a new artifact revision');
 });
+
+
+test('worker recovery adopts a durable scene checkpoint when the prior lease expires before task completion', async () => {
+  let nowMs = 1_700_000_000_000;
+  class LeaseExpiryAfterCheckpointStore extends ProductionCheckpointStore {
+    override markSceneCompleted(...args: Parameters<ProductionCheckpointStore['markSceneCompleted']>) {
+      const saved = super.markSceneCompleted(...args);
+      nowMs += 121_000; // Simulate process suspension after durable checkpoint, before task acknowledgement.
+      return saved;
+    }
+  }
+  const coordinator = new DistributedProductionCoordinator(new FirestoreCompatibleCasStore(), () => nowMs);
+  const checkpoints = new LeaseExpiryAfterCheckpointStore();
+  let renderCount = 0;
+  const orchestrator = new ProductionOrchestrator(coordinator, checkpoints, {
+    now: () => nowMs,
+    r2Configured: () => true,
+    persistIrSnapshot: async input => ({
+      artifactUri: 'r2://ir/' + input.runId, objectKey: 'ir/' + input.runId,
+      sha256: input.revisionHash, byteLength: 10, storageBackend: 'r2',
+    }),
+    renderScene: async input => {
+      renderCount += 1;
+      return { filePath: '/tmp/' + input.sceneId + '.mp4', cleanup: async () => undefined };
+    },
+    reviewScene: async (_path, ir, sceneId) => passedQa(ir.projectId + ':' + sceneId),
+    persistSceneArtifact: async input => ({
+      artifactUri: 'r2://scenes/' + input.sceneId,
+      objectKey: 'scenes/' + input.sceneId,
+      sha256: createHash('sha256').update(input.sceneId).digest('hex'),
+      byteLength: 4096, storageBackend: 'r2',
+    }),
+  });
+  const ir = createAudioAwareIr();
+  const submitted = await orchestrator.submitProductionJob({
+    userId: 'recovery-user', ir, idempotencyKey: 'checkpoint-before-ack-recovery',
+  });
+
+  assert.equal(await orchestrator.processNextScene('worker-before-suspension'), true);
+  const afterSuspension = await checkpoints.getRun(submitted.job.jobId);
+  const firstScene = ir.scenes[0];
+  assert.equal(afterSuspension?.sceneCheckpoints[firstScene.id].status, 'completed');
+  const firstTaskBeforeRecovery = (await coordinator.getTasksForParent(submitted.job.jobId)).find(task => task.sceneId === firstScene.id);
+  assert.equal(firstTaskBeforeRecovery?.status, 'leased', 'the checkpoint survives even though the old worker never acknowledged its task');
+
+  assert.equal(await orchestrator.processNextScene('worker-after-recovery'), true);
+  const firstTaskAfterRecovery = (await coordinator.getTasksForParent(submitted.job.jobId)).find(task => task.sceneId === firstScene.id);
+  assert.equal(firstTaskAfterRecovery?.status, 'completed');
+  assert.equal(firstTaskAfterRecovery?.attempt, 2);
+  assert.equal(firstTaskAfterRecovery?.outputArtifactUri, afterSuspension?.sceneCheckpoints[firstScene.id].artifactUri);
+  assert.equal(renderCount, 1, 'recovery adopts the persisted artifact instead of rendering the scene twice');
+});
