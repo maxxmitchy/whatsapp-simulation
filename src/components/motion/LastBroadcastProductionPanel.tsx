@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { getFreshIdToken, type FirebaseSession } from '../../services/firebaseRest';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 import { motionProjectToProductionIr } from '../../lib/motion/engine/productionIr';
@@ -67,7 +67,6 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const quotaBlockedRef = useRef(false);
   const eligible = isLastBroadcastProject(project)
     && project.scenes.length === LAST_BROADCAST_SHOTS.length
     && project.fps === 24
@@ -76,7 +75,7 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
 
   const refresh = useCallback(async (manual = false) => {
     if (!manual) return;
-    quotaBlockedRef.current = false;
+    setLoading(true);
     try {
       const result = await request<{ jobs?: ProductionJobView[] }>(session, '/api/creative/production/jobs?limit=20');
       const next = result.jobs ?? [];
@@ -88,7 +87,6 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
       setHistoryChecked(true);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to load production jobs.';
-      if (/quota|resource_exhausted|rate.?limit/i.test(message)) quotaBlockedRef.current = true;
       setError(message);
       setHistoryChecked(true);
     } finally {
@@ -237,7 +235,7 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
               </button>;
             })}
           </div>
-          <div className="last-broadcast-production-shots"><h3>Project shot manifest · local</h3>{LAST_BROADCAST_SHOTS.map(shot => <div key={shot.id} className="last-broadcast-production-shot"><span>{String(shot.index).padStart(2, '0')} · {shot.id.replace(/^\\d+_/, '').replaceAll('_', ' ')}</span><span>Frames {shot.startFrame}–{shot.endFrame}</span><span>{((shot.endFrame - shot.startFrame + 1) / 24).toFixed(1)}s</span></div>)}</div>
+          <div className="last-broadcast-production-shots"><h3>Project shot manifest · local</h3>{LAST_BROADCAST_SHOTS.map(shot => <div key={shot.id} className="last-broadcast-production-shot"><span>{String(shot.index).padStart(2, '0')} · {shot.id.slice(3).replaceAll('_', ' ')}</span><span>Frames {shot.startFrame}–{shot.endFrame}</span><span>{((shot.endFrame - shot.startFrame + 1) / 24).toFixed(1)}s</span></div>)}</div>
           {selected?.tasks?.length ? <div className="last-broadcast-production-shots"><h3>Shot execution and evidence</h3>{selected.tasks.map(task => {
             const qa = task.sceneId ? selected.run?.sceneQaReports?.[task.sceneId] : undefined;
             return <div key={task.taskId ?? task.sceneId} className="last-broadcast-production-shot-wrap">
