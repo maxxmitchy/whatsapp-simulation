@@ -6,3 +6,8 @@ test('parses pinned Last Broadcast shot metadata', () => { assert.deepEqual(read
 test('leaves ordinary IR scenes on the existing renderer', () => { assert.equal(readHostedBlenderShotMetadata('ordinary notes'), null); assert.equal(readHostedBlenderShotMetadata(undefined), null); });
 test('rejects source revision drift and malformed metadata', () => { assert.throws(() => readHostedBlenderShotMetadata('[motion-studio-shot:v1] ' + JSON.stringify({ ...valid, hostedSceneRevision: 11 })), /BLENDER_SHOT_METADATA_SOURCE_MISMATCH/); assert.throws(() => readHostedBlenderShotMetadata('[motion-studio-shot:v1] {bad json}'), /BLENDER_SHOT_METADATA_INVALID_JSON/); });
 test('pins the Blender source checksum and byte length', () => { assert.equal(LAST_BROADCAST_BLEND_SOURCE.byteLength, 17066655); assert.match(LAST_BROADCAST_BLEND_SOURCE.sha256, /^[a-f0-9]{64}$/); });
+test('rejects shot metadata that drifts from the locked 12-shot manifest', () => {
+  assert.throws(() => readHostedBlenderShotMetadata('[motion-studio-shot:v1] ' + JSON.stringify({ ...valid, camera: 'CAM_07_WRONG' })), /BLENDER_SHOT_METADATA_SOURCE_MISMATCH/);
+  assert.throws(() => readHostedBlenderShotMetadata('[motion-studio-shot:v1] ' + JSON.stringify({ ...valid, startFrame: 1 })), /BLENDER_SHOT_METADATA_SOURCE_MISMATCH/);
+  assert.throws(() => readHostedBlenderShotMetadata('[motion-studio-shot:v1] ' + JSON.stringify(valid), '08_NNAMDI_ENTERS'), /BLENDER_SHOT_METADATA_SOURCE_MISMATCH/);
+});
