@@ -4,7 +4,7 @@ import {
   createPaperCutoutDocumentaryTemplate,
 } from './motionTemplates';
 import { createPremiumHeadphoneRealismProject } from './motionRealismDemoStories';
-import { createLastBroadcastMotionProject } from './lastBroadcastProduction';
+import { createLastBroadcastMotionProject, isLastBroadcastProject } from './lastBroadcastProduction';
 
 export const MOTION_LOCAL_STORAGE_KEY = 'conversation-studio:motion-projects:v1';
 
@@ -32,9 +32,18 @@ export function loadLocalMotionProjects(uid?: string): MotionProject[] {
   if (typeof window === 'undefined') return [];
   const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
   const stored = parseMotionProjects(window.localStorage.getItem(key));
-  if (stored.length > 0) return stored;
-  // Seed curated showcase productions on first visit
+  if (stored.length > 0) {
+    // Ensure the flagship 12-shot production is present for existing as well as new users.
+    // Preserve an existing project exactly; never overwrite the user's edits on app startup.
+    if (stored.some(isLastBroadcastProject)) return stored;
+    const withLastBroadcast = [...stored, createLastBroadcastMotionProject()];
+    saveLocalMotionProjects(withLastBroadcast, uid);
+    return withLastBroadcast;
+  }
+  // Seed curated showcase productions on first visit, including the complete 12-shot
+  // Last Broadcast project. Project setup is local and does not invoke AI or queue renders.
   const defaults = [
+    createLastBroadcastMotionProject(),
     createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' }),
     createGeographicExplainerTemplate(),
     createPaperCutoutDocumentaryTemplate(),
