@@ -467,6 +467,10 @@ export class FirestoreProductionCheckpointStore {
         throw new Error(`SCENE_ARTIFACT_ALREADY_CHECKPOINTED: ${sceneId}`);
       }
       run.sceneCheckpoints[sceneId] = { sceneId, status: 'completed', artifactHash, ...(artifactUri ? { artifactUri } : {}), ...(Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? { artifactByteLength } : {}), updatedAt: new Date().toISOString() };
+      const checkpoints = Object.values(run.sceneCheckpoints);
+      if (checkpoints.length > 0 && checkpoints.every(scene => scene.status === 'completed')) {
+        run.stage = 'scenes-rendered';
+      }
       return this.audit(run, actor, `scene-completed:${sceneId}`);
     });
   }
