@@ -159,7 +159,15 @@ export class ProductionCheckpointStore {
     if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
     this.assertMutable(run, `markSceneCompleted(${sceneId})`);
     if (run.cancelled) throw new Error('RUN_CANCELLED');
-    if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+    const existing = run.sceneCheckpoints[sceneId];
+    if (!existing) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+    if (existing.status === 'completed') {
+      const sameArtifact = existing.artifactHash === artifactHash &&
+        (existing.artifactUri ?? '') === (artifactUri ?? '') &&
+        (existing.artifactByteLength ?? null) === (Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? artifactByteLength : null);
+      if (sameArtifact) return this.getRun(runId)!;
+      throw new Error(`SCENE_ARTIFACT_ALREADY_CHECKPOINTED: ${sceneId}`);
+    }
     run.sceneCheckpoints[sceneId] = {
       sceneId,
       status: 'completed',
@@ -449,7 +457,15 @@ export class FirestoreProductionCheckpointStore {
     return this.mutate(runId, run => {
       if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
       if (run.cancelled) throw new Error('RUN_CANCELLED');
-      if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+      const existing = run.sceneCheckpoints[sceneId];
+      if (!existing) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+      if (existing.status === 'completed') {
+        const sameArtifact = existing.artifactHash === artifactHash &&
+          (existing.artifactUri ?? '') === (artifactUri ?? '') &&
+          (existing.artifactByteLength ?? null) === (Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? artifactByteLength : null);
+        if (sameArtifact) return run;
+        throw new Error(`SCENE_ARTIFACT_ALREADY_CHECKPOINTED: ${sceneId}`);
+      }
       run.sceneCheckpoints[sceneId] = { sceneId, status: 'completed', artifactHash, ...(artifactUri ? { artifactUri } : {}), ...(Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? { artifactByteLength } : {}), updatedAt: new Date().toISOString() };
       return this.audit(run, actor, `scene-completed:${sceneId}`);
     });
