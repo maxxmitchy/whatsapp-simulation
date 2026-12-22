@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createDefaultShadow, type MotionLayer, type MotionProject } from '../../src/lib/motion/motionTypes';
 import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
-import { fsGetServerRecord, fsSaveServerRecordCAS } from '../exportFirestoreStore';
+import { fsGetServerRecord, fsListServerRecords, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { renderMotionProjectOnServer } from '../motionServerRenderer';
 import { readHostedBlenderShotMetadata, renderHostedBlenderSceneShot } from './hostedBlenderSceneRenderer';
@@ -618,6 +618,92 @@ export class ProductionOrchestrator {
       await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
     }
   }
+}
+
+export interface SceneArtifactReconciliationReport {
+  inspected: number;
+  linked: number;
+  pending: number;
+  missing: number;
+  orphanCandidates: number;
+}
+
+/**
+ * Reconciles the durable pre-upload journal against checkpoint authority and worker tasks.
+ * This is deliberately non-destructive: orphan candidates are tagged for a later,
+ * separately approved retention/GC pass; no R2 object is deleted by worker polling.
+ */
+export async function reconcileProductionSceneArtifactJournal(
+  checkpoints: ProductionCheckpointRepository,
+  coordinator: DistributedProductionCoordinator,
+  options: { orphanAfterMs?: number; now?: () => number } = {},
+): Promise<SceneArtifactReconciliationReport> {
+  const now = (options.now ?? Date.now)();
+  const orphanAfterMs = Math.max(60 * 60 * 1000, options.orphanAfterMs ?? 24 * 60 * 60 * 1000);
+  const records = await fsListServerRecords<Record<string, unknown>>('serverProductionSceneArtifacts', 1000);
+  const report: SceneArtifactReconciliationReport = { inspected: records.length, linked: 0, pending: 0, missing: 0, orphanCandidates: 0 };
+
+  for (const record of records) {
+    const metadata = record as Record<string, unknown> & {
+      runId?: string; sceneId?: string; sha256?: string; objectKey?: string;
+      state?: string; createdAt?: string; artifactUri?: string;
+    };
+    if (!metadata.runId || !metadata.sceneId || !metadata.sha256 || !metadata.objectKey) {
+      report.pending += 1;
+      continue;
+    }
+    const run = await checkpoints.getRun(metadata.runId).catch(() => null);
+    if (!run) {
+      report.pending += 1; // Never infer orphanhood while checkpoint storage is unavailable.
+      continue;
+    }
+    const checkpoint = run.sceneCheckpoints[metadata.sceneId];
+    const uri = `r2://${metadata.objectKey}`;
+    if (checkpoint?.status === 'completed' && checkpoint.artifactHash === metadata.sha256 &&
+        checkpoint.artifactUri === uri) {
+      report.linked += 1;
+      continue;
+    }
+
+    const tasks = await coordinator.getTasksForParent(metadata.runId).catch(() => []);
+    const task = tasks.find(item => item.sceneId === metadata.sceneId);
+    if (task && (task.status === 'queued' || task.status === 'leased')) {
+      report.pending += 1;
+      continue;
+    }
+
+    const createdAt = Date.parse(String(metadata.createdAt ?? ''));
+    if (!Number.isFinite(createdAt) || now - createdAt < orphanAfterMs) {
+      report.pending += 1;
+      continue;
+    }
+
+    const head = await inspectR2Object(metadata.objectKey);
+    if (!head.ok) {
+      report.missing += 1;
+      continue;
+    }
+
+    const current = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', record.id as string);
+    if (!current || current.value.sha256 !== metadata.sha256 || current.value.objectKey !== metadata.objectKey) {
+      report.pending += 1;
+      continue;
+    }
+    if (current.value.state !== 'orphan-candidate') {
+      const updated = {
+        ...current.value,
+        state: 'orphan-candidate',
+        orphanedAt: new Date(now).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+      };
+      if (!await fsSaveServerRecordCAS('serverProductionSceneArtifacts', record.id as string, updated, current.updateTime)) {
+        report.pending += 1;
+        continue;
+      }
+    }
+    report.orphanCandidates += 1;
+  }
+  return report;
 }
 
 export function createProductionOrchestrator(coordinator: DistributedProductionCoordinator): ProductionOrchestrator {
