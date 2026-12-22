@@ -5,7 +5,7 @@ import { writeFile } from 'node:fs/promises';
 import { createMotionProjectByPreset } from '../../src/lib/motion/motionProjectStorage';
 import { motionProjectToProductionIr } from '../../src/lib/motion/engine/productionIr';
 import { ProductionCheckpointStore } from './productionCheckpointStore';
-import { ProductionOrchestrator } from './productionOrchestrator';
+import { buildProductionFinalExportProject, ProductionOrchestrator } from './productionOrchestrator';
 import { DistributedProductionCoordinator, FirestoreCompatibleCasStore } from '../scalability/distributedJobCoordinator';
 import type { QaReviewReport } from './independentQaReviewer';
 
@@ -142,4 +142,22 @@ test('scene worker retries failed independent QA and never marks a failed render
   assert.equal(afterRetry?.sceneCheckpoints[ir.scenes[0].id].status, 'completed');
   assert.equal(afterRetry?.sceneQaReports?.[ir.scenes[0].id]?.passed, true);
   assert.equal(reviewAttempts, 2);
+});
+
+
+test('hosted Blender final export composes video layers for the layerless Last Broadcast project shell', () => {
+  const project = createMotionProjectByPreset('last-broadcast');
+  const ir = motionProjectToProductionIr(project);
+  const checkpoints = new ProductionCheckpointStore();
+  let run = checkpoints.createRun('last-broadcast-run', ir, 'test', 'user-1');
+  for (const scene of ir.scenes) {
+    const sha256 = createHash('sha256').update(scene.id).digest('hex');
+    const artifactUri = `r2://users/user-1/production/last-broadcast-run/scenes/${run.revisionHash}/${scene.id}/${sha256}.mp4`;
+    run = checkpoints.markSceneCompleted(run.runId, scene.id, sha256, 'test', artifactUri);
+  }
+  const finalProject = buildProductionFinalExportProject(run);
+  assert.equal(finalProject.scenes.length, 12);
+  assert.equal(finalProject.assets.length, 12);
+  assert.ok(finalProject.scenes.every(scene => scene.layers.length === 1 && scene.layers[0].kind === 'video'));
+  assert.ok(finalProject.scenes.every(scene => scene.layers[0].mediaConfig?.assetId === `blender-render-${scene.id}`));
 });
