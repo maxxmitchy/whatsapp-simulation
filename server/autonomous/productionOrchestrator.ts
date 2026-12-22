@@ -654,7 +654,7 @@ export async function reconcileProductionSceneArtifactJournal(
       report.pending += 1;
       continue;
     }
-    const run = await checkpoints.getRun(metadata.runId).catch(() => null);
+    const run = await Promise.resolve(checkpoints.getRun(metadata.runId)).catch(() => null);
     if (!run) {
       report.pending += 1; // Never infer orphanhood while checkpoint storage is unavailable.
       continue;
