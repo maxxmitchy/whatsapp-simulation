@@ -91,7 +91,7 @@ export function createLastBroadcastMotionProject(): MotionProject {
         direction.beat,
         'Hosted Blender shot source; do not substitute a generated placeholder render.',
         '[motion-studio-shot:v1] ' + JSON.stringify(metadata),
-      ].join('\\n'),
+      ].join('\n'),
       soundCues: index === 6
         ? [{ timeMs: 0, label: 'Family radio insert — dialogue and broadcast audio pending editorial review', kind: 'ambience' }]
         : [],
