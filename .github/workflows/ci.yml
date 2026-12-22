@@ -112,6 +112,12 @@ jobs:
             sleep 1
           done
           test "$(docker inspect --format '{{.Config.User}}' conversation-studio-renderer-ci)" = "node"
+      - name: Build pinned Blender production worker container
+        run: docker build --file renderer/blender-worker.Dockerfile --tag conversation-studio-blender-worker:ci .
+      - name: Verify non-root Blender worker runtime
+        run: |
+          test "$(docker inspect --format '{{.Config.User}}' conversation-studio-blender-worker:ci)" = "node"
+          docker run --rm --entrypoint blender conversation-studio-blender-worker:ci --background --factory-startup --python-expr "import bpy; assert bpy.app.version_string == '5.2.5', bpy.app.version_string"
       - name: Set up Java for Firebase emulators
         uses: actions/setup-java@v4
         with:
