@@ -7,6 +7,49 @@ import { createPremiumHeadphoneRealismProject } from './motionRealismDemoStories
 import { createLastBroadcastMotionProject, isLastBroadcastProject } from './lastBroadcastProduction';
 
 export const MOTION_LOCAL_STORAGE_KEY = 'conversation-studio:motion-projects:v1';
+const LAST_BROADCAST_IDB_DB = 'conversation-studio-motion';
+const LAST_BROADCAST_IDB_STORE = 'featured-projects';
+const LAST_BROADCAST_IDB_KEY = 'the-last-broadcast';
+
+function openMotionProjectDatabase(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    const request = indexedDB.open(LAST_BROADCAST_IDB_DB, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(LAST_BROADCAST_IDB_STORE)) db.createObjectStore(LAST_BROADCAST_IDB_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+    request.onblocked = () => resolve(null);
+  });
+}
+
+export async function loadFeaturedMotionProjects(): Promise<MotionProject[]> {
+  const db = await openMotionProjectDatabase();
+  if (!db) return [];
+  return new Promise(resolve => {
+    const request = db.transaction(LAST_BROADCAST_IDB_STORE, 'readonly').objectStore(LAST_BROADCAST_IDB_STORE).get(LAST_BROADCAST_IDB_KEY);
+    request.onsuccess = () => {
+      const checked = MotionProjectSchema.safeParse(request.result);
+      db.close();
+      resolve(checked.success ? [checked.data as unknown as MotionProject] : []);
+    };
+    request.onerror = () => { db.close(); resolve([]); };
+  });
+}
+
+export async function saveFeaturedMotionProject(project: MotionProject): Promise<boolean> {
+  const db = await openMotionProjectDatabase();
+  if (!db) return false;
+  return new Promise(resolve => {
+    const transaction = db.transaction(LAST_BROADCAST_IDB_STORE, 'readwrite');
+    transaction.objectStore(LAST_BROADCAST_IDB_STORE).put(project, LAST_BROADCAST_IDB_KEY);
+    transaction.oncomplete = () => { db.close(); resolve(true); };
+    transaction.onerror = () => { db.close(); resolve(false); };
+    transaction.onabort = () => { db.close(); resolve(false); };
+  });
+}
 
 export function accountMotionProjectsKey(uid: string): string {
   return `conversation-studio:motion-projects:v1:${uid}`;
@@ -32,18 +75,14 @@ export function loadLocalMotionProjects(uid?: string): MotionProject[] {
   if (typeof window === 'undefined') return [];
   const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
   const stored = parseMotionProjects(window.localStorage.getItem(key));
-  if (stored.length > 0) {
-    // Ensure the flagship 12-shot production is present for existing as well as new users.
-    // Preserve an existing project exactly; never overwrite the user's edits on app startup.
-    if (stored.some(isLastBroadcastProject)) return stored;
-    const withLastBroadcast = [...stored, createLastBroadcastMotionProject()];
-    saveLocalMotionProjects(withLastBroadcast, uid);
-    return withLastBroadcast;
-  }
-  // Seed curated showcase productions on first visit, including the complete 12-shot
-  // Last Broadcast project. Project setup is local and does not invoke AI or queue renders.
+  // Keep the featured production in its own IndexedDB record so an unrelated,
+  // oversized project collection cannot prevent this project from being saved.
+  if (stored.some(isLastBroadcastProject)) return stored;
+  const featured = createLastBroadcastMotionProject();
+  void saveFeaturedMotionProject(featured);
+  if (stored.length > 0) return [...stored, featured];
   const defaults = [
-    createLastBroadcastMotionProject(),
+    featured,
     createPremiumHeadphoneRealismProject({ aspectRatio: '16:9' }),
     createGeographicExplainerTemplate(),
     createPaperCutoutDocumentaryTemplate(),
