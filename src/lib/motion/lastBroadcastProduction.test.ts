@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMotionProjectByPreset } from './motionProjectStorage';
-import { motionProjectToProductionIr } from './engine/productionIr';
+import { motionProjectToProductionIr, productionIrToMotionProject } from './engine/productionIr';
 import {
   applyLastBroadcastShotManifest,
   getLastBroadcastShot,
@@ -9,7 +9,6 @@ import {
   LAST_BROADCAST_SHOTS,
   createLastBroadcastMotionProject,
 } from './lastBroadcastProduction';
-import { productionIrToMotionProject } from './engine/productionIr';
 
 test('Last Broadcast shot manifest maps 12 Motion Studio scenes to exact frame ranges', () => {
   const project = createMotionProjectByPreset('geo');
