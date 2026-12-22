@@ -162,3 +162,28 @@ test('hosted Blender final export composes video layers for the layerless Last B
   assert.ok(finalProject.scenes.every(scene => scene.layers[0].mediaConfig?.assetId === `blender-render-${scene.id}`));
   assert.ok(finalProject.assets.every(asset => asset.size === 4096), 'persisted byte lengths are carried into Motion Studio asset metadata');
 });
+
+
+test('hosted Blender final assembly rejects swapped shot metadata and reordered scene timelines', () => {
+  const project = createMotionProjectByPreset('last-broadcast');
+  const ir = motionProjectToProductionIr(project);
+  const checkpoints = new ProductionCheckpointStore();
+  let run = checkpoints.createRun('last-broadcast-order-check', ir, 'test', 'user-1');
+  for (const scene of ir.scenes) {
+    const sha256 = createHash('sha256').update(scene.id).digest('hex');
+    const artifactUri = `r2://users/user-1/production/last-broadcast-order-check/scenes/${run.revisionHash}/${scene.id}/${sha256}.mp4`;
+    run = checkpoints.markSceneCompleted(run.runId, scene.id, sha256, 'test', artifactUri, 4096);
+  }
+  const swapped = structuredClone(run);
+  const first = swapped.ir.scenes[0];
+  const second = swapped.ir.scenes[1];
+  const firstMetadata = first.notes?.match(/\[motion-studio-shot:v1\] (\{[^\n]+\})/)?.[1];
+  const secondMetadata = second.notes?.match(/\[motion-studio-shot:v1\] (\{[^\n]+\})/)?.[1];
+  assert.ok(firstMetadata && secondMetadata);
+  first.notes = first.notes!.replace(firstMetadata, secondMetadata);
+  assert.throws(() => buildProductionFinalExportProject(swapped), /BLENDER_SHOT_METADATA_SOURCE_MISMATCH/);
+
+  const reordered = structuredClone(run);
+  [reordered.ir.scenes[0], reordered.ir.scenes[1]] = [reordered.ir.scenes[1], reordered.ir.scenes[0]];
+  assert.throws(() => buildProductionFinalExportProject(reordered), /BLENDER_FINAL_SEQUENCE_SHOT_ORDER_MISMATCH/);
+});
