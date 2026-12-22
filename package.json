@@ -15,6 +15,7 @@
     "test:showcase": "node --test-concurrency=4 --import tsx --test server/motionShowcaseMedia.test.ts src/lib/motion/story06FlagshipShowcase.test.ts src/lib/motion/story11FlagshipShowcase.test.ts src/lib/motion/story12FlagshipShowcase.test.ts src/lib/motion/story17FlagshipShowcase.test.ts src/lib/motion/story18FlagshipShowcase.test.ts src/lib/motion/story21FlagshipShowcase.test.ts src/lib/motion/storyBlackBoxFlagshipShowcase.test.ts",
     "test:showcase-render": "node --import tsx --test server/motionShowcaseRenderSmoke.test.ts",
     "ingest:last-broadcast-blend": "node --import tsx scripts/ingest-last-broadcast-blend.mjs",
+    "worker:production": "node --import tsx server/productionWorker.ts",
     "test:engine": "node --test-concurrency=4 --import tsx --test server/tts/ttsAdapters.test.ts src/lib/motion/engine/universalPipeline.test.ts src/lib/motion/realism/cinematicRealism.test.ts server/generative/generativeMedia.test.ts server/autonomous/autonomousProduction.test.ts server/autonomous/productionOrchestrator.test.ts server/scalability/scalability.test.ts",
     "start": "tsx server/start.ts",
     "server:dev": "tsx watch server/index.ts",
