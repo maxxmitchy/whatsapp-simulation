@@ -303,6 +303,22 @@ export async function fsListServerRecords<T>(collectionPath: string, pageSize = 
   return docs.map(doc => decodeFirestoreSafeRecord<T>(doc)).filter((value): value is T => value !== null);
 }
 
+/** Query server records by an indexed top-level identity field instead of scanning the collection. */
+export async function fsListServerRecordsByStringField<T>(collectionPath: string, fieldPath: string, value: string, limit = 25): Promise<T[]> {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(fieldPath)) throw new Error('FIRESTORE_QUERY_FIELD_INVALID');
+  const normalized = normalizeFirestoreCollectionPath(collectionPath);
+  const segments = normalized.split('/').filter(Boolean);
+  const collectionId = segments.at(-1);
+  if (!collectionId) throw new Error('FIRESTORE_COLLECTION_PATH_INVALID');
+  const parentPath = segments.length > 1 ? '/' + segments.slice(0, -1).join('/') : '';
+  const boundedLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+  const rows = await fsRequest<Array<{ document?: FirestoreDoc }>>(parentPath + ':runQuery', {
+    method: 'POST',
+    body: JSON.stringify({ structuredQuery: { from: [{ collectionId }], where: { fieldFilter: { field: { fieldPath }, op: 'EQUAL', value: { stringValue: value } } }, limit: boundedLimit } }),
+  });
+  return rows.map(row => decodeFirestoreSafeRecord<T>(row.document ?? null)).filter((item): item is T => item !== null);
+}
+
 export async function fsUpsertExportJob(job: ExportJobRecord): Promise<void> {
   const body = encodeJsonRecord(job as unknown as Record<string, unknown>);
   // Dual-write: user-scoped collection (matches firestore.rules) + server-only queue index
