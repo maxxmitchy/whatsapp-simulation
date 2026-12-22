@@ -200,9 +200,10 @@ async function defaultReviewScene(filePath: string, ir: ProductionIr, sceneId: s
 
 export function buildProductionFinalExportProject(run: ProductionRunRecord): MotionProject {
   const project = productionIrToMotionProject(run.ir);
-  const shots = run.ir.scenes.map(scene => ({ scene, shot: readHostedBlenderShotMetadata(scene.notes) }));
+  const shots = run.ir.scenes.map(scene => ({ scene, shot: readHostedBlenderShotMetadata(scene.notes, scene.id) }));
   if (shots.every(item => item.shot === null)) return project;
   if (shots.some(item => item.shot === null)) throw new Error('BLENDER_FINAL_SEQUENCE_MIXED_RENDER_SOURCES');
+  if (shots.some((item, index) => item.shot?.index !== index + 1)) throw new Error('BLENDER_FINAL_SEQUENCE_SHOT_ORDER_MISMATCH');
   const generatedAssets: MotionProject['assets'] = [];
   const scenes = project.scenes.map(scene => {
     const item = shots.find(candidate => candidate.scene.id === scene.id);
