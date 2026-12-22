@@ -161,6 +161,19 @@ test('3-4. Blender inspection manifest validation & non-destructive preview hydr
   const manifest = buildSyntheticInspectionManifest();
   assert.ok(validateInspectionManifest(manifest));
   assert.equal(validateInspectionManifest({ ...manifest, source: { ...manifest.source, sha256: 'deadbeef' } }), null);
+  assert.equal(validateInspectionManifest({ ...manifest, all12CamerasPresent: false }), null);
+  assert.equal(validateInspectionManifest({
+    ...manifest,
+    shots: manifest.shots.map((shot, index) => index === 0 ? { ...shot, cameraFound: false } : shot),
+  }), null);
+  assert.equal(validateInspectionManifest({
+    ...manifest,
+    shots: manifest.shots.map((shot, index) => index === 0 ? { ...shot, previewSha256: null } : shot),
+  }), null);
+  assert.equal(validateInspectionManifest({
+    ...manifest,
+    armatures: manifest.armatures.filter(rig => rig.name !== 'ARM_NNAMDI'),
+  }), null);
 
   const project = createLastBroadcastMotionProject();
   // Simulate a user adding a custom lower-third text layer to Shot 01
