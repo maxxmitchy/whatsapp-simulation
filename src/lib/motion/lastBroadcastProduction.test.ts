@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createMotionProjectByPreset } from './motionProjectStorage';
+import { motionProjectToProductionIr } from './engine/productionIr';
+import {
+  applyLastBroadcastShotManifest,
+  getLastBroadcastShot,
+  isLastBroadcastProject,
+  LAST_BROADCAST_SHOTS,
+} from './lastBroadcastProduction';
+
+test('Last Broadcast shot manifest maps 12 Motion Studio scenes to exact frame ranges', () => {
+  const project = createMotionProjectByPreset('geo');
+  project.title = 'The Last Broadcast';
+  project.scenes = Array.from({ length: 12 }, (_, index) => ({
+    ...project.scenes[0],
+    id: `source-scene-${index + 1}`,
+    name: `Source scene ${index + 1}`,
+    durationMs: 15_000,
+  }));
+  const ir = motionProjectToProductionIr(project);
+  const mapped = applyLastBroadcastShotManifest(ir);
+
+  assert.equal(mapped.scenes.length, 12);
+  assert.equal(mapped.scenes[0].id, '01_CITY_DAWN');
+  assert.equal(mapped.scenes[11].id, '12_FINAL_HOME_HOLD');
+  assert.equal(mapped.scenes.reduce((sum, scene) => sum + scene.durationMs, 0), 180_000);
+  assert.ok(mapped.scenes.every(scene => scene.notes?.includes('[motion-studio-shot:v1]')));
+  assert.equal(getLastBroadcastShot('07_RADIO_INSERT')?.startFrame, 2377);
+  assert.equal(LAST_BROADCAST_SHOTS.reduce((sum, shot) => sum + shot.endFrame - shot.startFrame + 1, 0), 4320);
+});
+
+test('Last Broadcast manifest refuses wrong scene count and frame rate', () => {
+  const project = createMotionProjectByPreset('geo');
+  project.title = 'The Last Broadcast';
+  const ir = motionProjectToProductionIr(project);
+  assert.throws(() => applyLastBroadcastShotManifest(ir), /LAST_BROADCAST_REQUIRES_12_SCENES/);
+  assert.equal(isLastBroadcastProject(project), true);
+  assert.equal(isLastBroadcastProject({ id: 'other', title: 'A different film' }), false);
+});

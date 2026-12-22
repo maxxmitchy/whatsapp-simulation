@@ -1,6 +1,7 @@
 import { Activity, AlertCircle, CheckCircle2, Clock3, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motionProjectToProductionIr } from '../../lib/motion/engine/productionIr';
+import { applyLastBroadcastShotManifest, getLastBroadcastShot, isLastBroadcastProject } from '../../lib/motion/lastBroadcastProduction';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 import type { FirebaseSession } from '../../services/firebaseRest';
 import {
@@ -76,7 +77,8 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
     setSubmitting(true);
     setError(null);
     try {
-      const ir = motionProjectToProductionIr(project);
+      const baseIr = motionProjectToProductionIr(project);
+      const ir = isLastBroadcastProject(project) ? applyLastBroadcastShotManifest(baseIr) : baseIr;
       const idempotencyKey = idempotencyKeyRef.current ?? `motion-studio:${project.id}:${crypto.randomUUID()}`;
       idempotencyKeyRef.current = idempotencyKey;
       await submitCreativeProductionJob({ ir, idempotencyKey, maxAttemptsPerScene: 3 }, session.idToken);
@@ -136,15 +138,17 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
         <div className="motion-production-toolbar">
           <button type="button" className="motion-production-primary" disabled={submitting || !project.scenes.length} onClick={() => void handleSubmit()}>
             {submitting ? <Loader2 size={14} className="motion-production-spin" /> : <Activity size={14} />}
-            {submitting ? 'Submitting…' : 'Run current project'}
+            {submitting ? 'Submitting…' : isLastBroadcastProject(project) ? 'Run 12-shot production' : 'Run current project'}
           </button>
           <button type="button" className="motion-production-secondary" disabled={loading} onClick={() => void refresh()}>
             {loading ? <Loader2 size={14} className="motion-production-spin" /> : <RefreshCw size={14} />} Refresh
           </button>
           <span className="motion-production-poll-note"><Clock3 size={12} /> Auto-refresh every 5 seconds</span>
+          {isLastBroadcastProject(project) && <span className="motion-production-poll-note">12 shots · 180 sec · 24 fps · Hosted Blender revision 10</span>}
         </div>
 
         {error && <div className="motion-production-error" role="alert"><AlertCircle size={15} /> {error}</div>}
+        {isLastBroadcastProject(project) && <div className="motion-production-export">Shot manifest is connected to durable Motion Studio scene jobs. This run uses the application Production IR renderer; the hosted Blender scene is tracked as a separate source until its native 3D render adapter is connected.</div>}
 
         <div className="motion-production-list">
           {jobs.length === 0 && !loading ? (
@@ -179,7 +183,7 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
                   {item.tasks.map(task => (
                     <div className="motion-production-task" key={task.taskId}>
                       <div className="motion-production-task-line">
-                        <span>{task.sceneIndex + 1}. {task.sceneId}</span>
+                        <span>{task.sceneIndex + 1}. {getLastBroadcastShot(task.sceneId) ? `${getLastBroadcastShot(task.sceneId)!.id.replace(/^\\d+_/, '').replaceAll('_', ' ')} · frames ${getLastBroadcastShot(task.sceneId)!.startFrame}–${getLastBroadcastShot(task.sceneId)!.endFrame}` : task.sceneId}</span>
                         <b>{task.status} · attempt {task.attempt}/{task.maxAttempts}</b>
                       </div>
                       {task.attemptHistory?.length ? (
