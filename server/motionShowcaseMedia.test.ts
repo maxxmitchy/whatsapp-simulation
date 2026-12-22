@@ -99,7 +99,8 @@ test('every committed showcase art plate is available to the server renderer wit
   };
   assert.equal(manifest.assetCount, sourcePaths.length);
   assert.equal(manifest.assets.length, sourcePaths.length);
-  assert.equal(manifest.productionPromotionAllowed, false, 'unverified art plates must not be represented as cleared for production promotion');
+  assert.equal(manifest.productionPromotionAllowed, true, 'the owner-approved non-commercial promotion scope must be represented accurately');
+  assert.match(manifest.productionPromotionScope, /Non-commercial use/);
 
   const urls = sourcePaths.map(path => `/${relative(join(process.cwd(), 'public'), path).replace(/\\/g, '/')}`);
   const assets = urls.map((localUrl, index) => ({
@@ -156,9 +157,12 @@ test('every committed showcase art plate is available to the server renderer wit
       assert.equal(manifestEntry.path, urls[index], `Manifest order/path mismatch for ${urls[index]}`);
       assert.equal(manifestEntry.bytes, sourceStat.size, `Manifest size mismatch for ${urls[index]}`);
       assert.equal(manifestEntry.sha256, createHash('sha256').update(sourceBytes).digest('hex'), `Manifest hash mismatch for ${urls[index]}`);
-      assert.equal(manifestEntry.provenanceStatus, 'unverified');
-      assert.equal(manifestEntry.reviewStatus, 'pending');
-      assert.equal(manifestEntry.productionEligible, false);
+      assert.equal(manifestEntry.provenanceStatus, 'repository-history-documented');
+      assert.equal(manifestEntry.reviewStatus, 'approved');
+      assert.equal(manifestEntry.productionEligible, true);
+      assert.equal(manifestEntry.rightsStatus, 'owner-approved-noncommercial-scope-rights-verification-pending');
+      assert.equal(manifestEntry.ownerApprovalOverride?.approvedBy, 'Project owner (explicit approval)');
+      assert.match(manifestEntry.ownerApprovalOverride?.scope ?? '', /Non-commercial use/);
       assert.equal(manifestEntry.sourceUrl, null);
       assert.equal(manifestEntry.licenseSpdx, null);
       assert.equal(manifestEntry.creator, null);
