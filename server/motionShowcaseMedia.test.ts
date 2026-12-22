@@ -90,11 +90,14 @@ test('every committed showcase art plate is available to the server renderer wit
     assetCount: number;
     totalBytes: number;
     productionPromotionAllowed: boolean;
+    productionPromotionScope: string;
     assets: Array<{
       path: string; bytes: number; sha256: string;
       provenanceStatus: string; reviewStatus: string; productionEligible: boolean;
       sourceUrl: string | null; licenseSpdx: string | null; creator: string | null;
       generationProvider: string | null; generationModel: string | null; promptRef: string | null;
+      rightsStatus: string;
+      ownerApprovalOverride?: { approvedBy?: string; scope?: string };
     }>;
   };
   assert.equal(manifest.assetCount, sourcePaths.length);
