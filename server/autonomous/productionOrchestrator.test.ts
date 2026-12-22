@@ -263,6 +263,7 @@ test('worker recovery adopts a durable scene checkpoint when the prior lease exp
   const firstTaskAfterRecovery = (await coordinator.getTasksForParent(submitted.job.jobId)).find(task => task.sceneId === firstScene.id);
   assert.equal(firstTaskAfterRecovery?.status, 'completed');
   assert.equal(firstTaskAfterRecovery?.attempt, 2);
+  assert.deepEqual(firstTaskAfterRecovery?.attemptHistory?.map(entry => entry.status), ['lease-expired', 'completed']);
   assert.equal(firstTaskAfterRecovery?.outputArtifactUri, afterSuspension?.sceneCheckpoints[firstScene.id].artifactUri);
   assert.equal(renderCount, 1, 'recovery adopts the persisted artifact instead of rendering the scene twice');
 });
