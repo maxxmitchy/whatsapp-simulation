@@ -13,7 +13,7 @@ type ProductionJobView = {
   job?: { jobId?: string; status?: string; state?: string; [key: string]: unknown };
   progress?: { completedScenes?: number; totalScenes?: number; overallProgressPercent?: number; [key: string]: unknown };
   tasks?: Array<{ taskId?: string; sceneId?: string; status?: string; progressPercent?: number; errorMessage?: string }>;
-  run?: { runId?: string; stage?: string; finalDownloadUrl?: string | null; qaReport?: { passed?: boolean }; [key: string]: unknown };
+  run?: { runId?: string; stage?: string; finalDownloadUrl?: string | null; finalArtifact?: unknown; qaReport?: { passed?: boolean }; [key: string]: unknown };
   exportJob?: { status?: string; progress?: number; [key: string]: unknown } | null;
 };
 
@@ -89,18 +89,33 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
     [jobs, selectedId],
   );
 
-  const submit = async () => {
+  const firstShotAccepted = jobs.some(item =>
+    item.tasks?.length === 1
+    && item.tasks[0]?.sceneId === LAST_BROADCAST_SHOTS[0].id
+    && item.tasks[0]?.status === 'completed'
+    && item.run?.stage === 'approved'
+    && item.run?.qaReport?.passed === true
+    && Boolean(item.run?.finalArtifact),
+  );
+
+  const submit = async (mode: 'first-shot' | 'full-production') => {
     if (!eligible || busy) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const ir = applyLastBroadcastShotManifest(motionProjectToProductionIr(project, {
+      const manifestIr = applyLastBroadcastShotManifest(motionProjectToProductionIr(project, {
         genre: 'historical cinematic drama',
         targetAudience: 'general audience',
         visualStyle: 'cinematic historical reconstruction',
         preferredModalities: ['native-3d', 'mixed-media'],
       }));
+      // Acceptance is deliberately isolated: only shot 01 is queued, and full-film
+      // audio tracks are excluded so unrelated timeline material cannot contaminate
+      // the 18-second single-shot QA/export. The authored 12-shot project is untouched.
+      const ir = mode === 'first-shot'
+        ? { ...manifestIr, scenes: [manifestIr.scenes[0]], audioTracks: [] }
+        : manifestIr;
       const result = await request<{ job?: { jobId?: string }; run?: { runId?: string } }>(
         session,
         '/api/creative/production/jobs',
@@ -108,14 +123,16 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
           method: 'POST',
           body: JSON.stringify({
             ir,
-            idempotencyKey: `last-broadcast-rev10-${project.id}-${crypto.randomUUID()}`,
+            idempotencyKey: `last-broadcast-${mode === 'first-shot' ? 'acceptance' : 'full'}-rev10-${project.id}-${crypto.randomUUID()}`,
             maxAttemptsPerScene: 3,
           }),
         },
       );
       const id = result.job?.jobId ?? result.run?.runId ?? '';
       setSelectedId(id);
-      setNotice('Production job accepted. Shot progress and review evidence will update below.');
+      setNotice(mode === 'first-shot'
+        ? 'Shot 01 acceptance job accepted. No other shots have been queued.'
+        : 'Full 12-shot production job accepted. Shot progress and review evidence will update below.');
       await refresh();
       if (id) setSelectedId(id);
     } catch (err) {
@@ -184,9 +201,13 @@ export default function LastBroadcastProductionPanel({ project, session, onClose
           {notice && <p className="last-broadcast-production-notice" role="status">{notice}</p>}
           <div className="last-broadcast-production-actions">
             <button type="button" className="motion-btn" onClick={() => void refresh()} disabled={loading || busy}>Refresh status</button>
-            <button type="button" className="motion-btn primary" onClick={() => void submit()} disabled={!eligible || busy || loading}>
-              {busy ? 'Working…' : 'Start 12-shot production'}
+            <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading}>
+              {busy ? 'Working…' : 'Run shot 01 acceptance'}
             </button>
+            <button type="button" className="motion-btn" onClick={() => void submit('full-production')} disabled={!eligible || busy || loading || !firstShotAccepted}>
+              Start 12-shot production
+            </button>
+            {!firstShotAccepted && <p className="last-broadcast-production-warning">Full production unlocks after shot 01 is rendered, independently QA-passed and approved.</p>}
             {selected && !['completed', 'failed', 'cancelled', 'awaiting-approval', 'approved'].includes(status) && <button type="button" className="motion-btn" onClick={() => void cancel()} disabled={busy}>Cancel run</button>}
             {selected?.run?.stage === 'awaiting-approval' && selected.run.qaReport?.passed && <button type="button" className="motion-btn primary" onClick={() => void approve()} disabled={busy}>Approve final</button>}
           </div>
