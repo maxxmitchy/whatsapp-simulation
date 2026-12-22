@@ -53,6 +53,7 @@ import { createPremiumHeadphoneRealismProject } from '../../lib/motion/motionRea
 import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTemplates';
 import { buildCuratedStoryStoryboard, getCuratedStoryById } from '../../lib/motion/motionStoryCatalog';
 import { compileStoryboardToMotionProject } from '../../lib/motion/motionProductionCompiler';
+import LastBroadcastProductionPanel from './LastBroadcastProductionPanel';
 import type { MotionThreeRenderer } from '../../lib/motion/motionThreeRenderer';
 import type { MotionLocalReviewPreviewSession } from '../../lib/motion/motionReviewPreview';
 import {
@@ -1759,6 +1760,20 @@ export default function MotionStudio({
           </button>
           <button
             type="button"
+            className={`motion-btn ${productionPanelOpen ? 'primary' : ''}`}
+            data-testid="last-broadcast-production-btn"
+            onClick={() => {
+              if (!session) {
+                onRequireSignIn('Sign in to view and manage durable production runs.');
+                return;
+              }
+              setProductionPanelOpen(true);
+            }}
+          >
+            <Activity size={13} /> Production
+          </button>
+          <button
+            type="button"
             className={`motion-btn ${reviseDrawerOpen ? 'primary' : ''}`}
             data-testid="motion-ai-revise-btn"
             onClick={() => setReviseDrawerOpen(open => !open)}
@@ -1873,6 +1888,8 @@ export default function MotionStudio({
           </button>
         </div>
       </header>
+
+      {productionPanelOpen && session && <LastBroadcastProductionPanel project={project} session={session} onClose={() => setProductionPanelOpen(false)} />}
 
       {/* Mobile Panel Switcher (visible <= 860px) */}
       <nav className="motion-mobile-tabs" aria-label="Motion Studio mobile workspace panels">
