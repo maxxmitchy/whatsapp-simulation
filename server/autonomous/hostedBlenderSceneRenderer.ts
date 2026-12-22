@@ -32,6 +32,7 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
   const tempDir = await mkdtemp(join(tmpdir(), 'last-broadcast-blender-'));
   const blendPath = join(tempDir, 'source.blend');
   const outputPath = join(tempDir, shot.shotId + '.mp4');
+  const framePrefix = join(tempDir, 'frame_');
   const scriptPath = join(tempDir, 'render-shot.py');
   let child: ReturnType<typeof spawn> | null = null;
   let cancelTimer: ReturnType<typeof setInterval> | null = null;
@@ -57,12 +58,9 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
       'scene.render.resolution_y = ' + input.ir.renderSettings.height,
       'scene.render.resolution_percentage = 100',
       'scene.render.fps = 24',
-      "scene.render.image_settings.file_format = 'FFMPEG'",
-      "scene.render.ffmpeg.format = 'MPEG4'",
-      "scene.render.ffmpeg.codec = 'H264'",
-      "scene.render.ffmpeg.constant_rate_factor = 'HIGH'",
-      "scene.render.ffmpeg.audio_codec = 'NONE'",
-      'scene.render.filepath = ' + JSON.stringify(outputPath),
+      "scene.render.image_settings.file_format = 'PNG'",
+      "scene.render.image_settings.color_mode = 'RGB'",
+      'scene.render.filepath = ' + JSON.stringify(framePrefix),
       '@persistent',
       'def motion_progress(scene, depsgraph=None): print("MOTION_STUDIO_FRAME:" + str(scene.frame_current), flush=True)',
       'bpy.app.handlers.render_post.append(motion_progress)',
@@ -82,6 +80,21 @@ export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sc
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolve({ code, signal })); });
     if (cancellationSent || input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
     if (exit.code !== 0) throw new Error('BLENDER_RENDER_FAILED: exit=' + (exit.code ?? exit.signal) + '; ' + outputTail.slice(-1500));
+    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    input.onProgress(80);
+    child = spawn(process.env.FFMPEG_BINARY || 'ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-framerate', String(shot.fps), '-start_number', String(shot.startFrame), '-i', framePrefix + '%04d.png', '-frames:v', String(shot.endFrame - shot.startFrame + 1), '-c:v', 'libx264', '-preset', process.env.BLENDER_FFMPEG_PRESET || 'medium', '-crf', process.env.BLENDER_FFMPEG_CRF || '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outputPath], { cwd: tempDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    outputTail = '';
+    child.stdout?.on('data', consume); child.stderr?.on('data', consume);
+    let encodeCancelled = false;
+    if (cancelTimer) clearInterval(cancelTimer);
+    cancelTimer = setInterval(() => { if (!input.isCancelled() || encodeCancelled) return; encodeCancelled = true; child?.kill('SIGTERM'); setTimeout(() => { if (child && child.exitCode === null) child.kill('SIGKILL'); }, 5000).unref?.(); }, 750);
+    cancelTimer.unref?.();
+    if (renderTimeout) clearTimeout(renderTimeout);
+    renderTimeout = setTimeout(() => child?.kill('SIGKILL'), 15 * 60 * 1000);
+    renderTimeout.unref?.();
+    const encoded = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolve({ code, signal })); });
+    if (encodeCancelled || input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    if (encoded.code !== 0) throw new Error('BLENDER_FFMPEG_ENCODE_FAILED: exit=' + (encoded.code ?? encoded.signal) + '; ' + outputTail.slice(-1500));
     const output = await readFile(outputPath).catch(() => null);
     if (!output || output.byteLength < 1024) throw new Error('BLENDER_RENDER_OUTPUT_MISSING_OR_EMPTY');
     if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
