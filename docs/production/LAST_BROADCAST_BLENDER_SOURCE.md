@@ -24,3 +24,7 @@ The ingestion script verifies exact size and SHA-256 before upload, then verifie
 Build `renderer/blender-worker.Dockerfile` and deploy it as a separate worker service with the same Firestore and R2 credentials as the application. The image pins Blender 5.2.5 LTS and verifies the executable version during build. Start with concurrency 1; increase only after measured memory and render-time tests. The ordinary Node application image intentionally remains Blender-free.
 
 Required worker configuration: `NODE_ENV=production`, Firestore credentials, R2 credentials, and optionally `PRODUCTION_SCENE_WORKER_CONCURRENCY`, `PRODUCTION_WORKER_POLL_MS`, and `PRODUCTION_WORKER_ID`.
+
+## Worker routing safety
+
+Set `PRODUCTION_WORKER_ENABLED=false` on the ordinary API service so it does not claim Blender-backed shot tasks without the pinned Blender runtime. The dedicated Blender worker is the only process that should claim production scene tasks for this project. It uses the standalone `server/productionWorker.ts` entry point and Firestore leases; do not run the application server's in-process production worker loop on a Node-only instance.

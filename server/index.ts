@@ -2065,7 +2065,7 @@ export function startServer(port = Number(process.env.PORT ?? 8080)) {
   startExportWorkerLoop();
   startMotionAiJobRecoveryLoop();
   const orchestrator = getProductionOrchestrator();
-  if (orchestrator && !productionWorkerStarted) {
+  if (orchestrator && !productionWorkerStarted && process.env.PRODUCTION_WORKER_ENABLED === 'true') {
     startProductionWorkerLoop(orchestrator);
     productionWorkerStarted = true;
   }
