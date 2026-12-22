@@ -187,3 +187,30 @@ test('hosted Blender final assembly rejects swapped shot metadata and reordered 
   [reordered.ir.scenes[0], reordered.ir.scenes[1]] = [reordered.ir.scenes[1], reordered.ir.scenes[0]];
   assert.throws(() => buildProductionFinalExportProject(reordered), /BLENDER_FINAL_SEQUENCE_SHOT_ORDER_MISMATCH/);
 });
+
+
+test('scene artifact checkpoints are idempotent for the same object and immutable until explicit invalidation', () => {
+  const ir = createAudioAwareIr();
+  const store = new ProductionCheckpointStore();
+  let run = store.createRun('checkpoint-idempotency', ir, 'test', 'user-1');
+  const sceneId = ir.scenes[0].id;
+  const hash = createHash('sha256').update('artifact-a').digest('hex');
+  const uri = 'r2://scenes/artifact-a.mp4';
+  run = store.markSceneCompleted(run.runId, sceneId, hash, 'worker-a', uri, 4096);
+  const historyCount = run.history.length;
+
+  const replay = store.markSceneCompleted(run.runId, sceneId, hash, 'worker-recovery', uri, 4096);
+  assert.equal(replay.sceneCheckpoints[sceneId].artifactHash, hash);
+  assert.equal(replay.history.length, historyCount, 'replaying the exact checkpoint does not duplicate audit events');
+
+  const otherHash = createHash('sha256').update('artifact-b').digest('hex');
+  assert.throws(
+    () => store.markSceneCompleted(run.runId, sceneId, otherHash, 'stale-worker', 'r2://scenes/artifact-b.mp4', 8192),
+    /SCENE_ARTIFACT_ALREADY_CHECKPOINTED/,
+  );
+  assert.equal(store.getRun(run.runId)?.sceneCheckpoints[sceneId].artifactHash, hash);
+
+  store.requestPartialSceneRerender(run.runId, [sceneId], 'Reviewer requested a new take.');
+  const replacement = store.markSceneCompleted(run.runId, sceneId, otherHash, 'retry-worker', 'r2://scenes/artifact-b.mp4', 8192);
+  assert.equal(replacement.sceneCheckpoints[sceneId].artifactHash, otherHash, 'explicit invalidation opens a new artifact revision');
+});
