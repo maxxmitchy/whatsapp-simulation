@@ -9,6 +9,7 @@ import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, is
 import { fsGetServerRecord, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { renderMotionProjectOnServer } from '../motionServerRenderer';
+import { readHostedBlenderShotMetadata, renderHostedBlenderSceneShot } from './hostedBlenderSceneRenderer';
 import { reviewProductionIr, reviewRenderedMediaFile, type QaReviewReport } from './independentQaReviewer';
 import { runBoundedAutoCorrection, computeIrSnapshotHash } from './boundedAutoCorrector';
 import {
@@ -154,6 +155,9 @@ async function defaultRenderScene(input: {
   const fullProject = productionIrToMotionProject(input.ir);
   const scene = fullProject.scenes.find(item => item.id === input.sceneId);
   if (!scene) throw new Error(`PRODUCTION_SCENE_NOT_FOUND: ${input.sceneId}`);
+  if (readHostedBlenderShotMetadata(scene.notes)) {
+    return renderHostedBlenderSceneShot({ ir: input.ir, sceneId: input.sceneId, isCancelled: input.isCancelled, onProgress: input.onProgress });
+  }
   const project: MotionProject = {
     ...fullProject,
     id: `${fullProject.id}-${scene.id}`,
@@ -328,8 +332,16 @@ export class ProductionOrchestrator {
     const task = await this.coordinator.claimNextTask(workerId, 120_000);
     if (!task) return false;
     let leaseOwned = true;
+    let runCancelled = false;
+    let cancelCheckBusy = false;
     let progressPercent = 0;
     let renewalBusy = false;
+    const cancelCheckTimer = setInterval(() => {
+      if (cancelCheckBusy || runCancelled) return;
+      cancelCheckBusy = true;
+      void Promise.resolve(this.checkpoints.getRun(task.parentJobId)).then(current => { if (!current || current.cancelled || current.stage === 'cancelled') runCancelled = true; }).catch(() => undefined).finally(() => { cancelCheckBusy = false; });
+    }, 1_000);
+    cancelCheckTimer.unref?.();
     const renewTimer = setInterval(() => {
       if (renewalBusy || !leaseOwned) return;
       renewalBusy = true;
@@ -355,7 +367,7 @@ export class ProductionOrchestrator {
       const render = this.dependencies.renderScene ?? defaultRenderScene;
       rendered = await render({
         ir: run.ir, sceneId: scene.id, userId: task.userId,
-        isCancelled: () => !leaseOwned,
+        isCancelled: () => !leaseOwned || runCancelled,
         onProgress: percent => { progressPercent = Math.max(0, Math.min(95, Math.round(percent))); },
       });
       if (!leaseOwned) throw new Error('PRODUCTION_WORKER_LEASE_LOST');
@@ -380,6 +392,7 @@ export class ProductionOrchestrator {
       return true;
     } finally {
       clearInterval(renewTimer);
+      clearInterval(cancelCheckTimer);
       await rendered?.cleanup().catch(() => undefined);
     }
   }

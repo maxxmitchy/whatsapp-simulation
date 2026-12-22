@@ -1,0 +1,85 @@
+import { createHash } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
+import { downloadR2ObjectToFile } from '../r2';
+
+export const LAST_BROADCAST_BLEND_SOURCE = { projectId: 'a2e1cf05-66d4-4c59-86ac-0b9b4444e8c5', revision: 10, objectKey: 'production-sources/the-last-broadcast/revision-10/scene.blend', sha256: 'fcc778fd0e72d1a3f6ab3c8e471736a44623050a79200a781a5b9737d7cb8340', byteLength: 17066655 } as const;
+export interface HostedBlenderShotMetadata { version: 1; shotId: string; index: number; camera: string; startFrame: number; endFrame: number; fps: number; hostedSceneProjectId: string; hostedSceneRevision: number; }
+
+export function readHostedBlenderShotMetadata(notes: string | undefined): HostedBlenderShotMetadata | null {
+  if (!notes) return null;
+  const match = notes.match(/\[motion-studio-shot:v1\]\s*(\{[^\n]+\})/);
+  if (!match) return null;
+  let value: unknown;
+  try { value = JSON.parse(match[1]); } catch { throw new Error('BLENDER_SHOT_METADATA_INVALID_JSON'); }
+  if (!value || typeof value !== 'object') throw new Error('BLENDER_SHOT_METADATA_INVALID');
+  const shot = value as Record<string, unknown>;
+  const valid = shot.version === 1 && typeof shot.shotId === 'string' && /^[0-9]{2}_[A-Z0-9_]+$/.test(shot.shotId) && Number.isInteger(shot.index) && Number(shot.index) >= 1 && Number(shot.index) <= 12 && typeof shot.camera === 'string' && /^CAM_[0-9]{2}_[A-Z0-9_]+$/.test(shot.camera) && Number.isInteger(shot.startFrame) && Number(shot.startFrame) >= 1 && Number.isInteger(shot.endFrame) && Number(shot.endFrame) >= Number(shot.startFrame) && shot.fps === 24 && shot.hostedSceneProjectId === LAST_BROADCAST_BLEND_SOURCE.projectId && shot.hostedSceneRevision === LAST_BROADCAST_BLEND_SOURCE.revision;
+  if (!valid) throw new Error('BLENDER_SHOT_METADATA_SOURCE_MISMATCH');
+  return shot as unknown as HostedBlenderShotMetadata;
+}
+
+export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sceneId: string; isCancelled: () => boolean; onProgress: (percent: number) => void; }): Promise<{ filePath: string; cleanup: () => Promise<void> }> {
+  const scene = input.ir.scenes.find(item => item.id === input.sceneId);
+  if (!scene) throw new Error('PRODUCTION_SCENE_NOT_FOUND: ' + input.sceneId);
+  const shot = readHostedBlenderShotMetadata(scene.notes);
+  if (!shot) throw new Error('BLENDER_SHOT_METADATA_REQUIRED');
+  const sourceKey = process.env.LAST_BROADCAST_BLEND_R2_KEY || LAST_BROADCAST_BLEND_SOURCE.objectKey;
+  const expectedHash = process.env.LAST_BROADCAST_BLEND_SHA256 || LAST_BROADCAST_BLEND_SOURCE.sha256;
+  const tempDir = await mkdtemp(join(tmpdir(), 'last-broadcast-blender-'));
+  const blendPath = join(tempDir, 'source.blend');
+  const outputPath = join(tempDir, shot.shotId + '.mp4');
+  const scriptPath = join(tempDir, 'render-shot.py');
+  let child: ReturnType<typeof spawn> | null = null;
+  let cancelTimer: ReturnType<typeof setInterval> | null = null;
+  try {
+    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    const downloaded = await downloadR2ObjectToFile(sourceKey, blendPath, 64 * 1024 * 1024);
+    if (!downloaded) throw new Error('BLENDER_SOURCE_R2_DOWNLOAD_FAILED');
+    const bytes = await readFile(blendPath);
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    if (digest !== expectedHash || bytes.byteLength !== LAST_BROADCAST_BLEND_SOURCE.byteLength) throw new Error('BLENDER_SOURCE_CHECKSUM_MISMATCH');
+    const py = [
+      'import bpy',
+      'from bpy.app.handlers import persistent',
+      'scene = bpy.context.scene',
+      'camera = bpy.data.objects.get(' + JSON.stringify(shot.camera) + ')',
+      "if camera is None or camera.type != 'CAMERA': raise RuntimeError('BLENDER_CAMERA_NOT_FOUND')",
+      'scene.camera = camera',
+      'scene.frame_start = ' + shot.startFrame,
+      'scene.frame_end = ' + shot.endFrame,
+      'scene.frame_set(scene.frame_start)',
+      'scene.render.resolution_x = ' + input.ir.renderSettings.width,
+      'scene.render.resolution_y = ' + input.ir.renderSettings.height,
+      'scene.render.resolution_percentage = 100',
+      'scene.render.fps = 24',
+      "scene.render.image_settings.file_format = 'FFMPEG'",
+      "scene.render.ffmpeg.format = 'MPEG4'",
+      "scene.render.ffmpeg.codec = 'H264'",
+      "scene.render.ffmpeg.constant_rate_factor = 'HIGH'",
+      "scene.render.ffmpeg.audio_codec = 'NONE'",
+      'scene.render.filepath = ' + JSON.stringify(outputPath),
+      '@persistent',
+      'def motion_progress(scene, depsgraph=None): print("MOTION_STUDIO_FRAME:" + str(scene.frame_current), flush=True)',
+      'bpy.app.handlers.render_post.append(motion_progress)',
+      'bpy.ops.render.render(animation=True)'
+    ].join('\n');
+    await writeFile(scriptPath, py, 'utf8');
+    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    child = spawn(process.env.BLENDER_BINARY || 'blender', ['-b', blendPath, '--python', scriptPath], { cwd: tempDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, OMP_NUM_THREADS: process.env.BLENDER_THREADS || '4' } });
+    let outputTail = '';
+    const consume = (chunk: Buffer) => { const value = chunk.toString('utf8'); outputTail = (outputTail + value).slice(-10000); for (const line of value.split(/\r?\n/)) { const found = line.match(/MOTION_STUDIO_FRAME:(\d+)/); if (found) input.onProgress(Math.min(94, Math.round(((Number(found[1]) - shot.startFrame + 1) / (shot.endFrame - shot.startFrame + 1)) * 94))); } };
+    child.stdout?.on('data', consume); child.stderr?.on('data', consume);
+    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolve({ code, signal })); });
+    if (exit.code !== 0) throw new Error('BLENDER_RENDER_FAILED: exit=' + (exit.code ?? exit.signal) + '; ' + outputTail.slice(-1500));
+    const output = await readFile(outputPath).catch(() => null);
+    if (!output || output.byteLength < 1024) throw new Error('BLENDER_RENDER_OUTPUT_MISSING_OR_EMPTY');
+    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    input.onProgress(95);
+    return { filePath: outputPath, cleanup: () => rm(tempDir, { recursive: true, force: true }) };
+  } catch (error) { child?.kill('SIGKILL'); await rm(tempDir, { recursive: true, force: true }).catch(() => undefined); throw error; }
+  finally { if (cancelTimer) clearInterval(cancelTimer); }
+}
