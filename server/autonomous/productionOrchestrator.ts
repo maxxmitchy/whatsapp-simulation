@@ -7,7 +7,7 @@ import { createDefaultShadow, type MotionLayer, type MotionProject } from '../..
 import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } from '../../src/lib/motion/engine/productionIr';
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
 import { fsGetServerRecord, fsListServerRecords, fsSaveServerRecordCAS } from '../exportFirestoreStore';
-import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
+import { deleteR2Object, downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { renderMotionProjectOnServer } from '../motionServerRenderer';
 import { readHostedBlenderShotMetadata, renderHostedBlenderSceneShot } from './hostedBlenderSceneRenderer';
 import { reviewProductionIr, reviewRenderedMediaFile, type QaReviewReport } from './independentQaReviewer';
@@ -626,6 +626,7 @@ export interface SceneArtifactReconciliationReport {
   pending: number;
   missing: number;
   orphanCandidates: number;
+  deleted: number;
 }
 
 /**
@@ -641,7 +642,7 @@ export async function reconcileProductionSceneArtifactJournal(
   const now = (options.now ?? Date.now)();
   const orphanAfterMs = Math.max(60 * 60 * 1000, options.orphanAfterMs ?? 24 * 60 * 60 * 1000);
   const records = await fsListServerRecords<Record<string, unknown>>('serverProductionSceneArtifacts', 1000);
-  const report: SceneArtifactReconciliationReport = { inspected: records.length, linked: 0, pending: 0, missing: 0, orphanCandidates: 0 };
+  const report: SceneArtifactReconciliationReport = { inspected: records.length, linked: 0, pending: 0, missing: 0, orphanCandidates: 0, deleted: 0 };
 
   for (const record of records) {
     const metadata = record as Record<string, unknown> & {
@@ -690,7 +691,7 @@ export async function reconcileProductionSceneArtifactJournal(
       report.pending += 1;
       continue;
     }
-    if (current.value.state !== 'orphan-candidate') {
+    if (current.value.state !== 'orphan-candidate' && current.value.state !== 'deleted') {
       const updated = {
         ...current.value,
         state: 'orphan-candidate',
@@ -702,7 +703,45 @@ export async function reconcileProductionSceneArtifactJournal(
         continue;
       }
     }
+    if (current.value.state === 'deleted') continue;
     report.orphanCandidates += 1;
+
+    // Physical deletion is opt-in and delayed by a long retention window. Re-read the
+    // checkpoint and task immediately before deletion to close races with rerender/recovery.
+    const gcEnabled = process.env.PRODUCTION_SCENE_ARTIFACT_GC_ENABLED === 'true';
+    const orphanedAt = Date.parse(String(current.value.orphanedAt ?? ''));
+    const gcAfterMs = Math.max(30 * 24 * 60 * 60 * 1000, options.gcAfterMs ?? 30 * 24 * 60 * 60 * 1000);
+    if (!gcEnabled || !Number.isFinite(orphanedAt) || now - orphanedAt < gcAfterMs) continue;
+    const latestRun = await checkpoints.getRun(metadata.runId).catch(() => null);
+    const latestCheckpoint = latestRun?.sceneCheckpoints[metadata.sceneId];
+    if (latestCheckpoint?.status === 'completed' && latestCheckpoint.artifactHash === metadata.sha256 &&
+        latestCheckpoint.artifactUri === uri) {
+      report.linked += 1;
+      continue;
+    }
+    const latestTasks = await coordinator.getTasksForParent(metadata.runId).catch(() => []);
+    const latestTask = latestTasks.find(item => item.sceneId === metadata.sceneId);
+    if (latestTask && (latestTask.status === 'queued' || latestTask.status === 'leased')) {
+      report.pending += 1;
+      continue;
+    }
+    const latestRecord = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
+    if (!latestRecord || latestRecord.value.state !== 'orphan-candidate' ||
+        latestRecord.value.sha256 !== metadata.sha256 || latestRecord.value.objectKey !== metadata.objectKey) {
+      report.pending += 1;
+      continue;
+    }
+    const deleted = await deleteR2Object(metadata.objectKey);
+    if (!deleted.ok) {
+      report.pending += 1;
+      continue;
+    }
+    const tombstone = { ...latestRecord.value, state: 'deleted', deletedAt: new Date(now).toISOString(), updatedAt: new Date(now).toISOString() };
+    if (await fsSaveServerRecordCAS('serverProductionSceneArtifacts', docId, tombstone, latestRecord.updateTime)) {
+      report.deleted += 1;
+    } else {
+      report.pending += 1;
+    }
   }
   return report;
 }
