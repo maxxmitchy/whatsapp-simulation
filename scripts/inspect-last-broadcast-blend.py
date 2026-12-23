@@ -59,6 +59,7 @@ def parse_args():
     parser.add_argument("--render-previews", action="store_true")
     parser.add_argument("--preview-width", type=int, default=960)
     parser.add_argument("--preview-height", type=int, default=540)
+    parser.add_argument("--source-sha256", required=False, default="")
     return parser.parse_args(argv)
 
 
@@ -256,6 +257,32 @@ def inspect_scene(args):
             if args.render_previews and args.previews_dir:
                 preview_name = f"{shot['id']}.png"
                 preview_path = os.path.join(args.previews_dir, preview_name)
+                receipt_path = preview_path + ".receipt.json"
+                expected_receipt = {
+                    "sourceSha256": args.source_sha256,
+                    "shotId": shot["id"],
+                    "camera": shot["camera"],
+                    "frame": mid_frame,
+                    "width": args.preview_width,
+                    "height": args.preview_height,
+                    "blenderVersion": bpy.app.version_string,
+                }
+                try:
+                    with open(receipt_path, "r", encoding="utf-8") as receipt_file:
+                        receipt = json.load(receipt_file)
+                    if all(receipt.get(key) == value for key, value in expected_receipt.items()) and os.path.exists(preview_path) and os.path.getsize(preview_path) > 512:
+                        existing_sha = sha256_file(preview_path)
+                        if existing_sha == receipt.get("previewSha256"):
+                            shot_entry["previewFileName"] = preview_name
+                            shot_entry["previewSha256"] = existing_sha
+                            shot_entry["previewByteLength"] = os.path.getsize(preview_path)
+                            shot_entry["previewRenderEngine"] = receipt.get("renderEngine")
+                            print(f"LAST_BROADCAST_SHOT_RESUMED:{shot['index']}/12:{shot['id']}", flush=True)
+                            shots_out.append(shot_entry)
+                            continue
+                except (OSError, ValueError, TypeError):
+                    pass
+                print(f"LAST_BROADCAST_SHOT_START:{shot['index']}/12:{shot['id']}:frame={mid_frame}", flush=True)
                 scene.camera = cam_obj
                 scene.render.resolution_x = args.preview_width
                 scene.render.resolution_y = args.preview_height
@@ -275,7 +302,10 @@ def inspect_scene(args):
                             shot_entry["previewSha256"] = sha256_file(preview_path)
                             shot_entry["previewByteLength"] = os.path.getsize(preview_path)
                             shot_entry["previewRenderEngine"] = engine_candidate
+                            with open(receipt_path, "w", encoding="utf-8") as receipt_file:
+                                json.dump({**expected_receipt, "previewSha256": shot_entry["previewSha256"], "renderEngine": engine_candidate}, receipt_file, indent=2)
                             rendered = True
+                            print(f"LAST_BROADCAST_SHOT_DONE:{shot['index']}/12:{shot['id']}:bytes={shot_entry['previewByteLength']}", flush=True)
                             break
                     except Exception as exc:
                         shot_entry["previewError"] = f"{engine_candidate}: {exc}"
