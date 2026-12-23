@@ -189,3 +189,72 @@ export async function getFirestoreDiagnostics(token: string): Promise<FirestoreD
     headers: authHeaders(token),
   }));
 }
+
+export interface ProductionReadinessStatus {
+  ready: boolean;
+  nodeEnv: string;
+  firestore: {
+    configured: boolean;
+    backend: 'firestore' | 'memory' | 'unconfigured';
+    projectIdConfigured: boolean;
+    credentialsSource: 'emulator' | 'service-account-json' | 'credentials-file' | 'cloud-run-adc' | 'missing';
+    missingEnvVars: string[];
+  };
+  r2: {
+    configured: boolean;
+    bucketConfigured: boolean;
+    accountOrEndpointConfigured: boolean;
+    accessKeyConfigured: boolean;
+    secretKeyConfigured: boolean;
+    missingEnvVars: string[];
+  };
+  runtime?: {
+    r2Configured: boolean;
+    blenderAvailable: boolean;
+    blenderVersion: string | null;
+    ffmpegAvailable: boolean;
+    geminiRequired: false;
+  };
+  geminiRequired: false;
+  missing: string[];
+  summary: string;
+}
+
+export interface ProductionConnectivityVerificationResult {
+  ok: boolean;
+  checkedAt: string;
+  readiness: ProductionReadinessStatus;
+  firestore: { ok: boolean; detail: string };
+  r2: {
+    ok: boolean;
+    sourceObjectKey: string;
+    sourcePresent: boolean;
+    contentLength: number | null;
+    expectedByteLength: number;
+    detail: string;
+  };
+}
+
+/** Zero-Firestore, zero-Gemini preflight check of Firestore checkpoint and Cloudflare R2 readiness. */
+export async function getProductionReadiness(): Promise<ProductionReadinessStatus> {
+  return parse(await fetch(apiUrl('/api/creative/production/readiness')));
+}
+
+/** Runs an explicit live non-destructive connectivity check against Firestore and Cloudflare R2. */
+export async function verifyProductionReadiness(token: string): Promise<ProductionConnectivityVerificationResult> {
+  const response = await fetch(apiUrl('/api/creative/production/readiness/verify'), {
+    method: 'POST',
+    headers: authHeaders(token),
+  });
+  const payload = await response.json().catch(() => null) as ProductionConnectivityVerificationResult | { error?: string; message?: string } | null;
+  if (payload && 'firestore' in payload && 'r2' in payload) {
+    return payload;
+  }
+  const err = new Error(
+    (payload && 'message' in payload && payload.message)
+      || (payload && 'error' in payload && payload.error)
+      || `Connectivity check failed (${response.status}).`,
+  ) as CreativeProductionApiError;
+  err.status = response.status;
+  throw err;
+}

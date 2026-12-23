@@ -5,6 +5,7 @@ import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS
 import { sanitizeProductionFailureMessage } from './productionObservability';
 import { inspectR2Object, readR2Object, uploadR2Object } from '../r2';
 import { isR2Configured } from '../exportJobs';
+import { shouldUseFirestoreProductionStore } from '../productionReadiness';
 
 export type ProductionPipelineStage =
   | 'brief-compiled'
@@ -639,7 +640,7 @@ export function createProductionCheckpointStore():
     }
     return new ProductionCheckpointStore();
   }
-  if (explicit === 'firestore' || process.env.NODE_ENV === 'production') {
+  if (shouldUseFirestoreProductionStore()) {
     return new FirestoreProductionCheckpointStore();
   }
   if (process.env.NODE_ENV === 'test') return new ProductionCheckpointStore();

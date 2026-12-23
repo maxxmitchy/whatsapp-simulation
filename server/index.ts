@@ -431,7 +431,17 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
   const ir = ProductionIrSchema.safeParse(parsed.data.ir);
   if (!ir.success) { res.status(400).json({ error: 'INVALID_PRODUCTION_IR', message: ir.error.issues[0]?.message ?? 'Production IR failed validation.' }); return; }
   const orchestrator = getProductionOrchestrator();
-  if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED', message: 'Configure Firestore checkpoint persistence and Cloudflare R2 before starting a production run.' }); return; }
+  if (!orchestrator) {
+    const { getProductionPersistenceReadiness } = await import('./productionReadiness');
+    const readiness = getProductionPersistenceReadiness();
+    res.status(503).json({
+      error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED',
+      message: readiness.summary,
+      missing: readiness.missing,
+      readiness,
+    });
+    return;
+  }
   try {
     const allowed = await consumeRateLimit(req.userId!, 'generation', 20, 60 * 60_000);
     if (!allowed) { res.status(429).json({ error: 'PRODUCTION_RATE_LIMITED', message: 'Too many production jobs recently.' }); return; }
@@ -462,7 +472,17 @@ app.get('/api/creative/production/jobs', requireFirebaseUser, async (req: Authen
       return;
     }
     const orchestrator = getProductionOrchestrator();
-    if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
+    if (!orchestrator) {
+      const { getProductionPersistenceReadiness } = await import('./productionReadiness');
+      const readiness = getProductionPersistenceReadiness();
+      res.status(503).json({
+        error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED',
+        message: readiness.summary,
+        missing: readiness.missing,
+        readiness,
+      });
+      return;
+    }
     const requestedLimit = Number(req.query.limit ?? 10);
     const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(20, Math.floor(requestedLimit))) : 10;
     const jobs = await orchestrator.listJobStatuses(req.userId!, limit);
@@ -509,6 +529,40 @@ app.get('/api/system/firestore-diagnostics', requireFirebaseUser, async (_req: A
   res.status(200).json(getFirestoreQuotaDiagnostics());
 });
 
+app.get('/api/creative/production/readiness', async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const [{ getProductionPersistenceReadiness }, { getLastBroadcastRuntimeCapabilities }] = await Promise.all([
+      import('./productionReadiness'),
+      import('./autonomous/hostedBlenderSceneRenderer'),
+    ]);
+    const [readiness, runtime] = await Promise.all([
+      Promise.resolve(getProductionPersistenceReadiness()),
+      getLastBroadcastRuntimeCapabilities(),
+    ]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ ...readiness, runtime });
+  } catch (error) {
+    res.status(503).json({
+      error: 'PRODUCTION_READINESS_CHECK_FAILED',
+      message: error instanceof Error ? error.message : 'Unable to inspect production readiness.',
+    });
+  }
+});
+
+app.post('/api/creative/production/readiness/verify', requireFirebaseUser, async (_req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const { verifyProductionPersistenceConnectivity } = await import('./productionReadiness');
+    const result = await verifyProductionPersistenceConnectivity();
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(result.ok ? 200 : 503).json(result);
+  } catch (error) {
+    res.status(503).json({
+      error: 'PRODUCTION_CONNECTIVITY_VERIFY_FAILED',
+      message: error instanceof Error ? error.message : 'Unable to verify Firestore and Cloudflare R2 connectivity.',
+    });
+  }
+});
+
 // Zero-Firestore, zero-Gemini endpoints for The Last Broadcast pinned Blender Rev 10 source inspection & verified shot previews.
 app.get('/api/creative/production/last-broadcast/source', async (_req: Request, res: Response): Promise<void> => {
   try {
@@ -529,7 +583,7 @@ app.post('/api/creative/production/last-broadcast/inspect', requireFirebaseUser,
     const { getLastBroadcastRuntimeCapabilities, inspectHostedBlenderScene } = await import('./autonomous/hostedBlenderSceneRenderer');
     const caps = await getLastBroadcastRuntimeCapabilities();
     const missing: string[] = [];
-    if (!caps.r2Configured) missing.push('Cloudflare R2 credentials (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET)');
+    if (!caps.r2Configured) missing.push('Cloudflare R2 credentials (R2_ACCOUNT_ID, R2_BUCKET_NAME, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)');
     if (!caps.blenderAvailable) missing.push('Blender 5.2.5 LTS binary (BLENDER_BINARY)');
     if (missing.length > 0) {
       res.status(503).json({

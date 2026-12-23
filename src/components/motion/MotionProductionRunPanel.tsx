@@ -7,10 +7,12 @@ import type { FirebaseSession } from '../../services/firebaseRest';
 import {
   approveCreativeProductionJob,
   cancelCreativeProductionJob,
+  getProductionReadiness,
   listCreativeProductionJobs,
   submitCreativeProductionJob,
   type CreativeProductionApiError,
   type CreativeProductionJobStatus,
+  type ProductionReadinessStatus,
 } from '../../services/creativeProductionService';
 
 interface MotionProductionRunPanelProps {
@@ -38,6 +40,7 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
   const [actingJobId, setActingJobId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [quotaPaused, setQuotaPaused] = useState(false);
+  const [readiness, setReadiness] = useState<ProductionReadinessStatus | null>(null);
   const idempotencyKeyRef = useRef<string | null>(null);
   const signInPromptedRef = useRef(false);
 
@@ -65,8 +68,18 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
     }
   }, [session?.idToken]);
 
+  // Probe server Firestore/R2 readiness without touching Firestore quota.
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void getProductionReadiness()
+      .then(status => { if (!cancelled) setReadiness(status); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [open]);
+
   // Do NOT hammer Firestore with aggressive 5-second background polling.
-  // Fetch once when opened; only schedule a gentle 20s refresh if an active non-terminal job exists and quota is healthy.
+  // Fetch once when opened (only when Firestore checkpoints are configured); schedule a gentle 20s refresh only while active jobs run.
   useEffect(() => {
     if (!open) { signInPromptedRef.current = false; return; }
     if (!session?.idToken) {
@@ -77,10 +90,11 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
       return;
     }
     signInPromptedRef.current = false;
+    if (readiness && !readiness.firestore.configured) return;
     if (!historyLoaded && !quotaPaused) {
       void refresh();
     }
-  }, [open, session?.idToken, historyLoaded, quotaPaused, refresh, onRequireSignIn]);
+  }, [open, session?.idToken, historyLoaded, quotaPaused, readiness, refresh, onRequireSignIn]);
 
   const hasActiveJob = jobs.some(item => !isTerminal(item.job.status));
 
@@ -157,11 +171,11 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
         </header>
 
         <div className="motion-production-toolbar">
-          <button type="button" className="motion-production-primary" disabled={submitting || !project.scenes.length} onClick={() => void handleSubmit()}>
+          <button type="button" className="motion-production-primary" disabled={submitting || !project.scenes.length || (readiness !== null && !readiness.ready)} onClick={() => void handleSubmit()}>
             {submitting ? <Loader2 size={14} className="motion-production-spin" /> : <Activity size={14} />}
             {submitting ? 'Submitting…' : 'Run current project'}
           </button>
-          <button type="button" className="motion-production-secondary" disabled={loading} onClick={() => void refresh()}>
+          <button type="button" className="motion-production-secondary" disabled={loading || (readiness !== null && !readiness.firestore.configured)} onClick={() => void refresh()}>
             {loading ? <Loader2 size={14} className="motion-production-spin" /> : <RefreshCw size={14} />} Refresh
           </button>
           <span className="motion-production-poll-note">
@@ -169,6 +183,20 @@ export default function MotionProductionRunPanel({ open, onClose, project, sessi
           </span>
         </div>
 
+        {readiness && !readiness.ready && (
+          <div className="motion-production-error" role="status">
+            <AlertCircle size={15} />
+            <div>
+              <strong>{readiness.summary}</strong>
+              {readiness.firestore.missingEnvVars.length > 0 && (
+                <div>Firestore checkpoints: set <code>{readiness.firestore.missingEnvVars.join(', ')}</code></div>
+              )}
+              {readiness.r2.missingEnvVars.length > 0 && (
+                <div>Cloudflare R2: set <code>{readiness.r2.missingEnvVars.join(', ')}</code></div>
+              )}
+            </div>
+          </div>
+        )}
         {error && <div className="motion-production-error" role="alert"><AlertCircle size={15} /> {error}</div>}
 
         <div className="motion-production-list">

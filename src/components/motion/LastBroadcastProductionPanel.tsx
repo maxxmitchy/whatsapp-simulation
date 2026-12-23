@@ -18,8 +18,12 @@ import {
 } from '../../lib/motion/lastBroadcastProduction';
 import {
   getLastBroadcastSourceStatus,
+  getProductionReadiness,
   inspectLastBroadcastBlenderSource,
+  verifyProductionReadiness,
   type CreativeProductionApiError,
+  type ProductionConnectivityVerificationResult,
+  type ProductionReadinessStatus,
 } from '../../services/creativeProductionService';
 
 type ProductionJobView = {
@@ -119,6 +123,9 @@ export default function LastBroadcastProductionPanel({
   const [notice, setNotice] = useState('');
   const [sourceStatus, setSourceStatus] = useState<LastBroadcastSourceStatus | null>(null);
   const [sourceError, setSourceError] = useState('');
+  const [readiness, setReadiness] = useState<ProductionReadinessStatus | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [verification, setVerification] = useState<ProductionConnectivityVerificationResult | null>(null);
 
   const eligible = isLastBroadcastProject(project)
     && project.scenes.length === LAST_BROADCAST_SHOTS.length
@@ -126,22 +133,30 @@ export default function LastBroadcastProductionPanel({
     && project.width === 1920
     && project.height === 1080;
 
-  // Read-only, zero-Firestore, zero-Gemini source capability & cached inspection probe.
+  // Read-only, zero-Firestore, zero-Gemini source capability, readiness & cached inspection probe.
   useEffect(() => {
     let cancelled = false;
-    void getLastBroadcastSourceStatus()
-      .then(status => {
-        if (cancelled) return;
+    void Promise.all([
+      getLastBroadcastSourceStatus().catch(err => {
+        if (!cancelled) {
+          setSourceError(err instanceof Error ? err.message : 'Unable to probe hosted Blender source status.');
+        }
+        return null;
+      }),
+      getProductionReadiness().catch(() => null),
+    ]).then(([status, readinessStatus]) => {
+      if (cancelled) return;
+      if (status) {
         setSourceStatus(status);
         setSourceError('');
         if (status.inspection) {
           onInspectionReady?.(status.inspection);
         }
-      })
-      .catch(err => {
-        if (cancelled) return;
-        setSourceError(err instanceof Error ? err.message : 'Unable to probe hosted Blender source status.');
-      });
+      }
+      if (readinessStatus) {
+        setReadiness(readinessStatus);
+      }
+    });
     return () => { cancelled = true; };
   }, [onInspectionReady]);
 
@@ -194,6 +209,30 @@ export default function LastBroadcastProductionPanel({
       setSourceError(err instanceof Error ? err.message : 'Live Blender inspection is unavailable in this environment.');
     } finally {
       setInspecting(false);
+    }
+  };
+
+  const runLiveConnectivityVerify = async () => {
+    if (!session) {
+      onRequireSignIn?.('Sign in to verify live Firestore and Cloudflare R2 connectivity.');
+      return;
+    }
+    if (verifying) return;
+    setVerifying(true);
+    setError('');
+    setNotice('');
+    try {
+      const token = await getFreshIdToken(session);
+      const result = await verifyProductionReadiness(token);
+      setVerification(result);
+      setReadiness(result.readiness);
+      if (result.ok) {
+        setNotice('Verified live Firestore checkpoint persistence and Cloudflare R2 access for Revision 10.');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to verify Firestore and R2 connectivity.');
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -349,11 +388,29 @@ export default function LastBroadcastProductionPanel({
               <span>Rigs: {LAST_BROADCAST_CHARACTER_RIGS.map(r => r.name).join(', ')}</span>
             </div>
             <div className="last-broadcast-runtime-row">
-              <span>R2: <b>{sourceStatus?.runtime.r2Configured ? 'Configured' : 'Not configured'}</b></span>
+              <span>Firestore: <b>{readiness?.firestore.configured ? `Ready (${readiness.firestore.credentialsSource})` : 'Not configured'}</b></span>
+              <span>R2: <b>{readiness?.r2.configured ?? sourceStatus?.runtime.r2Configured ? 'Configured' : 'Not configured'}</b></span>
               <span>Blender: <b>{sourceStatus?.runtime.blenderAvailable ? (sourceStatus.runtime.blenderVersion ?? 'Available') : 'Worker required'}</b></span>
               <span>FFmpeg: <b>{sourceStatus?.runtime.ffmpegAvailable ? 'Ready' : 'Unavailable'}</b></span>
               <span>Gemini: <b>Not required</b></span>
             </div>
+            {readiness && !readiness.ready && (
+              <div className="last-broadcast-production-warning" role="status">
+                <strong>Server configuration required before starting a durable production run</strong>
+                {readiness.firestore.missingEnvVars.length > 0 && (
+                  <div>Firestore checkpoints missing: <code>{readiness.firestore.missingEnvVars.join(', ')}</code></div>
+                )}
+                {readiness.r2.missingEnvVars.length > 0 && (
+                  <div>Cloudflare R2 missing: <code>{readiness.r2.missingEnvVars.join(', ')}</code></div>
+                )}
+              </div>
+            )}
+            {verification && (
+              <div className={verification.ok ? 'last-broadcast-production-notice' : 'last-broadcast-production-warning'} role="status">
+                <div>Firestore: {verification.firestore.detail}</div>
+                <div>Cloudflare R2: {verification.r2.detail}</div>
+              </div>
+            )}
             {inspection && (
               <div className="last-broadcast-source-meta">
                 <span>
@@ -362,6 +419,14 @@ export default function LastBroadcastProductionPanel({
               </div>
             )}
             <div className="last-broadcast-source-actions">
+              <button
+                type="button"
+                className="motion-btn"
+                onClick={() => void runLiveConnectivityVerify()}
+                disabled={verifying || busy}
+              >
+                {verifying ? 'Verifying Firestore & R2…' : 'Verify Firestore & R2'}
+              </button>
               <button
                 type="button"
                 className="motion-btn"
@@ -389,13 +454,13 @@ export default function LastBroadcastProductionPanel({
           {notice && <p className="last-broadcast-production-notice" role="status">{notice}</p>}
 
           <div className="last-broadcast-production-actions">
-            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy}>
+            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy || (readiness !== null && !readiness.firestore.configured)}>
               {loading ? 'Loading…' : historyChecked ? 'Refresh history' : 'Load production history'}
             </button>
-            <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading}>
+            <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading || (readiness !== null && !readiness.ready)}>
               {busy ? 'Working…' : 'Run Shot 01 Acceptance'}
             </button>
-            <button type="button" className="motion-btn" onClick={() => void submit('full-production')} disabled={!eligible || busy || loading || !firstShotAccepted}>
+            <button type="button" className="motion-btn" onClick={() => void submit('full-production')} disabled={!eligible || busy || loading || !firstShotAccepted || (readiness !== null && !readiness.ready)}>
               Start 12-Shot Production
             </button>
             {selected && !['completed', 'failed', 'cancelled', 'awaiting-approval', 'approved', 'Local manifest ready'].includes(status) && (

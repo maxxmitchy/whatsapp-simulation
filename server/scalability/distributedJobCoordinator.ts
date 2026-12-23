@@ -10,6 +10,7 @@ import {
   fsSaveServerRecordCAS,
   shouldUseFirestoreExportStore,
 } from '../exportFirestoreStore';
+import { shouldUseFirestoreProductionStore } from '../productionReadiness';
 
 export type DistributedTaskStatus =
   | 'queued'
@@ -254,7 +255,7 @@ export interface ReconciledJobProgress {
  * a production process must never acknowledge a job that would disappear on restart.
  */
 export function createDefaultCasStore(): CasBackingStore {
-  if (shouldUseFirestoreExportStore()) return new FirestoreCasStore();
+  if (shouldUseFirestoreExportStore() || shouldUseFirestoreProductionStore()) return new FirestoreCasStore();
   if (process.env.NODE_ENV === 'production' || process.env.PRODUCTION_COORDINATOR_BACKEND === 'firestore') {
     throw new Error('FIRESTORE_PRODUCTION_COORDINATOR_REQUIRED');
   }

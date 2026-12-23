@@ -1,11 +1,11 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { GoogleAuth } from 'google-auth-library';
 import type {
   ExportJobRecord,
   ExportUploadRecord,
   PersistentExportRecord,
 } from './exportStore';
 import { isFirestoreQuotaError, recordFirestoreRead, type FirestoreSubsystem } from './firestoreQuotaGuard';
+import { createFirestoreGoogleAuth, resolveFirestoreProjectId } from './productionReadiness';
 
 type FirestoreDoc = {
   name: string;
@@ -13,10 +13,8 @@ type FirestoreDoc = {
   updateTime?: string;
 };
 
-const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
-
 function getProjectId(): string {
-  const id = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  const id = resolveFirestoreProjectId();
   if (!id) throw new Error('FIREBASE_NOT_CONFIGURED');
   return id;
 }
@@ -37,7 +35,7 @@ async function getAuthHeader(): Promise<string> {
   if (process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production') {
     return 'Bearer owner';
   }
-  const client = await googleAuth.getClient();
+  const client = await createFirestoreGoogleAuth().getClient();
   const token = await client.getAccessToken();
   if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE');
   return `Bearer ${token.token}`;

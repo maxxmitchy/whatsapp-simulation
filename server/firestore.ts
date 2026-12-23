@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { GoogleAuth } from 'google-auth-library';
+import { createFirestoreGoogleAuth, resolveFirestoreProjectId } from './productionReadiness';
 
 type AssetStatus = 'pending' | 'ready';
 
@@ -20,7 +20,7 @@ type FirestoreDocument = {
 };
 
 function projectId() {
-  const value = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  const value = resolveFirestoreProjectId();
   if (!value) throw new Error('FIREBASE_NOT_CONFIGURED');
   return value;
 }
@@ -39,8 +39,6 @@ function userPath(uid: string) {
 function assetPath(uid: string, assetId: string) {
   return userPath(uid) + '/assets/' + encodeURIComponent(assetId);
 }
-
-const googleAuth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
 
 const emulatorTestLocks = new Map<string, Promise<void>>();
 
@@ -69,7 +67,7 @@ async function firestoreAuthorization() {
     throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
   }
   if (process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production') return 'Bearer owner';
-  const client = await googleAuth.getClient();
+  const client = await createFirestoreGoogleAuth().getClient();
   const token = await client.getAccessToken();
   if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE');
   return 'Bearer ' + token.token;
