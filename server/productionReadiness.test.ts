@@ -80,7 +80,8 @@ test('inline FIREBASE_SERVICE_ACCOUNT_JSON (raw or base64) and trimmed R2 secret
       private_key: '-----BEGIN PRIVATE KEY-----\\nMIIE_FAKE_TEST_KEY\\n-----END PRIVATE KEY-----\\n',
     });
 
-    // Base64-encoded service account JSON + trimmed R2 credentials
+    // Base64-encoded service account JSON + trimmed R2 credentials + host GOOGLE_CLOUD_PROJECT
+    process.env.GOOGLE_CLOUD_PROJECT = 'host-cloud-run-sandbox';
     process.env.FIREBASE_SERVICE_ACCOUNT_JSON = Buffer.from(saJson, 'utf8').toString('base64');
     process.env.R2_ACCOUNT_ID = '  acct-123  ';
     process.env.R2_BUCKET_NAME = '  last-broadcast-private\n';

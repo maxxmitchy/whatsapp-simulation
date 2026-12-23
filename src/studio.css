@@ -113,7 +113,7 @@ html,body{max-width:100%;overflow-x:clip}.app-shell,.main-area,.workspace,.edito
 
 /* Durable Blender production control drawer (non-obscuring right-hand dock) */
 .last-broadcast-production-backdrop{position:fixed;top:54px;right:0;bottom:0;left:auto;z-index:1100;display:flex;justify-content:flex-end;align-items:stretch;padding:0;background:transparent;pointer-events:none}
-.last-broadcast-production-panel{pointer-events:auto;width:min(460px,38vw);min-width:340px;height:100%;display:flex;flex-direction:column;overflow:hidden;border-left:1px solid rgba(148,163,184,.24);background:rgba(11,18,32,.97);color:#e5edf8;box-shadow:-12px 0 36px rgba(0,0,0,.35)}
+.last-broadcast-production-panel{pointer-events:auto;width:min(460px,38vw);min-width:340px;height:100%;display:flex;flex-direction:column;overflow:hidden;border-left:1px solid rgba(148,163,184,.28);background:#0b1220;color:#e5edf8;box-shadow:-16px 0 42px rgba(0,0,0,.65);position:relative;z-index:60}
 .last-broadcast-production-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:16px 18px;border-bottom:1px solid rgba(148,163,184,.16)}
 .last-broadcast-production-header h2{margin:4px 0 2px;font-size:18px;letter-spacing:-.02em}
 .last-broadcast-production-header p{margin:0;color:#94a3b8;font-size:11px}

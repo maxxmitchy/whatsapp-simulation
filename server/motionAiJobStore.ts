@@ -1,11 +1,11 @@
 import Database from 'better-sqlite3';
-import { GoogleAuth } from 'google-auth-library';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import type { MotionAiBrief, MotionAiJobSnapshot } from '../src/lib/motion/motionAiTypes';
 import { isFirestoreQuotaError, recordFirestoreRead } from './firestoreQuotaGuard';
+import { createFirestoreGoogleAuth, resolveFirestoreProjectId } from './productionReadiness';
 
 type StoredMotionAiJob = {
   userId: string; brief: MotionAiBrief; snapshot: MotionAiJobSnapshot;
@@ -14,8 +14,7 @@ type StoredMotionAiJob = {
   cancelRequestedAt: string | null;
 };
 type FirestoreDoc = { name: string; updateTime?: string; fields?: Record<string, { stringValue?: string; integerValue?: string }> };
-const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
-const project = () => process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || (() => { throw new Error('FIREBASE_NOT_CONFIGURED'); })();
+const project = () => resolveFirestoreProjectId() || (() => { throw new Error('FIREBASE_NOT_CONFIGURED'); })();
 const base = () => `${process.env.FIRESTORE_EMULATOR_HOST ? `http://${process.env.FIRESTORE_EMULATOR_HOST.replace('https://', '').replace('http://', '')}` : 'https://firestore.googleapis.com'}/v1/projects/${encodeURIComponent(project())}/databases/(default)/documents`;
 
 /**
@@ -98,7 +97,7 @@ function decodeCompressedPayload(raw: string, encoding?: string): StoredMotionAi
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
   let bearer = 'owner';
-  if (!process.env.FIRESTORE_EMULATOR_HOST) { const client = await auth.getClient(); const token = await client.getAccessToken(); if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE'); bearer = token.token; }
+  if (!process.env.FIRESTORE_EMULATOR_HOST) { const client = await createFirestoreGoogleAuth().getClient(); const token = await client.getAccessToken(); if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE'); bearer = token.token; }
   const response = await fetch(base() + path, { ...init, headers: { Authorization: `Bearer ${bearer}`, 'Content-Type': 'application/json', ...init.headers } });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { error?: { message?: string; status?: string } };

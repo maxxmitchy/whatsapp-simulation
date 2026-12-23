@@ -162,7 +162,7 @@ export function shouldUseFirestoreExportStore(): boolean {
   const explicit = process.env.EXPORT_STORE_BACKEND?.trim().toLowerCase();
   if (explicit === 'firestore') return true;
   if (explicit === 'sqlite') return false;
-  const hasProject = Boolean(process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT);
+  const hasProject = Boolean(resolveFirestoreProjectId());
   if (!hasProject) return false;
   if (process.env.NODE_ENV === 'test') {
     return Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.USE_FIRESTORE_EXPORT_STORE_IN_TEST === 'true');

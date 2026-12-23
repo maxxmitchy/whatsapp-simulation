@@ -110,9 +110,11 @@ export function parseFirebaseServiceAccountJson(): ParsedServiceAccount | null {
 }
 
 export function resolveFirestoreProjectId(): string | null {
-  const direct = (process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT)?.trim();
-  if (direct) return direct;
-  return parseFirebaseServiceAccountJson()?.project_id ?? null;
+  const explicitFirebase = process.env.FIREBASE_PROJECT_ID?.trim();
+  if (explicitFirebase) return explicitFirebase;
+  const serviceAccountProject = parseFirebaseServiceAccountJson()?.project_id?.trim();
+  if (serviceAccountProject) return serviceAccountProject;
+  return process.env.GOOGLE_CLOUD_PROJECT?.trim() || null;
 }
 
 export function getFirestoreCredentialsSource(): FirestoreCredentialsSource {
@@ -267,18 +269,26 @@ export async function verifyProductionPersistenceConnectivity(): Promise<Product
 
   let firestoreResult = { ok: false, detail: 'Firestore checkpoint persistence is not configured.' };
   if (readiness.firestore.configured) {
+    const targetProject = resolveFirestoreProjectId() ?? 'unknown';
+    const sa = parseFirebaseServiceAccountJson();
     try {
       const { fsGetServerRecord } = await import('./exportFirestoreStore');
       await fsGetServerRecord('/serverProductionCheckpoints', '__readiness_probe__');
       firestoreResult = {
         ok: true,
-        detail: `Authenticated to Firestore (${readiness.firestore.credentialsSource}) and verified /serverProductionCheckpoints access.`,
+        detail: `Authenticated to Firestore project "${targetProject}" (${readiness.firestore.credentialsSource}) and verified /serverProductionCheckpoints access.`,
       };
     } catch (error) {
       const err = error as Error & { status?: number };
+      const mismatchNote = sa?.project_id && sa.project_id !== targetProject
+        ? ` Service account belongs to "${sa.project_id}" while FIREBASE_PROJECT_ID is "${targetProject}".`
+        : '';
+      const iamHint = err.status === 403 || /permission/i.test(err.message)
+        ? ` Grant "Cloud Datastore User" (roles/datastore.user) to ${sa?.client_email ?? 'the runtime service account'} on project "${targetProject}".`
+        : '';
       firestoreResult = {
         ok: false,
-        detail: err.message || 'Firestore connectivity probe failed.',
+        detail: `${err.message || 'Firestore connectivity probe failed.'}${mismatchNote}${iamHint}`,
       };
     }
   }

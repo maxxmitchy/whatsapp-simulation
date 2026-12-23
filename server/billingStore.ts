@@ -1,5 +1,5 @@
-import { GoogleAuth } from 'google-auth-library';
 import { randomUUID } from 'node:crypto';
+import { createFirestoreGoogleAuth, resolveFirestoreProjectId } from './productionReadiness';
 
 export type StoredBillingOrder = {
   reference: string;
@@ -26,10 +26,9 @@ export type BillingEntitlement = {
 };
 
 type FirestoreDocument = { name: string; updateTime?: string; fields?: Record<string, Record<string, unknown>> };
-const auth = new GoogleAuth({ scopes: ['https://www.googleapis.com/auth/datastore'] });
 
 function projectId() {
-  const value = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  const value = resolveFirestoreProjectId();
   if (!value) throw new Error('FIREBASE_NOT_CONFIGURED');
   return value;
 }
@@ -43,7 +42,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (process.env.NODE_ENV === 'production' && process.env.FIRESTORE_EMULATOR_HOST) throw new Error('FIRESTORE_EMULATOR_FORBIDDEN_IN_PRODUCTION');
   let authorization = 'Bearer owner';
   if (!(process.env.FIRESTORE_EMULATOR_HOST && process.env.NODE_ENV !== 'production')) {
-    const client = await auth.getClient();
+    const client = await createFirestoreGoogleAuth().getClient();
     const token = await client.getAccessToken();
     if (!token.token) throw new Error('FIRESTORE_SERVICE_IDENTITY_UNAVAILABLE');
     authorization = 'Bearer ' + token.token;

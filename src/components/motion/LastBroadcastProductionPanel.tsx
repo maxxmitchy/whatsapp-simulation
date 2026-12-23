@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { apiUrl } from '../../services/apiUrl';
 import { getFreshIdToken, type FirebaseSession } from '../../services/firebaseRest';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 import { motionProjectToProductionIr } from '../../lib/motion/engine/productionIr';
@@ -65,25 +66,32 @@ type Props = {
   onClose: () => void;
 };
 
+function buildAuthHeaders(endpoint: string, token: string, extra?: HeadersInit): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Firebase-Id-Token': token,
+  };
+  if (!endpoint.startsWith('/') && !/^https?:\/\/[^/]*\.run\.app(\/|$)/i.test(endpoint)) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  if (extra && typeof extra === 'object' && !Array.isArray(extra) && !(extra instanceof Headers)) {
+    Object.assign(headers, extra);
+  }
+  return headers;
+}
+
 async function request<T>(session: FirebaseSession, path: string, init?: RequestInit): Promise<T> {
+  const endpoint = apiUrl(path);
   const token = await getFreshIdToken(session);
-  let response = await fetch(path, {
+  let response = await fetch(endpoint, {
     ...init,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
+    headers: buildAuthHeaders(endpoint, token, init?.headers),
   });
   if (response.status === 401) {
     const refreshed = await getFreshIdToken(session, true);
-    response = await fetch(path, {
+    response = await fetch(endpoint, {
       ...init,
-      headers: {
-        Authorization: `Bearer ${refreshed}`,
-        'Content-Type': 'application/json',
-        ...(init?.headers ?? {}),
-      },
+      headers: buildAuthHeaders(endpoint, refreshed, init?.headers),
     });
   }
   const body = await response.json().catch(() => ({})) as {

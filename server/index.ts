@@ -74,6 +74,7 @@ import { ProductionIrSchema } from '../src/lib/motion/engine/productionIr';
 import { DistributedProductionCoordinator } from './scalability/distributedJobCoordinator';
 import { createProductionOrchestrator, startProductionWorkerLoop, type ProductionOrchestrator } from './autonomous/productionOrchestrator';
 import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
+import { resolveFirestoreProjectId } from './productionReadiness';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -1027,7 +1028,7 @@ async function getFirebaseSigningCerts(): Promise<Record<string, string>> {
 }
 
 async function requireFirebaseUser(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
-  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT;
+  const projectId = resolveFirestoreProjectId();
   if (!projectId) { res.status(503).json({ error: 'AUTH_NOT_CONFIGURED', message: 'Authentication is not configured.' }); return; }
   const customTokenHeader = req.headers['x-firebase-id-token'];
   const customToken = typeof customTokenHeader === 'string' ? customTokenHeader.trim() : '';
