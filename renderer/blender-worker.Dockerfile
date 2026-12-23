@@ -12,5 +12,9 @@ RUN npm run typecheck
 ENV NODE_ENV=production
 ENV PRODUCTION_SCENE_WORKER_CONCURRENCY=1
 ENV PRODUCTION_WORKER_ENABLED=true
+ENV PORT=8080
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \\
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 USER node
 CMD ["node", "--import", "tsx", "server/productionWorker.ts"]
