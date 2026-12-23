@@ -69,7 +69,7 @@ function probeBinaryVersion(binary: string, args: string[]): Promise<{ available
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       finish(false, null);
-    }, 5_000);
+    }, 30_000);
     timer.unref?.();
     child.stdout?.on('data', chunk => {
       stdout += chunk.toString('utf8');
@@ -291,153 +291,68 @@ export async function resolveLastBroadcastPreviewBuffer(shotId: string): Promise
  * and R2 (when configured). Zero Gemini API dependency.
  */
 export async function inspectHostedBlenderScene(options: {
-  localBlendPath?: string;
-  renderPreviews?: boolean;
-  uploadToR2?: boolean;
-  previewWidth?: number;
-  previewHeight?: number;
-  blenderBinary?: string;
+  localBlendPath?: string; renderPreviews?: boolean; uploadToR2?: boolean;
+  previewWidth?: number; previewHeight?: number; blenderBinary?: string;
 } = {}): Promise<LastBroadcastBlenderInspectionManifest> {
   const blenderBinary = options.blenderBinary || process.env.BLENDER_BINARY || 'blender';
   const scriptPath = getInspectScriptPath();
-  if (!existsSync(scriptPath)) {
-    throw new Error(`BLENDER_INSPECT_SCRIPT_MISSING: ${scriptPath}`);
-  }
-
-  const tempDir = await mkdtemp(join(tmpdir(), 'last-broadcast-inspect-'));
-  const blendPath = options.localBlendPath ? resolve(options.localBlendPath) : join(tempDir, 'scene.blend');
-  const manifestOutPath = join(tempDir, 'manifest.json');
-  const previewsDir = join(tempDir, 'previews');
-
-  try {
-    if (!options.localBlendPath) {
-      if (!isR2Configured()) throw new Error('BLENDER_SOURCE_R2_NOT_CONFIGURED');
+  if (!existsSync(scriptPath)) throw new Error(`BLENDER_INSPECT_SCRIPT_MISSING: ${scriptPath}`);
+  // Stable work directory preserves completed previews after timeout/restart.
+  const cacheDir = getInspectionCacheDir();
+  const workDir = join(cacheDir, 'working');
+  const blendPath = options.localBlendPath ? resolve(options.localBlendPath) : join(workDir, 'scene.blend');
+  const manifestOutPath = join(workDir, 'manifest.json');
+  const previewsDir = join(workDir, 'previews');
+  await mkdir(previewsDir, { recursive: true });
+  if (!options.localBlendPath) {
+    if (!isR2Configured()) throw new Error('BLENDER_SOURCE_R2_NOT_CONFIGURED');
+    if (!existsSync(blendPath)) {
       const downloaded = await downloadR2ObjectToFile(LAST_BROADCAST_BLEND_SOURCE.objectKey, blendPath, 64 * 1024 * 1024);
       if (!downloaded) throw new Error('BLENDER_SOURCE_R2_DOWNLOAD_FAILED');
     }
-
-    const bytes = await readFile(blendPath);
-    const digest = createHash('sha256').update(bytes).digest('hex');
-    if (digest !== LAST_BROADCAST_BLEND_SOURCE.sha256 || bytes.byteLength !== LAST_BROADCAST_BLEND_SOURCE.byteLength) {
-      throw new Error(
-        `BLENDER_SOURCE_CHECKSUM_MISMATCH: expected ${LAST_BROADCAST_BLEND_SOURCE.sha256} (${LAST_BROADCAST_BLEND_SOURCE.byteLength}B), got ${digest} (${bytes.byteLength}B)`,
-      );
-    }
-
-    const blenderArgs = [
-      '-b',
-      blendPath,
-      '--python',
-      scriptPath,
-      '--',
-      '--manifest-out',
-      manifestOutPath,
-      '--previews-dir',
-      previewsDir,
-      '--preview-width',
-      String(options.previewWidth ?? 960),
-      '--preview-height',
-      String(options.previewHeight ?? 540),
-    ];
-    if (options.renderPreviews !== false) {
-      blenderArgs.push('--render-previews');
-    }
-
-    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; output: string }>((resolvePromise, reject) => {
-      const child = spawn(blenderBinary, blenderArgs, {
-        cwd: tempDir,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-        env: { ...process.env, OMP_NUM_THREADS: process.env.BLENDER_THREADS || '4' },
-      });
-      let output = '';
-      child.stdout?.on('data', chunk => { output = (output + chunk.toString('utf8')).slice(-12_000); });
-      child.stderr?.on('data', chunk => { output = (output + chunk.toString('utf8')).slice(-12_000); });
-      const timeout = setTimeout(() => {
-        child.kill('SIGKILL');
-        reject(new Error('BLENDER_INSPECTION_TIMEOUT'));
-      }, 20 * 60 * 1000);
-      timeout.unref?.();
-      child.once('error', err => {
-        clearTimeout(timeout);
-        reject(err);
-      });
-      child.once('close', (code, signal) => {
-        clearTimeout(timeout);
-        resolvePromise({ code, signal, output });
-      });
-    });
-
-    if (exit.code !== 0) {
-      throw new Error(`BLENDER_INSPECTION_FAILED: exit=${exit.code ?? exit.signal}; ${exit.output.slice(-1500)}`);
-    }
-
-    const rawReport = JSON.parse(await readFile(manifestOutPath, 'utf8')) as Omit<LastBroadcastBlenderInspectionManifest, 'source'>;
-    const cacheDir = getInspectionCacheDir();
-    const cachePreviewsDir = join(cacheDir, 'previews');
-    await mkdir(cachePreviewsDir, { recursive: true });
-
-    const enrichedShots: LastBroadcastInspectedShot[] = [];
-    for (const shot of rawReport.shots) {
-      let previewR2Key: string | null = null;
-      let previewUrl: string | null = null;
-      if (shot.previewFileName && shot.previewSha256) {
-        const renderedPath = join(previewsDir, shot.previewFileName);
-        if (existsSync(renderedPath)) {
-          const pngBuffer = await readFile(renderedPath);
-          const previewDigest = createHash('sha256').update(pngBuffer).digest('hex');
-          if (pngBuffer.byteLength !== shot.previewByteLength || previewDigest !== shot.previewSha256) {
-            throw new Error(`BLENDER_PREVIEW_CHECKSUM_MISMATCH: ${shot.shotId}`);
-          }
-          await writeFile(join(cachePreviewsDir, `${shot.shotId}.png`), pngBuffer);
-          previewUrl = `/api/creative/production/last-broadcast/previews/${encodeURIComponent(shot.shotId)}`;
-          if (options.uploadToR2 !== false && isR2Configured()) {
-            previewR2Key = `${LAST_BROADCAST_INSPECTION_R2_PREFIX}/previews/${shot.shotId}.png`;
-            await uploadR2Object(previewR2Key, pngBuffer, 'image/png');
-          }
-        }
-      }
-      enrichedShots.push({
-        ...shot,
-        previewR2Key,
-        previewUrl,
-      });
-    }
-
-    const manifest: LastBroadcastBlenderInspectionManifest = {
-      ...rawReport,
-      source: {
-        projectId: LAST_BROADCAST_BLEND_SOURCE.projectId,
-        revision: LAST_BROADCAST_BLEND_SOURCE.revision,
-        objectKey: LAST_BROADCAST_BLEND_SOURCE.objectKey,
-        sha256: digest,
-        byteLength: bytes.byteLength,
-        verified: true,
-      },
-      shots: enrichedShots,
-    };
-
-    const validated = validateInspectionManifest(manifest);
-    if (!validated) {
-      throw new Error('BLENDER_INSPECTION_MANIFEST_INVALID');
-    }
-
-    const serialized = JSON.stringify(validated, null, 2);
-    await writeFile(join(cacheDir, 'manifest.json'), serialized, 'utf8');
-    if (options.uploadToR2 !== false && isR2Configured()) {
-      await uploadR2Object(
-        LAST_BROADCAST_INSPECTION_MANIFEST_KEY,
-        Buffer.from(serialized, 'utf8'),
-        'application/json',
-      );
-    }
-
-    return validated;
-  } finally {
-    await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
   }
+  const bytes = await readFile(blendPath);
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  if (digest !== LAST_BROADCAST_BLEND_SOURCE.sha256 || bytes.byteLength !== LAST_BROADCAST_BLEND_SOURCE.byteLength) throw new Error(`BLENDER_SOURCE_CHECKSUM_MISMATCH: expected ${LAST_BROADCAST_BLEND_SOURCE.sha256} (${LAST_BROADCAST_BLEND_SOURCE.byteLength}B), got ${digest} (${bytes.byteLength}B)`);
+  const blenderArgs = ['-b', blendPath, '--python', scriptPath, '--', '--manifest-out', manifestOutPath, '--previews-dir', previewsDir, '--preview-width', String(options.previewWidth ?? 960), '--preview-height', String(options.previewHeight ?? 540), '--source-sha256', digest];
+  if (options.renderPreviews !== false) blenderArgs.push('--render-previews');
+  const timeoutMs = Math.max(60_000, Number(process.env.BLENDER_INSPECTION_TIMEOUT_MS) || 90 * 60 * 1000);
+  console.log(`[last-broadcast] inspection timeout=${Math.round(timeoutMs / 60000)}m; resumable workspace=${workDir}`);
+  const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null; output: string }>((resolvePromise, reject) => {
+    const child = spawn(blenderBinary, blenderArgs, { cwd: workDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, OMP_NUM_THREADS: process.env.BLENDER_THREADS || '4', PYTHONUNBUFFERED: '1' } });
+    let output = '';
+    const stream = (chunk: Buffer) => { const value = chunk.toString('utf8'); output = (output + value).slice(-24000); for (const line of value.split(/\r?\n/).filter(Boolean)) console.log(`[blender] ${line}`); };
+    child.stdout?.on('data', stream); child.stderr?.on('data', stream);
+    const timeout = setTimeout(() => { child.kill('SIGKILL'); reject(new Error(`BLENDER_INSPECTION_TIMEOUT after ${Math.round(timeoutMs / 60000)}m; previews retained at ${previewsDir}`)); }, timeoutMs);
+    timeout.unref?.();
+    child.once('error', err => { clearTimeout(timeout); reject(err); });
+    child.once('close', (code, signal) => { clearTimeout(timeout); resolvePromise({ code, signal, output }); });
+  });
+  if (exit.code !== 0) throw new Error(`BLENDER_INSPECTION_FAILED: exit=${exit.code ?? exit.signal}; previews retained at ${previewsDir}; ${exit.output.slice(-1500)}`);
+  const rawReport = JSON.parse(await readFile(manifestOutPath, 'utf8')) as Omit<LastBroadcastBlenderInspectionManifest, 'source'>;
+  const cachePreviewsDir = join(cacheDir, 'previews'); await mkdir(cachePreviewsDir, { recursive: true });
+  const enrichedShots: LastBroadcastInspectedShot[] = [];
+  for (const shot of rawReport.shots) {
+    let previewR2Key: string | null = null; let previewUrl: string | null = null;
+    if (shot.previewFileName && shot.previewSha256) {
+      const renderedPath = join(previewsDir, shot.previewFileName);
+      if (existsSync(renderedPath)) {
+        const pngBuffer = await readFile(renderedPath); const previewDigest = createHash('sha256').update(pngBuffer).digest('hex');
+        if (pngBuffer.byteLength !== shot.previewByteLength || previewDigest !== shot.previewSha256) throw new Error(`BLENDER_PREVIEW_CHECKSUM_MISMATCH: ${shot.shotId}`);
+        await writeFile(join(cachePreviewsDir, `${shot.shotId}.png`), pngBuffer);
+        previewUrl = `/api/creative/production/last-broadcast/previews/${encodeURIComponent(shot.shotId)}`;
+        if (options.uploadToR2 !== false && isR2Configured()) { previewR2Key = `${LAST_BROADCAST_INSPECTION_R2_PREFIX}/previews/${shot.shotId}.png`; await uploadR2Object(previewR2Key, pngBuffer, 'image/png'); }
+      }
+    }
+    enrichedShots.push({ ...shot, previewR2Key, previewUrl });
+  }
+  const manifest: LastBroadcastBlenderInspectionManifest = { ...rawReport, source: { projectId: LAST_BROADCAST_BLEND_SOURCE.projectId, revision: LAST_BROADCAST_BLEND_SOURCE.revision, objectKey: LAST_BROADCAST_BLEND_SOURCE.objectKey, sha256: digest, byteLength: bytes.byteLength, verified: true }, shots: enrichedShots };
+  const validated = validateInspectionManifest(manifest); if (!validated) throw new Error('BLENDER_INSPECTION_MANIFEST_INVALID');
+  const serialized = JSON.stringify(validated, null, 2); await writeFile(join(cacheDir, 'manifest.json'), serialized, 'utf8');
+  if (options.uploadToR2 !== false && isR2Configured()) await uploadR2Object(LAST_BROADCAST_INSPECTION_MANIFEST_KEY, Buffer.from(serialized, 'utf8'), 'application/json');
+  console.log(`[last-broadcast] Inspection complete: ${validated.shots.filter(shot => Boolean(shot.previewSha256)).length}/12 previews verified.`);
+  return validated;
 }
-
 export function readHostedBlenderShotMetadata(notes: string | undefined, expectedSceneId?: string): HostedBlenderShotMetadata | null {
   if (!notes) return null;
   const match = notes.match(/\[motion-studio-shot:v1\]\s*(\{[^\n]+\})/);
