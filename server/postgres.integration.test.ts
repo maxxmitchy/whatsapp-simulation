@@ -119,7 +119,7 @@ test('PostgreSQL production coordinator integration', { skip: !enabled }, async 
     assert.equal(await checkpoints.claimFinalExport(runId, 'export-worker-a', 60_000), true);
     assert.equal(await checkpoints.claimFinalExport(runId, 'export-worker-b', 60_000), false);
     await assert.rejects(
-      checkpoints.attachExportJob(runId, 'export-job-without-owner', 'integration-test'),
+      checkpoints.attachExportJob(runId, 'export-job-without-owner', 'integration-test', ''),
       /FINAL_EXPORT_LEASE_NOT_OWNED/,
     );
 
