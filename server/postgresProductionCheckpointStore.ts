@@ -37,23 +37,29 @@ export class PostgresProductionCheckpointStore {
       history: [{ seq: 1, timestamp: now, actor, event: 'run-created', stage: 'brief-compiled', revisionHash,
         notes: `Initialized with ${clonedIr.scenes.length} scene(s).` }],
     };
-    await getPostgresPool().query(
-      `INSERT INTO production_runs
-       (run_id,owner_user_id,project_id,stage,cancelled,revision_hash,approved,ir,scene_checkpoints,history,payload,version)
-       VALUES ($1,$2,$3,$4,FALSE,$5,FALSE,$6::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,1)`,
-      [runId, ownerUserId ?? null, run.projectId, run.stage, revisionHash,
-       JSON.stringify(clonedIr), JSON.stringify(sceneCheckpoints), JSON.stringify(run.history), JSON.stringify(run)],
-    );
-    await this.event(runId, 'run-created', actor, { revisionHash });
+    const client = await getPostgresPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO production_runs
+         (run_id,owner_user_id,project_id,stage,cancelled,revision_hash,approved,ir,scene_checkpoints,history,payload,version)
+         VALUES ($1,$2,$3,$4,FALSE,$5,FALSE,$6::jsonb,$7::jsonb,$8::jsonb,$9::jsonb,1)`,
+        [runId, ownerUserId ?? null, run.projectId, run.stage, revisionHash,
+         JSON.stringify(clonedIr), JSON.stringify(sceneCheckpoints), JSON.stringify(run.history), JSON.stringify(run)],
+      );
+      await client.query(
+        `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
+         VALUES ('run',$1,'run-created',$2,$3::jsonb)`,
+        [runId, actor, JSON.stringify({ revisionHash })],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
     return clone(run);
-  }
-
-  private async event(runId: string, eventType: string, actor: string, payload: Record<string, unknown>): Promise<void> {
-    await getPostgresPool().query(
-      `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
-       VALUES ('run',$1,$2,$3,$4::jsonb)`,
-      [runId, eventType, actor, JSON.stringify(payload)],
-    );
   }
 
   private async mutate(
