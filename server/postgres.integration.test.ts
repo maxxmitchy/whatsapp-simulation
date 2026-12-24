@@ -189,6 +189,20 @@ test('PostgreSQL production coordinator integration', { skip: !enabled }, async 
     await checkpoints.createRun(runId, ir, 'integration-test', 'integration-user');
     await checkpoints.markSceneCompleted(runId, ir.scenes[0].id, 'first-hash', 'integration-worker');
     await checkpoints.markSceneCompleted(runId, ir.scenes[1].id, 'second-hash', 'integration-worker');
+    const report = {
+      reviewedAt: new Date().toISOString(), projectId: ir.projectId,
+      passed: true, score: 100, issues: [],
+    };
+    await checkpoints.saveSceneQaReport(runId, ir.scenes[0].id, report, 'scene-qa');
+    await checkpoints.saveSceneQaReport(runId, ir.scenes[1].id, report, 'scene-qa');
+    await checkpoints.saveQaReport(runId, report, 'integration-qa');
+    await checkpoints.saveStageCheckpoint(runId, 'qa-reviewed', ir, 'integration-qa');
+    await checkpoints.recordFinalArtifact(runId, {
+      exportId: 'export-' + runId, objectKey: 'production/' + runId + '/final.mp4',
+      storageBackend: 'r2', sha256: 'b'.repeat(64), fileSize: 4096,
+      durationSec: 30, width: 1920, height: 1080, fps: 30,
+      audioCodec: 'aac', createdAt: new Date().toISOString(),
+    }, 'integration-export');
 
     const invalidated = await checkpoints.requestPartialSceneRerender(
       runId, [ir.scenes[0].id], 'Reviewer requested a targeted correction', 'integration-reviewer',
@@ -197,6 +211,11 @@ test('PostgreSQL production coordinator integration', { skip: !enabled }, async 
     const recovered = await checkpoints.getRun(runId);
     assert.equal(recovered?.sceneCheckpoints[ir.scenes[0].id].status, 'invalidated');
     assert.equal(recovered?.sceneCheckpoints[ir.scenes[1].id].status, 'completed');
+    assert.equal(recovered?.finalArtifact, undefined);
+    assert.equal(recovered?.exportJobId, undefined);
+    assert.equal(recovered?.qaReport, undefined);
+    assert.equal(recovered?.sceneQaReports?.[ir.scenes[0].id], undefined);
+    assert.ok(recovered?.sceneQaReports?.[ir.scenes[1].id]);
     assert.equal(recovered?.sceneCheckpoints[ir.scenes[2]?.id ?? ir.scenes[1].id]?.status,
       ir.scenes[2] ? 'pending' : 'completed');
     assert.ok((await checkpoints.getScenesPendingRender(runId)).includes(ir.scenes[0].id));
