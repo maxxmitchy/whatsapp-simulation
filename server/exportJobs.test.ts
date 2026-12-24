@@ -19,6 +19,34 @@ import {
 } from './exportJobs';
 import { getExportDb } from './exportStore';
 
+test('PostgreSQL production persistence isolates legacy export history from Firestore quotas', () => {
+  const keys = [
+    'PRODUCTION_COORDINATOR_BACKEND',
+    'PRODUCTION_CHECKPOINT_BACKEND',
+    'EXPORT_STORE_BACKEND',
+    'NODE_ENV',
+    'FIREBASE_PROJECT_ID',
+  ] as const;
+  const saved = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  try {
+    process.env.PRODUCTION_COORDINATOR_BACKEND = 'postgres';
+    process.env.PRODUCTION_CHECKPOINT_BACKEND = 'postgres';
+    process.env.EXPORT_STORE_BACKEND = 'firestore';
+    process.env.NODE_ENV = 'production';
+    process.env.FIREBASE_PROJECT_ID = 'test-project';
+
+    assert.equal(shouldUseFirestoreExportStore(), false);
+  } finally {
+    for (const key of keys) {
+      const value = saved[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+import { shouldUseFirestoreExportStore } from './exportFirestoreStore';
+
 async function generateTestWebm(outputPath: string, durationSec = 2): Promise<Buffer> {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(
