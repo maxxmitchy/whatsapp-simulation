@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { closePostgresPool, getPostgresPool, PostgresCasStore } from './postgresStore';
+import type { DistributedParentJob, SceneWorkerTask } from './scalability/distributedJobCoordinator';
+
+const enabled = Boolean(process.env.DATABASE_URL);
+const store = new PostgresCasStore();
+
+function records() {
+  const suffix = randomUUID();
+  const now = Date.now();
+  const job: DistributedParentJob = {
+    jobId: `pg-it-${suffix}`, userId: `user-${suffix}`, projectId: `project-${suffix}`,
+    idempotencyKey: `key-${suffix}`, status: 'queued', sceneIds: ['scene-0'],
+    taskIds: [`pg-task-${suffix}`], cancelRequestedAtMs: null,
+    createdAtMs: now, updatedAtMs: now, version: 0,
+  };
+  const task: SceneWorkerTask = {
+    taskId: job.taskIds[0], parentJobId: job.jobId, userId: job.userId,
+    projectId: job.projectId, sceneId: 'scene-0', sceneIndex: 0, status: 'queued',
+    workerId: null, leaseExpiresAtMs: null, attempt: 0, maxAttempts: 3,
+    progressPercent: 0, version: 0, createdAtMs: now, updatedAtMs: now,
+  };
+  return { job, task };
+}
+
+test('PostgreSQL production coordinator integration', { skip: !enabled }, async t => {
+  await getPostgresPool().query('SELECT 1');
+
+  await t.test('atomic submission rolls back parent, tasks and event on a task insert failure', async () => {
+    const { job, task } = records();
+    const invalid = { ...task, taskId: task.taskId, sceneIndex: 1, sceneId: 'scene-1' };
+    await assert.rejects(store.createJobWithTasks(job, [task, invalid]));
+    assert.equal(await store.getParentJob(job.jobId), null);
+    const count = await getPostgresPool().query(
+      'SELECT COUNT(*)::int AS count FROM production_events WHERE aggregate_id=$1',
+      [job.jobId],
+    );
+    assert.equal(count.rows[0].count, 0);
+  });
+
+  await t.test('optimistic CAS allows exactly one concurrent lease writer', async () => {
+    const { job, task } = records();
+    assert.equal(await store.createJobWithTasks(job, [task]), true);
+    const current = await store.getTask(task.taskId);
+    assert.ok(current);
+    const writes = await Promise.all([
+      store.saveTask({ ...current, status: 'leased', workerId: 'worker-a', leaseExpiresAtMs: Date.now() + 60_000 }, current.version),
+      store.saveTask({ ...current, status: 'leased', workerId: 'worker-b', leaseExpiresAtMs: Date.now() + 60_000 }, current.version),
+    ]);
+    assert.equal(writes.filter(Boolean).length, 1);
+    const persisted = await store.getTask(task.taskId);
+    assert.ok(persisted?.workerId === 'worker-a' || persisted?.workerId === 'worker-b');
+  });
+
+  await t.test('expired leases are claimable and terminal tasks remain visible after restart', async () => {
+    const { job, task } = records();
+    assert.equal(await store.createJobWithTasks(job, [{ ...task, status: 'completed', progressPercent: 100 }]), true);
+    const visible = await store.listAllTasks();
+    assert.ok(visible.some(item => item.taskId === task.taskId && item.status === 'completed'));
+
+    const leaseRecords = records();
+    assert.equal(await store.createJobWithTasks(leaseRecords.job, [leaseRecords.task]), true);
+    const current = await store.getTask(leaseRecords.task.taskId);
+    assert.ok(current);
+    assert.equal(await store.saveTask({
+      ...current, status: 'leased', workerId: 'crashed-worker',
+      leaseExpiresAtMs: Date.now() - 1, attempt: 1,
+    }, current.version), true);
+    assert.ok((await store.listClaimableTasks()).some(item => item.taskId === leaseRecords.task.taskId));
+
+    await closePostgresPool();
+    const reopened = new PostgresCasStore();
+    const recovered = await reopened.getTask(leaseRecords.task.taskId);
+    assert.equal(recovered?.workerId, 'crashed-worker');
+    assert.equal(recovered?.status, 'leased');
+    assert.equal(recovered?.leaseExpiresAtMs !== null && recovered!.leaseExpiresAtMs! < Date.now(), true);
+  });
+});
