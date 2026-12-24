@@ -179,12 +179,14 @@ export class PostgresProductionCheckpointStore {
       this.audit(run,workerId,'final-export-lease-released'); return run;
     }); return released;
   }
-  async attachExportJob(runId:string,exportJobId:string,actor='production-orchestrator',workerId?:string):Promise<ProductionRunRecord>{
+  async attachExportJob(runId:string,exportJobId:string,actor='production-orchestrator',workerId:string):Promise<ProductionRunRecord>{
     return this.mutate(runId,actor,'final-audio-aware-export-queued',run=>{
       if(run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
       if(run.cancelled||run.stage==='failed') throw new Error('RUN_NOT_ACTIVE');
       if(run.exportJobId&&run.exportJobId!==exportJobId) throw new Error('FINAL_EXPORT_JOB_ALREADY_ATTACHED');
-      if(run.exportLeaseOwner&&run.exportLeaseOwner!==workerId) throw new Error('FINAL_EXPORT_LEASE_NOT_OWNED');
+      if(!workerId || run.exportLeaseOwner!==workerId || (run.exportLeaseExpiresAtMs??0)<=Date.now()) {
+        throw new Error('FINAL_EXPORT_LEASE_NOT_OWNED');
+      }
       run.exportJobId=exportJobId; delete run.exportLeaseOwner; delete run.exportLeaseExpiresAtMs; run.stage='qa-reviewed';
       this.audit(run,actor,'final-audio-aware-export-queued',`exportJobId=${exportJobId}`); return run;
     });
