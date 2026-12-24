@@ -78,20 +78,26 @@ export class PostgresProductionCheckpointStore {
       const current = selected.rows[0];
       if (!current?.payload) throw new Error(`RUN_NOT_FOUND: ${runId}`);
       const next = update(clone(current.payload));
+      if (JSON.stringify(next) === JSON.stringify(current.payload)) {
+        await client.query('COMMIT');
+        return clone(next);
+      }
       await client.query(
         `UPDATE production_runs SET owner_user_id=$1,project_id=$2,stage=$3,cancelled=$4,
          revision_hash=$5,approved=$6,approved_by=$7,approved_at=$8,ir=$9::jsonb,
          scene_checkpoints=$10::jsonb,history=$11::jsonb,qa_report=$12::jsonb,
          scene_qa_reports=$13::jsonb,export_job_id=$14,export_lease_owner=$15,
          export_lease_expires_at_ms=$16,final_artifact=$17::jsonb,error_message=$18,
-         payload=$19::jsonb,version=version+1,updated_at=NOW()
-         WHERE run_id=$20 AND version=$21`,
+         ir_object_key=$20,ir_storage_sha256=$21,payload=$22::jsonb,
+         version=version+1,updated_at=NOW()
+         WHERE run_id=$23 AND version=$24`,
         [next.ownerUserId ?? null,next.projectId,next.stage,next.cancelled,next.revisionHash,
          next.approved,next.approvedBy ?? null,next.approvedAt ?? null,JSON.stringify(next.ir),
          JSON.stringify(next.sceneCheckpoints),JSON.stringify(next.history),
          JSON.stringify(next.qaReport ?? null),JSON.stringify(next.sceneQaReports ?? null),
          next.exportJobId ?? null,next.exportLeaseOwner ?? null,next.exportLeaseExpiresAtMs ?? null,
-         JSON.stringify(next.finalArtifact ?? null),next.errorMessage ?? null,JSON.stringify(next),
+         JSON.stringify(next.finalArtifact ?? null),next.errorMessage ?? null,
+         next.irObjectKey ?? null,next.irStorageSha256 ?? null,JSON.stringify(next),
          runId,current.version],
       );
       await client.query(
