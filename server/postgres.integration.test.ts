@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { closePostgresPool, getPostgresPool, PostgresCasStore } from './postgresStore';
+import { PostgresProductionCheckpointStore } from './postgresProductionCheckpointStore';
+import { createMotionProjectByPreset } from '../src/lib/motion/motionProjectStorage';
+import { motionProjectToProductionIr } from '../src/lib/motion/engine/productionIr';
 import type { DistributedParentJob, SceneWorkerTask } from './scalability/distributedJobCoordinator';
 
 const enabled = Boolean(process.env.DATABASE_URL);
@@ -77,4 +80,32 @@ test('PostgreSQL production coordinator integration', { skip: !enabled }, async 
     assert.equal(recovered?.status, 'leased');
     assert.equal(recovered?.leaseExpiresAtMs !== null && recovered!.leaseExpiresAtMs! < Date.now(), true);
   });
+  await t.test('checkpoint payload, artifact metadata, audit events and cancellation survive reconnect', async () => {
+    const runId = `pg-run-${randomUUID()}`;
+    const ir = motionProjectToProductionIr(createMotionProjectByPreset('geo'));
+    const checkpoints = new PostgresProductionCheckpointStore();
+    const created = await checkpoints.createRun(runId, ir, 'integration-test', 'integration-user');
+    assert.equal(created.runId, runId);
+    const sceneId = ir.scenes[0].id;
+    await checkpoints.markSceneCompleted(runId, sceneId, 'sha256-test', 'integration-worker', 'r2://test/scene.mp4', 4096);
+
+    await closePostgresPool();
+    const reopened = new PostgresProductionCheckpointStore();
+    const recovered = await reopened.getRun(runId);
+    assert.equal(recovered?.sceneCheckpoints[sceneId].status, 'completed');
+    assert.equal(recovered?.sceneCheckpoints[sceneId].artifactUri, 'r2://test/scene.mp4');
+    assert.equal(recovered?.sceneCheckpoints[sceneId].artifactByteLength, 4096);
+    assert.ok((recovered?.history.length ?? 0) >= 2);
+
+    const events = await getPostgresPool().query(
+      "SELECT event_type FROM production_events WHERE aggregate_type='run' AND aggregate_id=$1 ORDER BY event_id",
+      [runId],
+    );
+    assert.deepEqual(events.rows.map(row => row.event_type), ['run-created', `scene-completed:${sceneId}`]);
+
+    await reopened.cancelRun(runId, 'integration-test', 'test cancellation');
+    await closePostgresPool();
+    assert.equal((await new PostgresProductionCheckpointStore().getRun(runId))?.stage, 'cancelled');
+  });
+
 });
