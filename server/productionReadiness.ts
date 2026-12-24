@@ -21,6 +21,11 @@ export type FirestoreCredentialsSource =
 export interface ProductionPersistenceReadiness {
   ready: boolean;
   nodeEnv: string;
+  orchestration: {
+    configured: boolean;
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
+    missingEnvVars: string[];
+  };
   firestore: {
     configured: boolean;
     backend: 'firestore' | 'memory' | 'unconfigured';
@@ -167,8 +172,8 @@ export function createFirestoreGoogleAuth(): GoogleAuth {
  */
 export function shouldUseFirestoreProductionStore(): boolean {
   const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
-  if (explicit === 'memory') {
-    return process.env.NODE_ENV === 'production';
+  if (explicit === 'postgres' || explicit === 'memory') {
+    return false;
   }
   if (explicit === 'firestore' || process.env.NODE_ENV === 'production') {
     return true;
@@ -194,7 +199,10 @@ export function getR2MissingEnvVars(): string[] {
 
 export function getProductionPersistenceReadiness(): ProductionPersistenceReadiness {
   const nodeEnv = process.env.NODE_ENV || 'development';
-  const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  const checkpointBackend = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  const coordinatorBackend = process.env.PRODUCTION_COORDINATOR_BACKEND?.trim().toLowerCase();
+  const postgresRequested = checkpointBackend === 'postgres' || coordinatorBackend === 'postgres';
+  const postgresSelected = checkpointBackend === 'postgres' && coordinatorBackend === 'postgres';
   const projectId = resolveFirestoreProjectId();
   const credentialsSource = getFirestoreCredentialsSource();
 
@@ -209,37 +217,62 @@ export function getProductionPersistenceReadiness(): ProductionPersistenceReadin
     }
   }
 
-  const useFirestore = shouldUseFirestoreProductionStore();
+  const useFirestore = !postgresRequested && shouldUseFirestoreProductionStore();
   const firestoreConfigured = useFirestore && firestoreMissing.length === 0;
-  const backend: 'firestore' | 'memory' | 'unconfigured' =
-    explicit === 'memory' && nodeEnv !== 'production'
+  const firestoreBackend: 'firestore' | 'memory' | 'unconfigured' =
+    checkpointBackend === 'memory' && nodeEnv !== 'production'
       ? 'memory'
       : useFirestore
         ? 'firestore'
         : 'unconfigured';
 
+  const orchestrationMissing: string[] = [];
+  if (postgresRequested) {
+    if (!postgresSelected) {
+      orchestrationMissing.push('PRODUCTION_CHECKPOINT_BACKEND=postgres and PRODUCTION_COORDINATOR_BACKEND=postgres (both must select PostgreSQL)');
+    } else if (!process.env.DATABASE_URL?.trim()) {
+      orchestrationMissing.push('DATABASE_URL');
+    }
+  } else if (!firestoreConfigured) {
+    orchestrationMissing.push(...firestoreMissing);
+  }
+
+  const orchestrationBackend: ProductionPersistenceReadiness['orchestration']['backend'] =
+    postgresSelected ? 'postgres' : firestoreConfigured ? 'firestore' : firestoreBackend;
+
+  const postgresConfigured = postgresSelected && Boolean(process.env.DATABASE_URL?.trim());
+  const orchestrationConfigured = postgresConfigured || firestoreConfigured;
+
   const r2Missing = getR2MissingEnvVars();
   const r2Configured = r2Missing.length === 0;
 
   const missing: string[] = [];
-  if (!firestoreConfigured) {
-    missing.push(`Firestore checkpoint persistence (set ${firestoreMissing.length > 0 ? firestoreMissing.join(', ') : 'PRODUCTION_CHECKPOINT_BACKEND=firestore'})`);
+  if (!orchestrationConfigured) {
+    const detail = postgresRequested
+      ? orchestrationMissing.join(', ')
+      : `Firestore checkpoint persistence (set ${orchestrationMissing.join(', ') || 'PRODUCTION_CHECKPOINT_BACKEND=firestore'})`;
+    missing.push(detail);
   }
   if (!r2Configured) {
     missing.push(`Cloudflare R2 storage (set ${r2Missing.join(', ')})`);
   }
 
-  const ready = firestoreConfigured && r2Configured;
+  const ready = orchestrationConfigured && r2Configured;
   const summary = ready
-    ? 'Firestore checkpoint persistence and Cloudflare R2 are configured.'
+    ? `${orchestrationBackend === 'postgres' ? 'PostgreSQL' : 'Firestore'} production persistence and Cloudflare R2 are configured.`
     : `Configure ${missing.join(' and ')} before starting a production run.`;
 
   return {
     ready,
     nodeEnv,
+    orchestration: {
+      configured: orchestrationConfigured,
+      backend: orchestrationBackend,
+      missingEnvVars: orchestrationMissing,
+    },
     firestore: {
       configured: firestoreConfigured,
-      backend,
+      backend: firestoreBackend,
       projectIdConfigured: Boolean(projectId),
       credentialsSource,
       missingEnvVars: firestoreMissing,
