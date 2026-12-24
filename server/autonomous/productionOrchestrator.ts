@@ -493,6 +493,13 @@ export class ProductionOrchestrator {
   }
 
   async reconcileSceneArtifactJournal(options: { orphanAfterMs?: number; gcAfterMs?: number; now?: () => number } = {}): Promise<SceneArtifactReconciliationReport> {
+    // PostgreSQL-backed production must not fall through to the legacy Firestore
+    // artifact journal: exhausted Firestore reads would otherwise break the worker's
+    // periodic maintenance loop. A PostgreSQL-native reconciler is added separately;
+    // this maintenance pass remains intentionally non-destructive in the meantime.
+    if (usePostgresArtifactMetadata()) {
+      return { inspected: 0, linked: 0, pending: 0, missing: 0, orphanCandidates: 0 };
+    }
     return reconcileProductionSceneArtifactJournal(this.checkpoints, this.coordinator, options);
   }
 
