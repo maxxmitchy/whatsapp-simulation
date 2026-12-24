@@ -179,7 +179,7 @@ export class PostgresProductionCheckpointStore {
       this.audit(run,workerId,'final-export-lease-released'); return run;
     }); return released;
   }
-  async attachExportJob(runId:string,exportJobId:string,actor='production-orchestrator',workerId:string):Promise<ProductionRunRecord>{
+  async attachExportJob(runId:string,exportJobId:string,actor:string,workerId:string):Promise<ProductionRunRecord>{
     return this.mutate(runId,actor,'final-audio-aware-export-queued',run=>{
       if(run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
       if(run.cancelled||run.stage==='failed') throw new Error('RUN_NOT_ACTIVE');
