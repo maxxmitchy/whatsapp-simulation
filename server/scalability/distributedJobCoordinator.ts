@@ -274,7 +274,7 @@ export function createDefaultCasStore(): CasBackingStore {
 }
 
 /**
- * Distributed scene-partitioning job coordinator built on Firestore-authority CAS leases:
+ * Distributed scene-partitioning job coordinator built on durable multi-backend CAS leases (PostgreSQL, Firestore, or in-memory test adapter):
  * - Idempotent parent submission
  * - Scene-level partitioning into parallel worker tasks
  * - Atomic worker claiming (only 1 worker can win a task lease under concurrency)
