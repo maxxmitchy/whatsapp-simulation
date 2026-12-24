@@ -55,8 +55,9 @@ export class PostgresProductionArtifactStore {
         'SELECT project_id,owner_user_id FROM production_runs WHERE run_id=$1 FOR SHARE', [input.runId],
       );
       if (!parent.rows[0]) throw new Error('PRODUCTION_RUN_NOT_FOUND');
-      if (parent.rows[0].owner_user_id && parent.rows[0].owner_user_id !== input.userId) throw new Error('PRODUCTION_ARTIFACT_OWNER_MISMATCH');
-      const projectId = input.projectId || parent.rows[0].project_id;
+      if (parent.rows[0].owner_user_id !== input.userId) throw new Error('PRODUCTION_ARTIFACT_OWNER_MISMATCH');
+      if (input.projectId && input.projectId !== parent.rows[0].project_id) throw new Error('PRODUCTION_ARTIFACT_PROJECT_MISMATCH');
+      const projectId = parent.rows[0].project_id;
       const normalized = { ...input, projectId };
       const inserted = await client.query(
         `INSERT INTO production_artifacts
@@ -72,9 +73,12 @@ export class PostgresProductionArtifactStore {
         [input.artifactId],
       );
       const row = selected.rows[0];
+      const storedMetadata = (row?.metadata ?? {}) as Record<string, unknown>;
       if (!row || row.run_id !== input.runId || row.object_key !== input.objectKey ||
           row.sha256 !== input.sha256 || Number(row.byte_length) !== input.byteLength ||
-          row.artifact_kind !== input.artifactKind || (row.scene_id ?? undefined) !== input.sceneId) {
+          row.artifact_kind !== input.artifactKind || (row.scene_id ?? undefined) !== input.sceneId ||
+          storedMetadata.userId !== input.userId || storedMetadata.projectId !== projectId ||
+          storedMetadata.revisionHash !== input.revisionHash) {
         throw new Error('PRODUCTION_ARTIFACT_METADATA_CONFLICT');
       }
       if ((inserted.rowCount ?? 0) === 1) {
