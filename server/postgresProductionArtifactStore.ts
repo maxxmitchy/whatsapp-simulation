@@ -51,14 +51,21 @@ export class PostgresProductionArtifactStore {
     const client = await getPostgresPool().connect();
     try {
       await client.query('BEGIN');
-      await client.query(
+      const parent = await client.query<{ project_id: string; owner_user_id: string | null }>(
+        'SELECT project_id,owner_user_id FROM production_runs WHERE run_id=$1 FOR SHARE', [input.runId],
+      );
+      if (!parent.rows[0]) throw new Error('PRODUCTION_RUN_NOT_FOUND');
+      if (parent.rows[0].owner_user_id && parent.rows[0].owner_user_id !== input.userId) throw new Error('PRODUCTION_ARTIFACT_OWNER_MISMATCH');
+      const projectId = input.projectId || parent.rows[0].project_id;
+      const normalized = { ...input, projectId };
+      const inserted = await client.query(
         `INSERT INTO production_artifacts
          (artifact_id,run_id,scene_id,artifact_kind,object_key,sha256,byte_length,content_type,state,metadata)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
          ON CONFLICT (artifact_id) DO NOTHING`,
-        [input.artifactId,input.runId,input.sceneId ?? null,input.artifactKind,input.objectKey,
-          input.sha256,input.byteLength,input.contentType,input.state,
-          JSON.stringify({ userId: input.userId, projectId: input.projectId, revisionHash: input.revisionHash })],
+        [normalized.artifactId,normalized.runId,normalized.sceneId ?? null,normalized.artifactKind,normalized.objectKey,
+          normalized.sha256,normalized.byteLength,normalized.contentType,normalized.state,
+          JSON.stringify({ userId: normalized.userId, projectId: normalized.projectId, revisionHash: normalized.revisionHash })],
       );
       const selected = await client.query(
         'SELECT * FROM production_artifacts WHERE artifact_id=$1 FOR UPDATE',
@@ -70,11 +77,13 @@ export class PostgresProductionArtifactStore {
           row.artifact_kind !== input.artifactKind || (row.scene_id ?? undefined) !== input.sceneId) {
         throw new Error('PRODUCTION_ARTIFACT_METADATA_CONFLICT');
       }
-      await client.query(
-        `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
-         VALUES ('artifact',$1,'artifact-upload-intent',$2,$3::jsonb)`,
-        [input.artifactId,input.userId,JSON.stringify({ runId: input.runId, kind: input.artifactKind, objectKey: input.objectKey, sha256: input.sha256 })],
-      );
+      if ((inserted.rowCount ?? 0) === 1) {
+        await client.query(
+          `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
+           VALUES ('artifact',$1,'artifact-upload-intent',$2,$3::jsonb)`,
+          [input.artifactId,input.userId,JSON.stringify({ runId: input.runId, kind: input.artifactKind, objectKey: input.objectKey, sha256: input.sha256 })],
+        );
+      }
       await client.query('COMMIT');
       return mapRow(row);
     } catch (error) {
