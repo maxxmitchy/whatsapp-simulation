@@ -193,6 +193,11 @@ export async function getFirestoreDiagnostics(token: string): Promise<FirestoreD
 export interface ProductionReadinessStatus {
   ready: boolean;
   nodeEnv: string;
+  orchestration: {
+    configured: boolean;
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
+    missingEnvVars: string[];
+  };
   firestore: {
     configured: boolean;
     backend: 'firestore' | 'memory' | 'unconfigured';
