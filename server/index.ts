@@ -74,7 +74,7 @@ import { ProductionIrSchema } from '../src/lib/motion/engine/productionIr';
 import { DistributedProductionCoordinator } from './scalability/distributedJobCoordinator';
 import { createProductionOrchestrator, startProductionWorkerLoop, type ProductionOrchestrator } from './autonomous/productionOrchestrator';
 import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
-import { resolveFirestoreProjectId } from './productionReadiness';
+import { resolveFirestoreProjectId, shouldUseFirestoreProductionStore } from './productionReadiness';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -460,8 +460,9 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
 
 app.get('/api/creative/production/jobs', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
+    const usesFirestoreProductionStore = shouldUseFirestoreProductionStore();
     const { isSubsystemCoolingDown, getSubsystemCooldownRemainingMs, recordFirestoreSuccess } = await import('./firestoreQuotaGuard');
-    if (isSubsystemCoolingDown('production-history')) {
+    if (usesFirestoreProductionStore && isSubsystemCoolingDown('production-history')) {
       const retryAfterSec = Math.max(5, Math.ceil(getSubsystemCooldownRemainingMs('production-history') / 1000));
       res.setHeader('Retry-After', String(retryAfterSec));
       res.status(429).json({
@@ -487,12 +488,12 @@ app.get('/api/creative/production/jobs', requireFirebaseUser, async (req: Authen
     const requestedLimit = Number(req.query.limit ?? 10);
     const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(20, Math.floor(requestedLimit))) : 10;
     const jobs = await orchestrator.listJobStatuses(req.userId!, limit);
-    recordFirestoreSuccess('production-history');
+    if (usesFirestoreProductionStore) recordFirestoreSuccess('production-history');
     res.setHeader('Cache-Control', 'no-store');
     res.status(200).json({ jobs });
   } catch (error) {
     const { isFirestoreQuotaError, formatFirestoreQuotaHttpResponse } = await import('./firestoreQuotaGuard');
-    if (isFirestoreQuotaError(error)) {
+    if (shouldUseFirestoreProductionStore() && isFirestoreQuotaError(error)) {
       const formatted = formatFirestoreQuotaHttpResponse('production-history', error);
       res.setHeader('Retry-After', String(formatted.body.retryAfterSec));
       res.status(formatted.status).json(formatted.body);
