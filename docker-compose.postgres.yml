@@ -1,0 +1,32 @@
+services:
+  motion-studio-postgres:
+    image: postgres:17-alpine
+    container_name: motion-studio-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-motion_studio}
+      POSTGRES_USER: ${POSTGRES_USER:-motion_studio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_motion_studio_change_me}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - motion-studio-postgres-data:/var/lib/postgresql/data
+      - ./database/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-motion_studio} -d ${POSTGRES_DB:-motion_studio}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.50"
+          memory: 768M
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  motion-studio-postgres-data:
+    name: motion-studio-postgres-data
