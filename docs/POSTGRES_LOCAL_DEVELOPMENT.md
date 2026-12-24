@@ -38,3 +38,19 @@ The service is capped at 1.5 CPU and 768 MiB memory. It publishes port 5433 to a
 ## Current migration boundary
 
 The initial schema establishes durable tables for production jobs, scene tasks, run checkpoints, artifact metadata and audit events. Application adapters and transaction/concurrency tests are added separately before PostgreSQL is used by a production worker. Until that wiring is complete, keep the worker on its current configured backend.
+
+## Application connection (after adapter verification)
+
+The local connection string is:
+
+```bash
+DATABASE_URL=postgresql://motion_studio:local_motion_studio_change_me@127.0.0.1:5433/motion_studio
+```
+
+The coordinator adapter can be selected explicitly with:
+
+```bash
+PRODUCTION_COORDINATOR_BACKEND=postgres
+```
+
+Do not enable this selector in the production worker yet. The coordinator adapter is in place, but the durable PostgreSQL checkpoint repository and end-to-end integration tests are still required before the full production lifecycle can safely use PostgreSQL.
