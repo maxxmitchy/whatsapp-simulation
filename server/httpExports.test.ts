@@ -41,6 +41,7 @@ test('HTTP & CORS regression suite: >32KB Motion payloads, PATCH/X-Upload-Offset
     EXPORT_STORE_DB_PATH: process.env.EXPORT_STORE_DB_PATH,
     EXPORT_DATA_DIR: process.env.EXPORT_DATA_DIR,
     R2_BUCKET_NAME: process.env.R2_BUCKET_NAME,
+    EXPORT_STORE_BACKEND: process.env.EXPORT_STORE_BACKEND,
   };
 
   process.env.NODE_ENV = 'test';
@@ -49,6 +50,9 @@ test('HTTP & CORS regression suite: >32KB Motion payloads, PATCH/X-Upload-Offset
   process.env.ALLOWED_ORIGINS = 'https://studio-frontend.example.com';
   process.env.EXPORT_STORE_DB_PATH = join(sandbox, 'exports.sqlite');
   process.env.EXPORT_DATA_DIR = join(sandbox, 'vault');
+  // Keep this HTTP regression test hermetic even when a developer's shell or
+  // .env selects Firestore for local/hosted development.
+  process.env.EXPORT_STORE_BACKEND = 'sqlite';
   delete process.env.R2_BUCKET_NAME;
   getExportDb(process.env.EXPORT_STORE_DB_PATH);
 
