@@ -9,10 +9,12 @@ import {
 import {
   createProductionCheckpointStore,
   FirestoreProductionCheckpointStore,
+  PostgresProductionCheckpointStore,
 } from './autonomous/productionCheckpointStore';
 import {
   createDefaultCasStore,
   FirestoreCasStore,
+  PostgresCasStore,
 } from './scalability/distributedJobCoordinator';
 import { isR2Configured } from './exportJobs';
 
@@ -26,6 +28,8 @@ const ENV_KEYS = [
   'FIRESTORE_EMULATOR_HOST',
   'PRODUCTION_CHECKPOINT_BACKEND',
   'PRODUCTION_COORDINATOR_BACKEND',
+  'PRODUCTION_ARTIFACT_BACKEND',
+  'DATABASE_URL',
   'EXPORT_STORE_BACKEND',
   'R2_ACCOUNT_ID',
   'R2_BUCKET_NAME',
@@ -63,6 +67,44 @@ test('production readiness reports exact missing Firestore and R2 env vars when 
     assert.ok(status.r2.missingEnvVars.includes('R2_ACCESS_KEY_ID'));
     assert.ok(status.r2.missingEnvVars.includes('R2_SECRET_ACCESS_KEY'));
     assert.throws(() => createProductionCheckpointStore(), /FIRESTORE_PRODUCTION_CHECKPOINT_REQUIRED/);
+  } finally {
+    restoreEnv(saved);
+  }
+});
+
+test('PostgreSQL readiness requires matching checkpoint and coordinator selectors plus DATABASE_URL', () => {
+  const saved = snapshotEnv();
+  try {
+    for (const key of ENV_KEYS) delete process.env[key];
+    process.env.NODE_ENV = 'production';
+    process.env.PRODUCTION_CHECKPOINT_BACKEND = 'postgres';
+    process.env.PRODUCTION_COORDINATOR_BACKEND = 'postgres';
+    process.env.DATABASE_URL = 'postgresql://motion_studio:test@localhost:5432/motion_studio';
+    process.env.R2_ACCOUNT_ID = 'acct';
+    process.env.R2_BUCKET_NAME = 'bucket';
+    process.env.R2_ACCESS_KEY_ID = 'key';
+    process.env.R2_SECRET_ACCESS_KEY = 'secret';
+
+    assert.equal(shouldUseFirestoreProductionStore(), false);
+    const status = getProductionPersistenceReadiness();
+    assert.equal(status.ready, true);
+    assert.equal(status.orchestration.configured, true);
+    assert.equal(status.orchestration.backend, 'postgres');
+    assert.equal(status.firestore.configured, false);
+    assert.equal(status.r2.configured, true);
+    assert.ok(createProductionCheckpointStore() instanceof PostgresProductionCheckpointStore);
+    assert.ok(createDefaultCasStore() instanceof PostgresCasStore);
+
+    delete process.env.DATABASE_URL;
+    const missingDatabase = getProductionPersistenceReadiness();
+    assert.equal(missingDatabase.ready, false);
+    assert.ok(missingDatabase.orchestration.missingEnvVars.includes('DATABASE_URL'));
+
+    process.env.DATABASE_URL = 'postgresql://motion_studio:test@localhost:5432/motion_studio';
+    delete process.env.PRODUCTION_COORDINATOR_BACKEND;
+    const mismatched = getProductionPersistenceReadiness();
+    assert.equal(mismatched.ready, false);
+    assert.ok(mismatched.orchestration.missingEnvVars.some(value => value.includes('PRODUCTION_COORDINATOR_BACKEND=postgres')));
   } finally {
     restoreEnv(saved);
   }
