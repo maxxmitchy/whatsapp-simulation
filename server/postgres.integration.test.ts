@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { closePostgresPool, getPostgresPool, PostgresCasStore } from './postgresStore';
 import { PostgresProductionCheckpointStore } from './postgresProductionCheckpointStore';
+import { PostgresProductionArtifactStore } from './postgresProductionArtifactStore';
 import { createMotionProjectByPreset } from '../src/lib/motion/motionProjectStorage';
 import { motionProjectToProductionIr } from '../src/lib/motion/engine/productionIr';
 import type { DistributedParentJob, SceneWorkerTask } from './scalability/distributedJobCoordinator';
@@ -219,6 +220,40 @@ test('PostgreSQL production coordinator integration', { skip: !enabled }, async 
     assert.equal(recovered?.sceneCheckpoints[ir.scenes[2]?.id ?? ir.scenes[1].id]?.status,
       ir.scenes[2] ? 'pending' : 'completed');
     assert.ok((await checkpoints.getScenesPendingRender(runId)).includes(ir.scenes[0].id));
+  });
+  await t.test('artifact intent is durable, idempotent, ownership-scoped and verifiable', async () => {
+    const runId = `pg-artifact-${randomUUID()}`;
+    const ir = motionProjectToProductionIr(createMotionProjectByPreset('geo'));
+    await new PostgresProductionCheckpointStore().createRun(runId, ir, 'integration-test', 'artifact-owner');
+    const artifacts = new PostgresProductionArtifactStore();
+    const input = {
+      artifactId: `artifact-${randomUUID()}`, runId, userId: 'artifact-owner',
+      projectId: ir.projectId, sceneId: ir.scenes[0].id, artifactKind: 'scene' as const,
+      objectKey: `users/artifact-owner/production/${runId}/scene.mp4`,
+      sha256: 'c'.repeat(64), byteLength: 8192, contentType: 'video/mp4',
+      state: 'uploading' as const, revisionHash: 'd'.repeat(64),
+      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    };
+    const first = await artifacts.createIntent(input);
+    const duplicate = await artifacts.createIntent(input);
+    assert.equal(first.artifactId, duplicate.artifactId);
+    assert.equal(duplicate.state, 'uploading');
+    await assert.rejects(
+      artifacts.createIntent({ ...input, objectKey: 'users/other/scene.mp4' }),
+      /PRODUCTION_ARTIFACT_METADATA_CONFLICT/,
+    );
+    await assert.rejects(
+      artifacts.createIntent({ ...input, artifactId: `foreign-${randomUUID()}`, userId: 'not-owner' }),
+      /PRODUCTION_ARTIFACT_OWNER_MISMATCH/,
+    );
+    const uploaded = await artifacts.markUploaded(input.artifactId, input.sha256);
+    assert.equal(uploaded.state, 'uploaded');
+    assert.equal((await artifacts.get(input.artifactId))?.objectKey, input.objectKey);
+    const events = await getPostgresPool().query(
+      "SELECT event_type FROM production_events WHERE aggregate_type='artifact' AND aggregate_id=$1 ORDER BY event_id",
+      [input.artifactId],
+    );
+    assert.deepEqual(events.rows.map(row => row.event_type), ['artifact-upload-intent', 'artifact-uploaded']);
   });
 
 });
