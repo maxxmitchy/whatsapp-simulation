@@ -100,16 +100,26 @@ export class PostgresProductionArtifactStore {
       await client.query('BEGIN');
       const result = await client.query(
         `UPDATE production_artifacts SET state='uploaded',updated_at=NOW()
-         WHERE artifact_id=$1 AND sha256=$2 AND state IN ('uploading','uploaded')
+         WHERE artifact_id=$1 AND sha256=$2 AND state='uploading'
          RETURNING *`,
         [artifactId,sha256],
       );
-      if (!result.rows[0]) throw new Error('PRODUCTION_ARTIFACT_METADATA_CONFLICT');
-      await client.query(
-        `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
-         VALUES ('artifact',$1,'artifact-uploaded','production-worker',$2::jsonb)`,
-        [artifactId,JSON.stringify({ sha256 })],
-      );
+      let row = result.rows[0];
+      if (!row) {
+        const existing = await client.query(
+          "SELECT * FROM production_artifacts WHERE artifact_id=$1 AND sha256=$2 AND state='uploaded' FOR UPDATE",
+          [artifactId,sha256],
+        );
+        row = existing.rows[0];
+      }
+      if (!row) throw new Error('PRODUCTION_ARTIFACT_METADATA_CONFLICT');
+      if ((result.rowCount ?? 0) === 1) {
+        await client.query(
+          `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
+           VALUES ('artifact',$1,'artifact-uploaded','production-worker',$2::jsonb)`,
+          [artifactId,JSON.stringify({ sha256 })],
+        );
+      }
       await client.query('COMMIT');
       return mapRow(result.rows[0]);
     } catch (error) {
