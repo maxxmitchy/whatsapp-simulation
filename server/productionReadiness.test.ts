@@ -9,13 +9,13 @@ import {
 import {
   createProductionCheckpointStore,
   FirestoreProductionCheckpointStore,
-  PostgresProductionCheckpointStore,
 } from './autonomous/productionCheckpointStore';
+import { PostgresProductionCheckpointStore } from './postgresProductionCheckpointStore';
 import {
   createDefaultCasStore,
   FirestoreCasStore,
-  PostgresCasStore,
 } from './scalability/distributedJobCoordinator';
+import { PostgresCasStore } from './postgresStore';
 import { isR2Configured } from './exportJobs';
 
 const ENV_KEYS = [
