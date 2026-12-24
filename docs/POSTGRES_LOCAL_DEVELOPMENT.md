@@ -72,3 +72,17 @@ docker compose -f docker-compose.postgres.yml exec motion-studio-postgres \
 ```
 
 Only after the migration and tests pass should you set both `PRODUCTION_COORDINATOR_BACKEND=postgres` and `PRODUCTION_CHECKPOINT_BACKEND=postgres` in a local test process. Do not set them in the hosted production worker yet.
+
+
+## Run the live PostgreSQL integration suite
+
+After applying the schema and checkpoint payload migration, run the same integration suite used by CI:
+
+```bash
+DATABASE_URL=postgresql://motion_studio:local_motion_studio_change_me@127.0.0.1:5433/motion_studio \
+  node --import tsx --test server/postgres.integration.test.ts
+```
+
+The suite verifies transactional submission rollback, competing CAS writers, expired lease recovery, reconnect durability, export-lease exclusivity and expiry, lease-owner-only export attachment, QA-gated approval, approved-output immutability, and targeted scene rerender invalidation.
+
+The PostgreSQL checkpoint backend remains opt-in. Do not switch the hosted worker until local verification, the complete CI workflow, and a read-only production-data audit have all passed.
