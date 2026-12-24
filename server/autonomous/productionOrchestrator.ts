@@ -33,7 +33,7 @@ export interface ProductionCheckpointRepository {
   claimFinalExport(runId: string, workerId: string, leaseDurationMs?: number): Awaitable<boolean>;
   renewFinalExportLease(runId: string, workerId: string, leaseDurationMs?: number): Awaitable<boolean>;
   releaseFinalExportLease(runId: string, workerId: string): Awaitable<boolean>;
-  attachExportJob(runId: string, exportJobId: string, actor?: string, workerId?: string): Awaitable<ProductionRunRecord>;
+  attachExportJob(runId: string, exportJobId: string, actor: string | undefined, workerId: string): Awaitable<ProductionRunRecord>;
   recordFinalArtifact(runId: string, artifact: ProductionFinalArtifact, actor?: string): Awaitable<ProductionRunRecord>;
   failRun(runId: string, message: string, actor?: string): Awaitable<ProductionRunRecord>;
   cancelRun(runId: string, actor?: string, reason?: string): Awaitable<ProductionRunRecord>;
