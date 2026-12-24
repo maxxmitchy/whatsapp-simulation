@@ -106,6 +106,7 @@ test('PostgreSQL production coordinator integration', { skip: !enabled }, async 
     await reopened.cancelRun(runId, 'integration-test', 'test cancellation');
     await closePostgresPool();
     assert.equal((await new PostgresProductionCheckpointStore().getRun(runId))?.stage, 'cancelled');
+    await closePostgresPool();
   });
 
 });
