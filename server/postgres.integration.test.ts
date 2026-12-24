@@ -30,6 +30,7 @@ function records() {
 
 test('PostgreSQL production coordinator integration', { skip: !enabled }, async t => {
   await getPostgresPool().query('SELECT 1');
+  t.after(async () => { await closePostgresPool(); });
 
   await t.test('atomic submission rolls back parent, tasks and event on a task insert failure', async () => {
     const { job, task } = records();
