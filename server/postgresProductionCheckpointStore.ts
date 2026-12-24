@@ -230,14 +230,25 @@ export class PostgresProductionCheckpointStore {
       if(run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
       if(run.cancelled) throw new Error('RUN_CANCELLED');
       const now=new Date().toISOString(); invalidated=[];
-      for(const id of sceneIds){
+      for(const id of new Set(sceneIds)){
         if(run.sceneCheckpoints[id]){
           run.sceneCheckpoints[id]={sceneId:id,status:'invalidated',updatedAt:now};
           invalidated.push(id);
         }
       }
+      if(invalidated.length===0) return run;
+      // Any scene change invalidates the assembled output and run-level QA. Keep
+      // unaffected scene artifacts and their scene-specific QA evidence intact.
+      delete run.qaReport;
+      delete run.finalArtifact;
+      delete run.exportJobId;
+      delete run.exportLeaseOwner;
+      delete run.exportLeaseExpiresAtMs;
+      if(run.sceneQaReports){
+        for(const id of invalidated) delete run.sceneQaReports[id];
+      }
       run.stage='assets-resolved';
-      this.audit(run,actor,'partial-rerender-requested',`${reason} (scenes: ${invalidated.join(', ')})`);
+      this.audit(run,actor,'partial-rerender-requested',reason+' (scenes: '+invalidated.join(', ')+')');
       return run;
     });
     return invalidated;
