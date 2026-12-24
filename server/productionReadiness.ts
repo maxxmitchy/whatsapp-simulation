@@ -160,15 +160,13 @@ export function createFirestoreGoogleAuth(): GoogleAuth {
 }
 
 /**
- * Returns true when Firestore should back production orchestration (checkpoints +
- * distributed job coordinator) in the current runtime.
+ * Returns true when Firestore should back production checkpoints in the current runtime.
  *
- * - Production always requires Firestore.
- * - Explicit PRODUCTION_CHECKPOINT_BACKEND=firestore always selects Firestore.
- * - In development/preview, if the operator supplies a Firebase project ID AND
- *   explicit server credentials (FIREBASE_SERVICE_ACCOUNT_JSON, an existing
- *   GOOGLE_APPLICATION_CREDENTIALS file, or FIRESTORE_EMULATOR_HOST), Firestore
- *   activates automatically without requiring extra override flags.
+ * - Explicit PostgreSQL or memory selection prevents accidental Firestore fallback.
+ * - Explicit PRODUCTION_CHECKPOINT_BACKEND=firestore selects Firestore.
+ * - Deployed production defaults to Firestore when no alternative is selected.
+ * - In development/preview, a Firebase project ID plus explicit server credentials
+ *   activates Firestore automatically without extra override flags.
  */
 export function shouldUseFirestoreProductionStore(): boolean {
   const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
