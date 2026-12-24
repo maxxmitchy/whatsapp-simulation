@@ -18,6 +18,7 @@ import {
   validateExportedMp4,
 } from './exportJobs';
 import { getExportDb } from './exportStore';
+import { shouldUseFirestoreExportStore } from './exportFirestoreStore';
 
 test('PostgreSQL production persistence isolates legacy export history from Firestore quotas', () => {
   const keys = [
@@ -44,8 +45,6 @@ test('PostgreSQL production persistence isolates legacy export history from Fire
     }
   }
 });
-
-import { shouldUseFirestoreExportStore } from './exportFirestoreStore';
 
 async function generateTestWebm(outputPath: string, durationSec = 2): Promise<Buffer> {
   await new Promise<void>((resolve, reject) => {
