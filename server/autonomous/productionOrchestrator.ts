@@ -8,6 +8,7 @@ import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } fr
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
 import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 import { getSubsystemCooldownRemainingMs, recordFirestoreFailure, recordFirestoreSuccess } from '../firestoreQuotaGuard';
+import { PostgresProductionArtifactStore } from '../postgresProductionArtifactStore';
 import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { renderMotionProjectOnServer } from '../motionServerRenderer';
 import { readHostedBlenderShotMetadata, renderHostedBlenderSceneShot } from './hostedBlenderSceneRenderer';
@@ -87,6 +88,9 @@ function isTerminalFinalizationError(error: unknown): boolean {
   return /^(?:PRODUCTION_SCENE_QA_INCOMPLETE|PRODUCTION_FINAL_IR_QA_FAILED|FINAL_AUDIO_AWARE_EXPORT_(?:FAILED|CANCELLED)|FINAL_EXPORT_WORKER_VALIDATION_FAILED|FINAL_EXPORT_R2_STORAGE_REQUIRED|FINAL_EXPORT_CHECKSUM_MISMATCH|FINAL_EXPORT_SIZE_MISMATCH|PRODUCTION_SCENE_RECONCILIATION_MISMATCH|FINAL_MEDIA_QA_FAILED)(?::|$)/.test(message);
 }
 
+const postgresArtifactStore = new PostgresProductionArtifactStore();
+const usePostgresArtifactMetadata = () => process.env.PRODUCTION_ARTIFACT_BACKEND?.trim().toLowerCase() === 'postgres' || process.env.PRODUCTION_COORDINATOR_BACKEND?.trim().toLowerCase() === 'postgres';
+
 function safeSegment(value: string, fallback = 'item'): string {
   const safe = value.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 90);
   return safe || fallback;
@@ -108,15 +112,28 @@ async function defaultPersistIrSnapshot(input: { runId: string; userId: string; 
   if (!isR2Configured()) throw new Error('PRODUCTION_IR_R2_STORAGE_REQUIRED');
   const bytes = Buffer.from(JSON.stringify(input.ir), 'utf8');
   const objectKey = `users/${safeSegment(input.userId, 'user')}/production/${safeSegment(input.runId)}/ir/${input.revisionHash}.json`;
-  await uploadR2Object(objectKey, bytes, 'application/json');
-  const head = await inspectR2Object(objectKey);
-  if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== bytes.length) throw new Error('PRODUCTION_IR_R2_VERIFICATION_FAILED');
   const metadata = {
     runId: input.runId, userId: input.userId, projectId: input.ir.projectId,
     objectKey, sha256: input.revisionHash, byteLength: bytes.length,
     contentType: 'application/json', createdAt: new Date().toISOString(),
   };
   const docId = `${safeSegment(input.runId)}-${input.revisionHash.slice(0, 24)}`;
+  if (usePostgresArtifactMetadata()) {
+    await postgresArtifactStore.createIntent({
+      artifactId: docId, runId: input.runId, userId: input.userId, projectId: input.ir.projectId,
+      artifactKind: 'ir', objectKey, sha256: input.revisionHash, byteLength: bytes.length,
+      contentType: 'application/json', state: 'uploading', revisionHash: input.revisionHash,
+      createdAt: metadata.createdAt, updatedAt: metadata.createdAt,
+    });
+    await uploadR2Object(objectKey, bytes, 'application/json');
+    const head = await inspectR2Object(objectKey);
+    if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== bytes.length) throw new Error('PRODUCTION_IR_R2_VERIFICATION_FAILED');
+    await postgresArtifactStore.markUploaded(docId, input.revisionHash);
+    return { artifactUri: `r2://${objectKey}`, objectKey, sha256: input.revisionHash, byteLength: bytes.length, storageBackend: 'r2' };
+  }
+  await uploadR2Object(objectKey, bytes, 'application/json');
+  const head = await inspectR2Object(objectKey);
+  if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== bytes.length) throw new Error('PRODUCTION_IR_R2_VERIFICATION_FAILED');
   const existing = await fsGetServerRecord<typeof metadata>('serverProductionIrArtifacts', docId);
   if (existing && existing.value.sha256 !== input.revisionHash) throw new Error('PRODUCTION_IR_METADATA_CONFLICT');
   if (!existing && !await fsSaveServerRecordCAS('serverProductionIrArtifacts', docId, metadata, null)) {
@@ -134,6 +151,19 @@ async function defaultPersistSceneArtifact(input: { runId: string; userId: strin
   const objectKey = `users/${safeSegment(input.userId, 'user')}/production/${safeSegment(input.runId)}/scenes/${input.revisionHash}/${safeSegment(input.sceneId)}/${sha256}.mp4`;
   const now = new Date().toISOString();
   const docId = createHash('sha256').update(`${input.runId}:${input.sceneId}:${input.revisionHash}:${sha256}`).digest('hex');
+  if (usePostgresArtifactMetadata()) {
+    await postgresArtifactStore.createIntent({
+      artifactId: docId, runId: input.runId, userId: input.userId, projectId: '',
+      sceneId: input.sceneId, artifactKind: 'scene', objectKey, sha256, byteLength,
+      contentType: 'video/mp4', state: 'uploading', revisionHash: input.revisionHash,
+      createdAt: now, updatedAt: now,
+    });
+    await uploadR2File(objectKey, input.filePath, 'video/mp4');
+    const head = await inspectR2Object(objectKey);
+    if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== byteLength) throw new Error('PRODUCTION_SCENE_R2_VERIFICATION_FAILED');
+    await postgresArtifactStore.markUploaded(docId, sha256);
+    return { artifactUri: `r2://${objectKey}`, objectKey, sha256, byteLength, storageBackend: 'r2' };
+  }
   const existing = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
   if (existing && (existing.value.sha256 !== sha256 || existing.value.objectKey !== objectKey)) {
     throw new Error('PRODUCTION_SCENE_ARTIFACT_CONFLICT');
