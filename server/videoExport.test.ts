@@ -83,13 +83,14 @@ test('converts a short WebM fixture into H.264/AAC MP4 when FFmpeg is installed'
 
     const probe = spawnSync('ffprobe', [
       '-v', 'error',
-      '-show_entries', 'format=duration:stream=codec_name,codec_type,avg_frame_rate,width,height',
+      '-count_frames',
+      '-show_entries', 'format=duration:stream=codec_name,codec_type,avg_frame_rate,nb_read_frames,width,height',
       '-of', 'json',
       transcoded.outputPath,
     ], { encoding: 'utf8' });
     assert.equal(probe.status, 0, probe.stderr);
     const metadata = JSON.parse(probe.stdout) as {
-      streams: Array<{ codec_name: string; codec_type: string; avg_frame_rate?: string; width?: number; height?: number }>;
+      streams: Array<{ codec_name: string; codec_type: string; avg_frame_rate?: string; nb_read_frames?: string; width?: number; height?: number }>;
       format: { duration?: string };
     };
     const video = metadata.streams.find(stream => stream.codec_type === 'video');
@@ -98,10 +99,15 @@ test('converts a short WebM fixture into H.264/AAC MP4 when FFmpeg is installed'
     assert.equal(audio?.codec_name, 'aac');
     assert.equal(video?.width, 320);
     assert.equal(video?.height, 240);
-    const [rateNumerator, rateDenominator] = (video?.avg_frame_rate ?? '0/1').split('/').map(Number);
-    const averageFrameRate = rateDenominator ? rateNumerator / rateDenominator : 0;
-    assert.ok(averageFrameRate >= 2.5 && averageFrameRate <= 3.5, `Expected source cadence near 3 FPS, received ${averageFrameRate} FPS.`);
-    assert.ok(Number(metadata.format.duration) >= 1.8 && Number(metadata.format.duration) <= 2.2);
+    const durationSec = Number(metadata.format.duration);
+    const decodedFrameCount = Number(video?.nb_read_frames);
+    assert.ok(Number.isFinite(durationSec) && durationSec >= 1.8 && durationSec <= 2.2);
+    assert.ok(Number.isFinite(decodedFrameCount) && decodedFrameCount > 0, 'ffprobe must count decoded video frames.');
+    // avg_frame_rate is a stream time-base/rate estimate and can report 3.6
+    // for this six-frame, two-second WebM fixture. Measure actual cadence
+    // from decoded frames over the container duration instead.
+    const measuredCadence = decodedFrameCount / durationSec;
+    assert.ok(measuredCadence >= 2.5 && measuredCadence <= 3.5, `Expected decoded cadence near 3 FPS, received ${measuredCadence} FPS (${decodedFrameCount} frames / ${durationSec}s).`);
   } finally {
     await transcoded?.cleanup();
     await rm(directory, { recursive: true, force: true });

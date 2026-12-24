@@ -72,6 +72,7 @@ export interface CasBackingStore {
   getParentJob(jobId: string): Promise<DistributedParentJob | null>;
   findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null>;
   saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean>;
+  createJobWithTasks?(job: DistributedParentJob, tasks: SceneWorkerTask[]): Promise<boolean>;
   getTask(taskId: string): Promise<SceneWorkerTask | null>;
   listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]>;
   listAllTasks(): Promise<SceneWorkerTask[]>;
@@ -273,7 +274,7 @@ export function createDefaultCasStore(): CasBackingStore {
 }
 
 /**
- * Distributed scene-partitioning job coordinator built on Firestore-authority CAS leases:
+ * Distributed scene-partitioning job coordinator built on durable multi-backend CAS leases (PostgreSQL, Firestore, or in-memory test adapter):
  * - Idempotent parent submission
  * - Scene-level partitioning into parallel worker tasks
  * - Atomic worker claiming (only 1 worker can win a task lease under concurrency)
@@ -329,6 +330,30 @@ export class DistributedProductionCoordinator {
       cancelRequestedAtMs: null, createdAtMs: now, updatedAtMs: now, version: 0,
     };
 
+    const initialTasks: SceneWorkerTask[] = params.ir.scenes.map((scene, i) => ({
+      taskId: taskIds[i], parentJobId: jobId, userId: params.userId,
+      projectId: params.ir.projectId, sceneId: scene.id, sceneIndex: i,
+      status: 'queued', workerId: null, leaseExpiresAtMs: null,
+      attempt: 0, maxAttempts, progressPercent: 0, version: 0,
+      createdAtMs: now, updatedAtMs: now,
+    }));
+
+    if (this.store.createJobWithTasks) {
+      const created = await this.store.createJobWithTasks(parent, initialTasks);
+      if (!created) {
+        const winner = await this.store.getParentJob(jobId);
+        if (!winner || winner.userId !== params.userId || winner.idempotencyKey !== params.idempotencyKey) {
+          throw new Error('PRODUCTION_JOB_IDEMPOTENCY_CONFLICT');
+        }
+        return { job: winner, tasks: await this.store.listTasksByParent(jobId), deduplicated: true };
+      }
+      const persisted = await this.store.listTasksByParent(jobId);
+      if (persisted.length !== initialTasks.length) throw new Error('PRODUCTION_TASK_CREATE_INCOMPLETE');
+      const createdParent = await this.store.getParentJob(jobId);
+      if (!createdParent) throw new Error('PRODUCTION_PARENT_JOB_PERSIST_FAILED');
+      return { job: createdParent, tasks: persisted, deduplicated: false };
+    }
+
     const parentSaved = await this.store.saveParentJob(parent, null);
     if (!parentSaved) {
       const winner = await this.store.getParentJob(jobId);
@@ -340,15 +365,7 @@ export class DistributedProductionCoordinator {
 
     const tasks: SceneWorkerTask[] = [];
     try {
-      for (let i = 0; i < params.ir.scenes.length; i += 1) {
-        const scene = params.ir.scenes[i];
-        const task: SceneWorkerTask = {
-          taskId: taskIds[i], parentJobId: jobId, userId: params.userId,
-          projectId: params.ir.projectId, sceneId: scene.id, sceneIndex: i,
-          status: 'queued', workerId: null, leaseExpiresAtMs: null,
-          attempt: 0, maxAttempts, progressPercent: 0, version: 0,
-          createdAtMs: now, updatedAtMs: now,
-        };
+      for (const task of initialTasks) {
         const saved = await this.store.saveTask(task, null);
         if (!saved) throw new Error('PRODUCTION_TASK_CREATE_CONFLICT');
         const persisted = await this.store.getTask(task.taskId);

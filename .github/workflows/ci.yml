@@ -19,6 +19,20 @@ jobs:
     name: Typecheck and production build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: motion_studio
+          POSTGRES_USER: motion_studio
+          POSTGRES_PASSWORD: ci_motion_studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U motion_studio -d motion_studio"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -65,6 +79,16 @@ jobs:
           fi
       - name: Project schema and server-render tests
         run: npm test
+      - name: Live PostgreSQL lifecycle integration tests
+        env:
+          DATABASE_URL: postgresql://motion_studio:ci_motion_studio@127.0.0.1:5432/motion_studio
+          NODE_ENV: test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/postgres/init/001_production_orchestration.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/postgres/init/002_production_run_payload.sql
+          node --import tsx --test server/postgres.integration.test.ts
       - name: Flagship showcase and bundled-media acceptance
         run: npm run test:showcase
       - name: Flagship showcase MP4 render acceptance

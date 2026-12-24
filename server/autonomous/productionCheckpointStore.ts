@@ -6,6 +6,7 @@ import { sanitizeProductionFailureMessage } from './productionObservability';
 import { inspectR2Object, readR2Object, uploadR2Object } from '../r2';
 import { isR2Configured } from '../exportJobs';
 import { shouldUseFirestoreProductionStore } from '../productionReadiness';
+import { PostgresProductionCheckpointStore } from '../postgresProductionCheckpointStore';
 
 export type ProductionPipelineStage =
   | 'brief-compiled'
@@ -632,8 +633,13 @@ export class FirestoreProductionCheckpointStore {
  */
 export function createProductionCheckpointStore():
   | ProductionCheckpointStore
-  | FirestoreProductionCheckpointStore {
+  | FirestoreProductionCheckpointStore
+  | PostgresProductionCheckpointStore {
   const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  if (explicit === 'postgres') {
+    if (!process.env.DATABASE_URL?.trim()) throw new Error('POSTGRES_DATABASE_URL_REQUIRED');
+    return new PostgresProductionCheckpointStore();
+  }
   if (explicit === 'memory') {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('IN_MEMORY_PRODUCTION_CHECKPOINTS_FORBIDDEN');
