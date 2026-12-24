@@ -88,9 +88,9 @@ export class PostgresProductionCheckpointStore {
          scene_checkpoints=$10::jsonb,history=$11::jsonb,qa_report=$12::jsonb,
          scene_qa_reports=$13::jsonb,export_job_id=$14,export_lease_owner=$15,
          export_lease_expires_at_ms=$16,final_artifact=$17::jsonb,error_message=$18,
-         ir_object_key=$20,ir_storage_sha256=$21,payload=$22::jsonb,
+         ir_object_key=$19,ir_storage_sha256=$20,payload=$21::jsonb,
          version=version+1,updated_at=NOW()
-         WHERE run_id=$23 AND version=$24`,
+         WHERE run_id=$22 AND version=$23`,
         [next.ownerUserId ?? null,next.projectId,next.stage,next.cancelled,next.revisionHash,
          next.approved,next.approvedBy ?? null,next.approvedAt ?? null,JSON.stringify(next.ir),
          JSON.stringify(next.sceneCheckpoints),JSON.stringify(next.history),
