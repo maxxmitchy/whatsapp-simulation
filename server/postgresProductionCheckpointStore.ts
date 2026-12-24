@@ -1,9 +1,9 @@
-import { getPostgresPool } from '../postgresStore';
-import { computeIrSnapshotHash } from './boundedAutoCorrector';
-import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
-import type { QaReviewReport } from './independentQaReviewer';
-import type { ProductionRunRecord, ProductionPipelineStage, ProductionFinalArtifact } from './productionCheckpointStore';
-import { sanitizeProductionFailureMessage } from './productionObservability';
+import { getPostgresPool } from './postgresStore';
+import { computeIrSnapshotHash } from './autonomous/boundedAutoCorrector';
+import type { ProductionIr } from '../src/lib/motion/engine/productionIr';
+import type { QaReviewReport } from './autonomous/independentQaReviewer';
+import type { ProductionRunRecord, ProductionPipelineStage, ProductionFinalArtifact } from './autonomous/productionCheckpointStore';
+import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
