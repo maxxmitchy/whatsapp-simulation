@@ -1,0 +1,123 @@
+import { getPostgresPool } from './postgresStore';
+
+export interface ProductionArtifactMetadata {
+  artifactId: string;
+  runId: string;
+  userId: string;
+  projectId: string;
+  sceneId?: string;
+  artifactKind: 'ir' | 'scene';
+  objectKey: string;
+  sha256: string;
+  byteLength: number;
+  contentType: string;
+  state: 'uploading' | 'uploaded' | 'verified' | 'failed';
+  revisionHash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function mapRow(row: Record<string, unknown>): ProductionArtifactMetadata {
+  const metadata = (row.metadata ?? {}) as Record<string, unknown>;
+  return {
+    artifactId: String(row.artifact_id),
+    runId: String(row.run_id),
+    userId: String(metadata.userId ?? ''),
+    projectId: String(metadata.projectId ?? ''),
+    ...(row.scene_id ? { sceneId: String(row.scene_id) } : {}),
+    artifactKind: row.artifact_kind as 'ir' | 'scene',
+    objectKey: String(row.object_key),
+    sha256: String(row.sha256),
+    byteLength: Number(row.byte_length),
+    contentType: String(row.content_type),
+    state: row.state as ProductionArtifactMetadata['state'],
+    revisionHash: String(metadata.revisionHash ?? ''),
+    createdAt: new Date(String(row.created_at)).toISOString(),
+    updatedAt: new Date(String(row.updated_at)).toISOString(),
+  };
+}
+
+/** Durable PostgreSQL metadata journal for immutable R2 production artifacts. */
+export class PostgresProductionArtifactStore {
+  async get(artifactId: string): Promise<ProductionArtifactMetadata | null> {
+    const result = await getPostgresPool().query(
+      'SELECT * FROM production_artifacts WHERE artifact_id=$1',
+      [artifactId],
+    );
+    return result.rows[0] ? mapRow(result.rows[0]) : null;
+  }
+
+  async createIntent(input: ProductionArtifactMetadata): Promise<ProductionArtifactMetadata> {
+    const client = await getPostgresPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `INSERT INTO production_artifacts
+         (artifact_id,run_id,scene_id,artifact_kind,object_key,sha256,byte_length,content_type,state,metadata)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb)
+         ON CONFLICT (artifact_id) DO NOTHING`,
+        [input.artifactId,input.runId,input.sceneId ?? null,input.artifactKind,input.objectKey,
+          input.sha256,input.byteLength,input.contentType,input.state,
+          JSON.stringify({ userId: input.userId, projectId: input.projectId, revisionHash: input.revisionHash })],
+      );
+      const selected = await client.query(
+        'SELECT * FROM production_artifacts WHERE artifact_id=$1 FOR UPDATE',
+        [input.artifactId],
+      );
+      const row = selected.rows[0];
+      if (!row || row.run_id !== input.runId || row.object_key !== input.objectKey ||
+          row.sha256 !== input.sha256 || Number(row.byte_length) !== input.byteLength ||
+          row.artifact_kind !== input.artifactKind || (row.scene_id ?? undefined) !== input.sceneId) {
+        throw new Error('PRODUCTION_ARTIFACT_METADATA_CONFLICT');
+      }
+      await client.query(
+        `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
+         VALUES ('artifact',$1,'artifact-upload-intent',$2,$3::jsonb)`,
+        [input.artifactId,input.userId,JSON.stringify({ runId: input.runId, kind: input.artifactKind, objectKey: input.objectKey, sha256: input.sha256 })],
+      );
+      await client.query('COMMIT');
+      return mapRow(row);
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async markUploaded(artifactId: string, sha256: string): Promise<ProductionArtifactMetadata> {
+    const client = await getPostgresPool().connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(
+        `UPDATE production_artifacts SET state='uploaded',updated_at=NOW()
+         WHERE artifact_id=$1 AND sha256=$2 AND state IN ('uploading','uploaded')
+         RETURNING *`,
+        [artifactId,sha256],
+      );
+      if (!result.rows[0]) throw new Error('PRODUCTION_ARTIFACT_METADATA_CONFLICT');
+      await client.query(
+        `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
+         VALUES ('artifact',$1,'artifact-uploaded','production-worker',$2::jsonb)`,
+        [artifactId,JSON.stringify({ sha256 })],
+      );
+      await client.query('COMMIT');
+      return mapRow(result.rows[0]);
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async listSceneArtifacts(runId: string): Promise<ProductionArtifactMetadata[]> {
+    const result = await getPostgresPool().query(
+      `SELECT * FROM production_artifacts
+       WHERE run_id=$1 AND artifact_kind='scene'
+       ORDER BY created_at,scene_id`,
+      [runId],
+    );
+    return result.rows.map(mapRow);
+  }
+}
