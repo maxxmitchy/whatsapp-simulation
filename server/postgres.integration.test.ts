@@ -110,4 +110,96 @@ test('PostgreSQL production coordinator integration', { skip: !enabled }, async 
     await closePostgresPool();
   });
 
+  await t.test('final export lease is exclusive, expires safely, and gates export-job attachment', async () => {
+    const runId = `pg-export-lease-${randomUUID()}`;
+    const ir = motionProjectToProductionIr(createMotionProjectByPreset('geo'));
+    const checkpoints = new PostgresProductionCheckpointStore();
+    await checkpoints.createRun(runId, ir, 'integration-test', 'integration-user');
+
+    assert.equal(await checkpoints.claimFinalExport(runId, 'export-worker-a', 60_000), true);
+    assert.equal(await checkpoints.claimFinalExport(runId, 'export-worker-b', 60_000), false);
+    await assert.rejects(
+      checkpoints.attachExportJob(runId, 'export-job-without-owner', 'integration-test'),
+      /FINAL_EXPORT_LEASE_NOT_OWNED/,
+    );
+
+    const expiredAt = Date.now() - 1;
+    await getPostgresPool().query(
+      `UPDATE production_runs
+       SET export_lease_expires_at_ms=$1,
+           payload=jsonb_set(payload, '{exportLeaseExpiresAtMs}', to_jsonb($1::bigint))
+       WHERE run_id=$2`,
+      [expiredAt, runId],
+    );
+    await assert.rejects(
+      checkpoints.attachExportJob(runId, 'export-job-expired-owner', 'integration-test', 'export-worker-a'),
+      /FINAL_EXPORT_LEASE_NOT_OWNED/,
+    );
+    assert.equal(await checkpoints.claimFinalExport(runId, 'export-worker-b', 60_000), true);
+    await assert.rejects(
+      checkpoints.attachExportJob(runId, 'export-job-wrong-owner', 'integration-test', 'export-worker-a'),
+      /FINAL_EXPORT_LEASE_NOT_OWNED/,
+    );
+    const attached = await checkpoints.attachExportJob(runId, 'export-job-b', 'integration-test', 'export-worker-b');
+    assert.equal(attached.exportJobId, 'export-job-b');
+    assert.equal(attached.exportLeaseOwner, undefined);
+  });
+
+  await t.test('passed QA and final artifact are required for approval; approved output is immutable', async () => {
+    const runId = `pg-approval-${randomUUID()}`;
+    const ir = motionProjectToProductionIr(createMotionProjectByPreset('geo'));
+    const checkpoints = new PostgresProductionCheckpointStore();
+    await checkpoints.createRun(runId, ir, 'integration-test', 'integration-user');
+    for (const scene of ir.scenes) {
+      await checkpoints.markSceneCompleted(runId, scene.id, `hash-${scene.id}`, 'integration-worker');
+    }
+    const report = {
+      reviewedAt: new Date().toISOString(), projectId: ir.projectId,
+      passed: true, score: 100, issues: [],
+    };
+    await checkpoints.saveQaReport(runId, report, 'integration-qa');
+    await checkpoints.saveStageCheckpoint(runId, 'qa-reviewed', ir, 'integration-qa');
+    const artifact = {
+      exportId: `export-${runId}`, objectKey: `production/${runId}/final.mp4`,
+      storageBackend: 'r2' as const, sha256: 'a'.repeat(64), fileSize: 4096,
+      durationSec: 30, width: 1920, height: 1080, fps: 30,
+      audioCodec: 'aac', createdAt: new Date().toISOString(),
+    };
+    const ready = await checkpoints.recordFinalArtifact(runId, artifact, 'integration-export');
+    assert.equal(ready.stage, 'awaiting-approval');
+    const approved = await checkpoints.approveRun(runId, 'reviewer-1', 'Integration approval');
+    assert.equal(approved.approved, true);
+    assert.equal(approved.stage, 'approved');
+    assert.equal(approved.approvedBy, 'reviewer-1');
+    await assert.rejects(
+      checkpoints.saveQaReport(runId, report, 'late-qa'),
+      /APPROVED_OUTPUT_IMMUTABLE/,
+    );
+    await assert.rejects(
+      checkpoints.requestPartialSceneRerender(runId, [ir.scenes[0].id], 'late change'),
+      /APPROVED_OUTPUT_IMMUTABLE/,
+    );
+  });
+
+  await t.test('partial scene rerender invalidates only the requested scene checkpoints', async () => {
+    const runId = `pg-partial-rerender-${randomUUID()}`;
+    const ir = motionProjectToProductionIr(createMotionProjectByPreset('geo'));
+    assert.ok(ir.scenes.length >= 2);
+    const checkpoints = new PostgresProductionCheckpointStore();
+    await checkpoints.createRun(runId, ir, 'integration-test', 'integration-user');
+    await checkpoints.markSceneCompleted(runId, ir.scenes[0].id, 'first-hash', 'integration-worker');
+    await checkpoints.markSceneCompleted(runId, ir.scenes[1].id, 'second-hash', 'integration-worker');
+
+    const invalidated = await checkpoints.requestPartialSceneRerender(
+      runId, [ir.scenes[0].id], 'Reviewer requested a targeted correction', 'integration-reviewer',
+    );
+    assert.deepEqual(invalidated, [ir.scenes[0].id]);
+    const recovered = await checkpoints.getRun(runId);
+    assert.equal(recovered?.sceneCheckpoints[ir.scenes[0].id].status, 'invalidated');
+    assert.equal(recovered?.sceneCheckpoints[ir.scenes[1].id].status, 'completed');
+    assert.equal(recovered?.sceneCheckpoints[ir.scenes[2]?.id ?? ir.scenes[1].id]?.status,
+      ir.scenes[2] ? 'pending' : 'completed');
+    assert.ok((await checkpoints.getScenesPendingRender(runId)).includes(ir.scenes[0].id));
+  });
+
 });
