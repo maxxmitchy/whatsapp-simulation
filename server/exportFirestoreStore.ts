@@ -159,6 +159,14 @@ function decodeJsonRecord<T>(doc: FirestoreDoc | null): T | null {
 }
 
 export function shouldUseFirestoreExportStore(): boolean {
+  // The PostgreSQL production pipeline owns durable production metadata. Keep
+  // the legacy export-history store local in this mode so unrelated Firestore
+  // quotas cannot break Motion Studio's production panel or history requests.
+  const postgresProductionSelected =
+    process.env.PRODUCTION_COORDINATOR_BACKEND?.trim().toLowerCase() === 'postgres'
+    && process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase() === 'postgres';
+  if (postgresProductionSelected) return false;
+
   const explicit = process.env.EXPORT_STORE_BACKEND?.trim().toLowerCase();
   if (explicit === 'firestore') return true;
   if (explicit === 'sqlite') return false;
