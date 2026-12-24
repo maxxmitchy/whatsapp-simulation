@@ -216,6 +216,29 @@ export class PostgresProductionCheckpointStore {
       this.audit(run,reviewerId,'run-approved',notes??'Revision approved and locked.'); return run;
     });
   }
+  async requestPartialSceneRerender(runId:string,sceneIds:string[],reason:string,actor='reviewer'):Promise<string[]>{
+    let invalidated:string[]=[];
+    await this.mutate(runId,actor,'partial-rerender-requested',run=>{
+      if(run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if(run.cancelled) throw new Error('RUN_CANCELLED');
+      const now=new Date().toISOString(); invalidated=[];
+      for(const id of sceneIds){
+        if(run.sceneCheckpoints[id]){
+          run.sceneCheckpoints[id]={sceneId:id,status:'invalidated',updatedAt:now};
+          invalidated.push(id);
+        }
+      }
+      run.stage='assets-resolved';
+      this.audit(run,actor,'partial-rerender-requested',`${reason} (scenes: ${invalidated.join(', ')})`);
+      return run;
+    });
+    return invalidated;
+  }
+  async getScenesPendingRender(runId:string):Promise<string[]>{
+    const run=await this.getRun(runId);
+    if(!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    return Object.values(run.sceneCheckpoints).filter(scene=>scene.status!=='completed').map(scene=>scene.sceneId);
+  }
   async listRunsPendingFinalExport():Promise<ProductionRunRecord[]>{
     const result=await getPostgresPool().query<{payload:ProductionRunRecord}>(
       `SELECT payload FROM production_runs WHERE payload IS NOT NULL AND cancelled=FALSE AND approved=FALSE
