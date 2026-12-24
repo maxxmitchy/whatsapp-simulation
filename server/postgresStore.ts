@@ -55,6 +55,41 @@ async function withTransaction<T>(work: (client: PoolClient) => Promise<T>): Pro
  * version predicate, so a stale worker cannot overwrite a newer lease owner.
  */
 export class PostgresCasStore implements CasBackingStore {
+  async createJobWithTasks(job: DistributedParentJob, tasks: SceneWorkerTask[]): Promise<boolean> {
+    return withTransaction(async client => {
+      const parent = await client.query(
+        `INSERT INTO production_jobs
+         (job_id,user_id,project_id,idempotency_key,status,scene_ids,task_ids,cancel_requested_at_ms,
+          reconciled_output_uris,error_message,version,created_at_ms,updated_at_ms)
+         VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9::jsonb,$10,1,$11,$12)
+         ON CONFLICT DO NOTHING`,
+        [job.jobId,job.userId,job.projectId,job.idempotencyKey,job.status,
+         JSON.stringify(job.sceneIds),JSON.stringify(job.taskIds),job.cancelRequestedAtMs,
+         JSON.stringify(job.reconciledOutputUris ?? null),job.errorMessage ?? null,job.createdAtMs,job.updatedAtMs],
+      );
+      if ((parent.rowCount ?? 0) !== 1) return false;
+      for (const task of tasks) {
+        await client.query(
+          `INSERT INTO production_tasks
+           (task_id,parent_job_id,user_id,project_id,scene_id,scene_index,status,worker_id,
+            lease_expires_at_ms,attempt,max_attempts,progress_percent,output_artifact_uri,
+            output_sha256,error_message,attempt_history,version,created_at_ms,updated_at_ms)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,1,$17,$18)`,
+          [task.taskId,task.parentJobId,task.userId,task.projectId,task.sceneId,task.sceneIndex,
+           task.status,task.workerId,task.leaseExpiresAtMs,task.attempt,task.maxAttempts,
+           task.progressPercent,task.outputArtifactUri ?? null,task.outputSha256 ?? null,
+           task.errorMessage ?? null,JSON.stringify(task.attemptHistory ?? []),task.createdAtMs,task.updatedAtMs],
+        );
+      }
+      await client.query(
+        `INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload)
+         VALUES ('job',$1,'production-job-submitted',$2,$3::jsonb)`,
+        [job.jobId,job.userId,JSON.stringify({ taskIds: job.taskIds, sceneIds: job.sceneIds, idempotencyKey: job.idempotencyKey })],
+      );
+      return true;
+    });
+  }
+
   async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
     const result = await getPostgresPool().query<{ record: DistributedParentJob }>(
       'SELECT to_jsonb(j) - \'version\' AS unused, ' +
@@ -143,7 +178,11 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async listAllTasks(): Promise<SceneWorkerTask[]> {
-    return this.listClaimableTasks(100);
+    const result = await getPostgresPool().query<{ task_id: string }>(
+      'SELECT task_id FROM production_tasks ORDER BY created_at_ms, scene_index',
+    );
+    const tasks = await Promise.all(result.rows.map(row => this.getTask(row.task_id)));
+    return tasks.filter((task): task is SceneWorkerTask => task !== null);
   }
 
   async listParentJobsForUser(userId: string, limit = 25): Promise<DistributedParentJob[]> {
