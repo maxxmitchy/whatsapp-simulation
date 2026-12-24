@@ -396,7 +396,7 @@ export default function LastBroadcastProductionPanel({
               <span>Rigs: {LAST_BROADCAST_CHARACTER_RIGS.map(r => r.name).join(', ')}</span>
             </div>
             <div className="last-broadcast-runtime-row">
-              <span>Firestore: <b>{readiness?.firestore.configured ? `Ready (${readiness.firestore.credentialsSource})` : 'Not configured'}</b></span>
+              <span>Persistence: <b>{readiness?.orchestration.configured ? readiness.orchestration.backend.toUpperCase() : 'Not configured'}</b></span>
               <span>R2: <b>{readiness?.r2.configured ?? sourceStatus?.runtime.r2Configured ? 'Configured' : 'Not configured'}</b></span>
               <span>Blender: <b>{sourceStatus?.runtime.blenderAvailable ? (sourceStatus.runtime.blenderVersion ?? 'Available') : 'Worker required'}</b></span>
               <span>FFmpeg: <b>{sourceStatus?.runtime.ffmpegAvailable ? 'Ready' : 'Unavailable'}</b></span>
@@ -405,8 +405,8 @@ export default function LastBroadcastProductionPanel({
             {readiness && !readiness.ready && (
               <div className="last-broadcast-production-warning" role="status">
                 <strong>Server configuration required before starting a durable production run</strong>
-                {readiness.firestore.missingEnvVars.length > 0 && (
-                  <div>Firestore checkpoints missing: <code>{readiness.firestore.missingEnvVars.join(', ')}</code></div>
+                {readiness.orchestration.missingEnvVars.length > 0 && (
+                  <div>Production persistence missing: <code>{readiness.orchestration.missingEnvVars.join(', ')}</code></div>
                 )}
                 {readiness.r2.missingEnvVars.length > 0 && (
                   <div>Cloudflare R2 missing: <code>{readiness.r2.missingEnvVars.join(', ')}</code></div>
@@ -427,14 +427,16 @@ export default function LastBroadcastProductionPanel({
               </div>
             )}
             <div className="last-broadcast-source-actions">
-              <button
-                type="button"
-                className="motion-btn"
-                onClick={() => void runLiveConnectivityVerify()}
-                disabled={verifying || busy}
-              >
-                {verifying ? 'Verifying Firestore & R2…' : 'Verify Firestore & R2'}
-              </button>
+              {readiness?.orchestration.backend !== 'postgres' && (
+                <button
+                  type="button"
+                  className="motion-btn"
+                  onClick={() => void runLiveConnectivityVerify()}
+                  disabled={verifying || busy}
+                >
+                  {verifying ? 'Verifying Firestore & R2…' : 'Verify Firestore & R2'}
+                </button>
+              )}
               <button
                 type="button"
                 className="motion-btn"
@@ -462,7 +464,7 @@ export default function LastBroadcastProductionPanel({
           {notice && <p className="last-broadcast-production-notice" role="status">{notice}</p>}
 
           <div className="last-broadcast-production-actions">
-            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy || (readiness !== null && !readiness.firestore.configured)}>
+            <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy || (readiness !== null && !readiness.orchestration.configured)}>
               {loading ? 'Loading…' : historyChecked ? 'Refresh history' : 'Load production history'}
             </button>
             <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading || (readiness !== null && !readiness.ready)}>
