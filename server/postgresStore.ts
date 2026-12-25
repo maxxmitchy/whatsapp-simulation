@@ -18,9 +18,43 @@ import { ProductionIrSchema, type ProductionIr } from '../src/lib/motion/engine/
 import { inspectR2Object, readR2Object, uploadR2Object } from './r2';
 import { isR2Configured } from './exportJobs';
 
+export interface PostgresQueryResult<T = Record<string, unknown>> {
+  rows: T[];
+  rowCount: number | null;
+}
+
+export interface PostgresQueryClient {
+  query<T = Record<string, unknown>>(text: string, values?: unknown[]): Promise<PostgresQueryResult<T>>;
+  release(): void;
+}
+
+export interface PostgresPoolLike {
+  query<T = Record<string, unknown>>(text: string, values?: unknown[]): Promise<PostgresQueryResult<T>>;
+  connect(): Promise<PostgresQueryClient>;
+}
+
 let sharedPool: Pool | null = null;
 let sharedPoolUrl: string | null = null;
 let schemaReadyPromise: Promise<void> | null = null;
+
+export function parsePgBoolean(value: unknown): boolean {
+  if (value === true || value === 1) return true;
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    return normalized === 't' || normalized === 'true' || normalized === '1';
+  }
+  return false;
+}
+
+export function parsePgJson<T>(value: unknown): T | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    return JSON.parse(trimmed) as T;
+  }
+  return value as T;
+}
 
 function resolvePgSsl(): boolean | { rejectUnauthorized: boolean } | undefined {
   const mode = process.env.PGSSL?.trim().toLowerCase();
@@ -206,6 +240,26 @@ export async function verifyPostgresProductionConnectivity(): Promise<{ ok: bool
   };
 }
 
+async function withTransactionOnPool<T>(
+  pool: PostgresPoolLike | undefined,
+  work: (client: PostgresQueryClient) => Promise<T>,
+): Promise<T> {
+  if (!pool) await ensurePostgresProductionSchema();
+  const activePool: PostgresPoolLike = pool ?? getPostgresPool();
+  const client = await activePool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function withTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
   await ensurePostgresProductionSchema();
   const client = await getPostgresPool().connect();
@@ -222,15 +276,66 @@ async function withTransaction<T>(work: (client: PoolClient) => Promise<T>): Pro
   }
 }
 
+function normalizeParentJobRecord(raw: DistributedParentJob | null | undefined): DistributedParentJob | null {
+  if (!raw) return null;
+  const parsed = parsePgJson<DistributedParentJob>(raw);
+  if (!parsed) return null;
+  return {
+    ...parsed,
+    sceneIds: parsePgJson<string[]>(parsed.sceneIds) ?? [],
+    taskIds: parsePgJson<string[]>(parsed.taskIds) ?? [],
+    cancelRequestedAtMs: parsed.cancelRequestedAtMs === null || parsed.cancelRequestedAtMs === undefined
+      ? null
+      : Number(parsed.cancelRequestedAtMs),
+    ...(parsed.reconciledOutputUris ? { reconciledOutputUris: parsePgJson<string[]>(parsed.reconciledOutputUris) ?? undefined } : { reconciledOutputUris: undefined }),
+    ...(parsed.errorMessage ? { errorMessage: parsed.errorMessage } : { errorMessage: undefined }),
+    version: Number(parsed.version),
+    createdAtMs: Number(parsed.createdAtMs),
+    updatedAtMs: Number(parsed.updatedAtMs),
+  };
+}
+
+function normalizeTaskRecord(raw: SceneWorkerTask | null | undefined): SceneWorkerTask | null {
+  if (!raw) return null;
+  const parsed = parsePgJson<SceneWorkerTask>(raw);
+  if (!parsed) return null;
+  return {
+    ...parsed,
+    sceneIndex: Number(parsed.sceneIndex),
+    workerId: parsed.workerId ?? null,
+    leaseExpiresAtMs: parsed.leaseExpiresAtMs === null || parsed.leaseExpiresAtMs === undefined
+      ? null
+      : Number(parsed.leaseExpiresAtMs),
+    attempt: Number(parsed.attempt),
+    maxAttempts: Number(parsed.maxAttempts),
+    progressPercent: Number(parsed.progressPercent),
+    ...(parsed.outputArtifactUri ? { outputArtifactUri: parsed.outputArtifactUri } : { outputArtifactUri: undefined }),
+    ...(parsed.outputSha256 ? { outputSha256: parsed.outputSha256 } : { outputSha256: undefined }),
+    ...(parsed.errorMessage ? { errorMessage: parsed.errorMessage } : { errorMessage: undefined }),
+    attemptHistory: parsePgJson<SceneWorkerTask['attemptHistory']>(parsed.attemptHistory) ?? [],
+    version: Number(parsed.version),
+    createdAtMs: Number(parsed.createdAtMs),
+    updatedAtMs: Number(parsed.updatedAtMs),
+  };
+}
+
 /**
  * PostgreSQL implementation of the coordinator's versioned CAS contract.
  * Each row is the authoritative aggregate for its parent/task. Updates use a
  * version predicate, so a stale worker cannot overwrite a newer lease owner.
  */
 export class PostgresCasStore implements CasBackingStore {
-  async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
+  constructor(private readonly injectedPool?: PostgresPoolLike) {}
+
+  private async pool(): Promise<PostgresPoolLike> {
+    if (this.injectedPool) return this.injectedPool;
     await ensurePostgresProductionSchema();
-    const result = await getPostgresPool().query<{ record: DistributedParentJob }>(
+    return getPostgresPool();
+  }
+
+  async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
+    const db = await this.pool();
+    const result = await db.query<{ record: DistributedParentJob }>(
       'SELECT to_jsonb(j) - \'version\' AS unused, ' +
       'jsonb_build_object(' +
       '\'jobId\', job_id, \'userId\', user_id, \'projectId\', project_id, ' +
@@ -242,12 +347,12 @@ export class PostgresCasStore implements CasBackingStore {
       ') AS record FROM production_jobs j WHERE job_id = $1',
       [jobId],
     );
-    return result.rows[0]?.record ?? null;
+    return normalizeParentJobRecord(result.rows[0]?.record);
   }
 
   async findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null> {
-    await ensurePostgresProductionSchema();
-    const result = await getPostgresPool().query<{ job_id: string }>(
+    const db = await this.pool();
+    const result = await db.query<{ job_id: string }>(
       'SELECT job_id FROM production_jobs WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
       [userId, idempotencyKey],
     );
@@ -255,7 +360,7 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async saveParentJob(job: DistributedParentJob, expectedVersion: number | null): Promise<boolean> {
-    return withTransaction(async client => {
+    return withTransactionOnPool(this.injectedPool, async client => {
       if (expectedVersion === null) {
         const result = await client.query(
           `INSERT INTO production_jobs
@@ -283,8 +388,8 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async getTask(taskId: string): Promise<SceneWorkerTask | null> {
-    await ensurePostgresProductionSchema();
-    const result = await getPostgresPool().query<{ record: SceneWorkerTask }>(
+    const db = await this.pool();
+    const result = await db.query<{ record: SceneWorkerTask }>(
       `SELECT jsonb_build_object(
         'taskId',task_id,'parentJobId',parent_job_id,'userId',user_id,'projectId',project_id,
         'sceneId',scene_id,'sceneIndex',scene_index,'status',status,'workerId',worker_id,
@@ -295,12 +400,12 @@ export class PostgresCasStore implements CasBackingStore {
       ) AS record FROM production_tasks WHERE task_id=$1`,
       [taskId],
     );
-    return result.rows[0]?.record ?? null;
+    return normalizeTaskRecord(result.rows[0]?.record);
   }
 
   async listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]> {
-    await ensurePostgresProductionSchema();
-    const result = await getPostgresPool().query<{ task_id: string }>(
+    const db = await this.pool();
+    const result = await db.query<{ task_id: string }>(
       'SELECT task_id FROM production_tasks WHERE parent_job_id=$1 ORDER BY scene_index',
       [parentJobId],
     );
@@ -309,8 +414,8 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async listClaimableTasks(limit = 25): Promise<SceneWorkerTask[]> {
-    await ensurePostgresProductionSchema();
-    const result = await getPostgresPool().query<{ task_id: string }>(
+    const db = await this.pool();
+    const result = await db.query<{ task_id: string }>(
       `SELECT t.task_id FROM production_tasks t
        INNER JOIN production_jobs j ON j.job_id = t.parent_job_id
        INNER JOIN production_runs r ON r.run_id = t.parent_job_id
@@ -336,8 +441,8 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async listParentJobsForUser(userId: string, limit = 25): Promise<DistributedParentJob[]> {
-    await ensurePostgresProductionSchema();
-    const result = await getPostgresPool().query<{ job_id: string }>(
+    const db = await this.pool();
+    const result = await db.query<{ job_id: string }>(
       'SELECT job_id FROM production_jobs WHERE user_id=$1 ORDER BY updated_at_ms DESC LIMIT $2',
       [userId, Math.max(1, Math.min(100, limit))],
     );
@@ -346,7 +451,7 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean> {
-    return withTransaction(async client => {
+    return withTransactionOnPool(this.injectedPool, async client => {
       if (expectedVersion === null) {
         const result = await client.query(
           `INSERT INTO production_tasks
@@ -406,27 +511,33 @@ function rowToStoredRun(row: ProductionRunRow): ProductionRunRecord {
   const leaseExpires = row.export_lease_expires_at_ms === null || row.export_lease_expires_at_ms === undefined
     ? undefined
     : Number(row.export_lease_expires_at_ms);
+  const parsedIr = parsePgJson<ProductionIr>(row.ir);
+  const parsedCheckpoints = parsePgJson<Record<string, SceneCheckpoint>>(row.scene_checkpoints) ?? {};
+  const parsedHistory = parsePgJson<ProductionRunRecord['history']>(row.history) ?? [];
+  const parsedQaReport = parsePgJson<QaReviewReport>(row.qa_report);
+  const parsedSceneQaReports = parsePgJson<Record<string, QaReviewReport>>(row.scene_qa_reports);
+  const parsedFinalArtifact = parsePgJson<ProductionFinalArtifact>(row.final_artifact);
   return {
     runId: row.run_id,
     ...(row.owner_user_id ? { ownerUserId: row.owner_user_id } : {}),
     projectId: row.project_id,
     stage: row.stage,
-    cancelled: Boolean(row.cancelled),
+    cancelled: parsePgBoolean(row.cancelled),
     revisionHash: row.revision_hash,
-    approved: Boolean(row.approved),
+    approved: parsePgBoolean(row.approved),
     ...(row.approved_by ? { approvedBy: row.approved_by } : {}),
     ...(row.approved_at ? { approvedAt: row.approved_at } : {}),
-    ir: row.ir as ProductionIr,
+    ir: parsedIr as ProductionIr,
     ...(row.ir_object_key ? { irObjectKey: row.ir_object_key } : {}),
     ...(row.ir_storage_sha256 ? { irStorageSha256: row.ir_storage_sha256 } : {}),
-    sceneCheckpoints: row.scene_checkpoints ?? {},
-    history: row.history ?? [],
-    ...(row.qa_report ? { qaReport: row.qa_report } : {}),
-    ...(row.scene_qa_reports ? { sceneQaReports: row.scene_qa_reports } : {}),
+    sceneCheckpoints: parsedCheckpoints,
+    history: parsedHistory,
+    ...(parsedQaReport ? { qaReport: parsedQaReport } : {}),
+    ...(parsedSceneQaReports ? { sceneQaReports: parsedSceneQaReports } : {}),
     ...(row.export_job_id ? { exportJobId: row.export_job_id } : {}),
     ...(row.export_lease_owner ? { exportLeaseOwner: row.export_lease_owner } : {}),
     ...(typeof leaseExpires === 'number' && Number.isFinite(leaseExpires) ? { exportLeaseExpiresAtMs: leaseExpires } : {}),
-    ...(row.final_artifact ? { finalArtifact: row.final_artifact } : {}),
+    ...(parsedFinalArtifact ? { finalArtifact: parsedFinalArtifact } : {}),
     ...(row.error_message ? { errorMessage: row.error_message } : {}),
   };
 }
@@ -438,9 +549,22 @@ function rowToStoredRun(row: ProductionRunRow): ProductionRunRecord {
 export class PostgresProductionCheckpointStore {
   private readonly inlineIrLimitBytes = 600 * 1024;
 
+  constructor(private readonly injectedPool?: PostgresPoolLike) {}
+
+  private async pool(): Promise<PostgresPoolLike> {
+    if (this.injectedPool) return this.injectedPool;
+    await ensurePostgresProductionSchema();
+    return getPostgresPool();
+  }
+
   private async hydrateRun(stored: ProductionRunRecord): Promise<ProductionRunRecord> {
-    if (stored.ir) return stored;
-    if (!stored.irObjectKey || !stored.irStorageSha256) throw new Error('PRODUCTION_IR_CHECKPOINT_MISSING');
+    const inlineIr = parsePgJson<ProductionIr>(stored.ir);
+    if (inlineIr && typeof inlineIr === 'object' && Array.isArray(inlineIr.scenes)) {
+      return inlineIr === stored.ir ? stored : { ...stored, ir: inlineIr };
+    }
+    if (!stored.irObjectKey || !stored.irStorageSha256) {
+      throw new Error(inlineIr ? 'PRODUCTION_IR_CHECKPOINT_INVALID' : 'PRODUCTION_IR_CHECKPOINT_MISSING');
+    }
     const result = await readR2Object(stored.irObjectKey, 25 * 1024 * 1024);
     const ir = ProductionIrSchema.parse(JSON.parse(result.body.toString('utf8')));
     const hash = computeIrSnapshotHash(ir);
@@ -472,8 +596,8 @@ export class PostgresProductionCheckpointStore {
   }
 
   private async getRunRow(runId: string): Promise<{ record: ProductionRunRecord; version: number } | null> {
-    await ensurePostgresProductionSchema();
-    const res = await getPostgresPool().query<ProductionRunRow>(
+    const db = await this.pool();
+    const res = await db.query<ProductionRunRow>(
       'SELECT * FROM production_runs WHERE run_id = $1',
       [runId],
     );
@@ -516,7 +640,7 @@ export class PostgresProductionCheckpointStore {
       }],
     };
     const { irJson, irObjectKey, irStorageSha256 } = await this.prepareIrColumns(run);
-    const inserted = await withTransaction(async client => {
+    const inserted = await withTransactionOnPool(this.injectedPool, async client => {
       const res = await client.query(
         `INSERT INTO production_runs (
           run_id, owner_user_id, project_id, stage, cancelled, revision_hash,
@@ -728,8 +852,8 @@ export class PostgresProductionCheckpointStore {
   }
 
   async listRunsPendingFinalExport(): Promise<ProductionRunRecord[]> {
-    await ensurePostgresProductionSchema();
-    const res = await getPostgresPool().query<ProductionRunRow>(
+    const db = await this.pool();
+    const res = await db.query<ProductionRunRow>(
       `SELECT * FROM production_runs
        WHERE cancelled = FALSE AND approved = FALSE AND final_artifact IS NULL
          AND stage IN ('assets-resolved', 'scenes-rendered', 'audio-mixed', 'qa-reviewed')
@@ -799,7 +923,7 @@ export class PostgresProductionCheckpointStore {
       const hydrated = await this.hydrateRun(current.record);
       const next = update(JSON.parse(JSON.stringify(hydrated)) as ProductionRunRecord);
       const { irJson, irObjectKey, irStorageSha256 } = await this.prepareIrColumns(next);
-      const saved = await withTransaction(async client => {
+      const saved = await withTransactionOnPool(this.injectedPool, async client => {
         const res = await client.query(
           `UPDATE production_runs SET
             stage = $1,

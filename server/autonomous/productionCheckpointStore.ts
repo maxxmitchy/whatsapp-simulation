@@ -5,7 +5,11 @@ import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS
 import { sanitizeProductionFailureMessage } from './productionObservability';
 import { inspectR2Object, readR2Object, uploadR2Object } from '../r2';
 import { isR2Configured } from '../exportJobs';
-import { shouldUseFirestoreProductionStore, shouldUsePostgresProductionStore } from '../productionReadiness';
+import {
+  isPostgresDatabaseConfigured,
+  resolveProductionBackends,
+  shouldUseFirestoreProductionStore,
+} from '../productionReadiness';
 import { PostgresProductionCheckpointStore } from '../postgresStore';
 
 export { PostgresProductionCheckpointStore };
@@ -637,21 +641,18 @@ export function createProductionCheckpointStore():
   | ProductionCheckpointStore
   | FirestoreProductionCheckpointStore
   | PostgresProductionCheckpointStore {
-  const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
-  if (explicit === 'postgres') {
-    return new PostgresProductionCheckpointStore();
-  }
-  if (explicit === 'memory') {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('IN_MEMORY_PRODUCTION_CHECKPOINTS_FORBIDDEN');
+  const resolved = resolveProductionBackends();
+  if (resolved.checkpoints === 'postgres') {
+    if (!isPostgresDatabaseConfigured()) {
+      throw new Error('POSTGRES_DATABASE_URL_REQUIRED');
     }
-    return new ProductionCheckpointStore();
-  }
-  if (shouldUsePostgresProductionStore()) {
     return new PostgresProductionCheckpointStore();
   }
-  if (shouldUseFirestoreProductionStore()) {
+  if (resolved.checkpoints === 'firestore' || shouldUseFirestoreProductionStore()) {
     return new FirestoreProductionCheckpointStore();
+  }
+  if (process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase() === 'memory') {
+    return new ProductionCheckpointStore();
   }
   if (process.env.NODE_ENV === 'test') return new ProductionCheckpointStore();
   throw new Error('FIRESTORE_PRODUCTION_CHECKPOINT_REQUIRED');

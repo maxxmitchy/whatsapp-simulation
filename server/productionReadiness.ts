@@ -133,28 +133,93 @@ export function isPostgresDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL?.trim());
 }
 
+export type ProductionBackendKind = 'postgres' | 'firestore' | 'memory';
+
+export interface ResolvedProductionBackends {
+  coordinator: ProductionBackendKind;
+  checkpoints: ProductionBackendKind;
+  artifacts: ProductionBackendKind;
+}
+
+function parseExplicitBackend(
+  envVarName: 'PRODUCTION_COORDINATOR_BACKEND' | 'PRODUCTION_CHECKPOINT_BACKEND' | 'PRODUCTION_ARTIFACT_BACKEND',
+): ProductionBackendKind | null {
+  const raw = process.env[envVarName]?.trim().toLowerCase();
+  if (!raw) return null;
+  if (raw === 'postgres' || raw === 'firestore' || raw === 'memory') {
+    return raw;
+  }
+  throw new Error(`UNSUPPORTED_${envVarName}: "${raw}" (expected "postgres", "firestore", or "memory")`);
+}
+
+/**
+ * Resolves and validates coordinator, checkpoint, and artifact backends together.
+ * Fails closed on unrecognized backend names, split-brain combinations (e.g.
+ * coordinator=postgres with checkpoints=firestore), or in-memory backends in production.
+ */
+export function resolveProductionBackends(): ResolvedProductionBackends {
+  const explicitCoordinator = parseExplicitBackend('PRODUCTION_COORDINATOR_BACKEND');
+  const explicitCheckpoints = parseExplicitBackend('PRODUCTION_CHECKPOINT_BACKEND');
+  const explicitArtifacts = parseExplicitBackend('PRODUCTION_ARTIFACT_BACKEND');
+
+  if (process.env.NODE_ENV === 'production') {
+    if (explicitCoordinator === 'memory') throw new Error('IN_MEMORY_PRODUCTION_COORDINATOR_FORBIDDEN');
+    if (explicitCheckpoints === 'memory') throw new Error('IN_MEMORY_PRODUCTION_CHECKPOINTS_FORBIDDEN');
+    if (explicitArtifacts === 'memory') throw new Error('IN_MEMORY_PRODUCTION_ARTIFACTS_FORBIDDEN');
+  }
+
+  const explicitNonNull = [
+    explicitCoordinator ? { name: 'PRODUCTION_COORDINATOR_BACKEND', value: explicitCoordinator } : null,
+    explicitCheckpoints ? { name: 'PRODUCTION_CHECKPOINT_BACKEND', value: explicitCheckpoints } : null,
+    explicitArtifacts ? { name: 'PRODUCTION_ARTIFACT_BACKEND', value: explicitArtifacts } : null,
+  ].filter((entry): entry is { name: string; value: ProductionBackendKind } => entry !== null);
+
+  const distinctExplicit = new Set(explicitNonNull.map(entry => entry.value));
+  if (distinctExplicit.size > 1) {
+    const summary = explicitNonNull.map(entry => `${entry.name}=${entry.value}`).join(', ');
+    throw new Error(`PRODUCTION_BACKEND_SPLIT_BRAIN: conflicting production backends configured (${summary})`);
+  }
+
+  if (distinctExplicit.size === 1) {
+    const selected = explicitNonNull[0].value;
+    return { coordinator: selected, checkpoints: selected, artifacts: selected };
+  }
+
+  if (process.env.NODE_ENV !== 'test' && isPostgresDatabaseConfigured()) {
+    return { coordinator: 'postgres', checkpoints: 'postgres', artifacts: 'postgres' };
+  }
+
+  if (process.env.NODE_ENV === 'test') {
+    return { coordinator: 'memory', checkpoints: 'memory', artifacts: 'memory' };
+  }
+
+  const hasProject = Boolean(resolveFirestoreProjectId());
+  const creds = getFirestoreCredentialsSource();
+  if (process.env.NODE_ENV === 'production' || (hasProject && creds !== 'missing')) {
+    return { coordinator: 'firestore', checkpoints: 'firestore', artifacts: 'firestore' };
+  }
+
+  return { coordinator: 'memory', checkpoints: 'memory', artifacts: 'memory' };
+}
+
 /**
  * Returns true when PostgreSQL should back production orchestration (coordinator,
  * checkpoints, artifact metadata, and rate limits) instead of Firestore.
- *
- * - Explicit PRODUCTION_COORDINATOR_BACKEND=postgres or PRODUCTION_CHECKPOINT_BACKEND=postgres
- *   selects PostgreSQL immediately.
- * - Explicit firestore or memory overrides keep PostgreSQL disabled.
- * - Otherwise, whenever DATABASE_URL is configured outside unit tests, PostgreSQL
- *   takes precedence over Firestore so switching to Postgres never silently falls
- *   back to Firestore and burns Firestore quota.
  */
 export function shouldUsePostgresProductionStore(): boolean {
   const coordinatorBackend = process.env.PRODUCTION_COORDINATOR_BACKEND?.trim().toLowerCase();
   const checkpointBackend = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
-  if (coordinatorBackend === 'postgres' || checkpointBackend === 'postgres') {
+  const artifactBackend = process.env.PRODUCTION_ARTIFACT_BACKEND?.trim().toLowerCase();
+  if (coordinatorBackend === 'postgres' || checkpointBackend === 'postgres' || artifactBackend === 'postgres') {
     return true;
   }
   if (
     coordinatorBackend === 'firestore' ||
     checkpointBackend === 'firestore' ||
+    artifactBackend === 'firestore' ||
     coordinatorBackend === 'memory' ||
-    checkpointBackend === 'memory'
+    checkpointBackend === 'memory' ||
+    artifactBackend === 'memory'
   ) {
     return false;
   }
@@ -162,6 +227,10 @@ export function shouldUsePostgresProductionStore(): boolean {
     return false;
   }
   return isPostgresDatabaseConfigured();
+}
+
+export function shouldUsePostgresArtifactStore(): boolean {
+  return resolveProductionBackends().artifacts === 'postgres';
 }
 
 export function getFirestoreCredentialsSource(): FirestoreCredentialsSource {

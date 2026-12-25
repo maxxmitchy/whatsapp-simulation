@@ -8,7 +8,7 @@ import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } fr
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
 import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 import { getSubsystemCooldownRemainingMs, recordFirestoreFailure, recordFirestoreSuccess } from '../firestoreQuotaGuard';
-import { shouldUsePostgresProductionStore } from '../productionReadiness';
+import { shouldUsePostgresArtifactStore } from '../productionReadiness';
 import {
   listPostgresSceneArtifactsForReconciliation,
   markPostgresSceneArtifactOrphanCandidate,
@@ -125,7 +125,7 @@ async function defaultPersistIrSnapshot(input: { runId: string; userId: string; 
     contentType: 'application/json', createdAt: new Date().toISOString(),
   };
   const docId = `${safeSegment(input.runId)}-${input.revisionHash.slice(0, 24)}`;
-  if (shouldUsePostgresProductionStore()) {
+  if (shouldUsePostgresArtifactStore()) {
     await persistPostgresIrArtifactMetadata({
       artifactId: docId,
       runId: input.runId,
@@ -153,7 +153,7 @@ async function defaultPersistSceneArtifact(input: { runId: string; userId: strin
   // Content-address the immutable object so a crash/retry with different encoded bytes never
   // overwrites a scene artifact that another worker may already have checkpointed.
   const objectKey = `users/${safeSegment(input.userId, 'user')}/production/${safeSegment(input.runId)}/scenes/${input.revisionHash}/${safeSegment(input.sceneId)}/${sha256}.mp4`;
-  if (shouldUsePostgresProductionStore()) {
+  if (shouldUsePostgresArtifactStore()) {
     const artifactId = await recordPostgresSceneArtifactIntent({
       runId: input.runId,
       userId: input.userId,
@@ -452,7 +452,13 @@ export class ProductionOrchestrator {
     let rendered: RenderedSceneArtifact | null = null;
     try {
       const run = await this.checkpoints.getRun(task.parentJobId);
-      if (!run || run.cancelled || run.stage === 'failed') throw new Error('PRODUCTION_RUN_NOT_RENDERABLE');
+      if (!run) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: checkpoint_run_missing (${task.parentJobId})`);
+      if (run.cancelled) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: run_cancelled (${task.parentJobId})`);
+      if (run.stage === 'failed') throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: run_stage_failed (${task.parentJobId})`);
+      if (run.approved) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: run_already_approved (${task.parentJobId})`);
+      if (run.ownerUserId && run.ownerUserId !== task.userId) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: run_owner_mismatch (${task.parentJobId})`);
+      if (run.projectId !== task.projectId) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: run_project_mismatch (${task.parentJobId})`);
+      if (!run.ir || !Array.isArray(run.ir.scenes)) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: run_ir_missing (${task.parentJobId})`);
       const scene = run.ir.scenes.find(item => item.id === task.sceneId);
       if (!scene) throw new Error(`PRODUCTION_SCENE_NOT_FOUND: ${task.sceneId}`);
       const prior = run.sceneCheckpoints[scene.id];
@@ -490,7 +496,7 @@ export class ProductionOrchestrator {
       const message = error instanceof Error ? error.message : String(error);
       await this.coordinator.failTask(task.taskId, workerId, message).catch(() => false);
       const progress = await this.coordinator.reconcileParentJob(task.parentJobId).catch(() => null);
-      if (progress?.status === 'failed') await Promise.resolve(this.checkpoints.failRun(task.parentJobId, message)).catch(() => undefined);
+      if (progress?.status === 'failed') await Promise.resolve().then(() => this.checkpoints.failRun(task.parentJobId, message)).catch(() => undefined);
       return true;
     } finally {
       clearInterval(renewTimer);
@@ -509,7 +515,7 @@ export class ProductionOrchestrator {
       if (!run.ownerUserId || run.cancelled || run.stage === 'failed' || run.finalArtifact) continue;
       const progress = await this.coordinator.reconcileParentJob(run.runId);
       if (progress.status === 'failed') {
-        await Promise.resolve(this.checkpoints.failRun(run.runId, 'One or more durable scene worker tasks failed.')).catch(() => undefined);
+        await Promise.resolve().then(() => this.checkpoints.failRun(run.runId, 'One or more durable scene worker tasks failed.')).catch(() => undefined);
         continue;
       }
       if (progress.status !== 'completed' || progress.completedScenes !== run.ir.scenes.length || progress.orderedOutputUris.length !== run.ir.scenes.length) continue;
@@ -680,7 +686,7 @@ export async function reconcileProductionSceneArtifactJournal(
 ): Promise<SceneArtifactReconciliationReport> {
   const now = (options.now ?? Date.now)();
   const orphanAfterMs = Math.max(60 * 60 * 1000, options.orphanAfterMs ?? 24 * 60 * 60 * 1000);
-  if (shouldUsePostgresProductionStore()) {
+  if (shouldUsePostgresArtifactStore()) {
     const pgRecords = await listPostgresSceneArtifactsForReconciliation(100);
     const report: SceneArtifactReconciliationReport = { inspected: pgRecords.length, linked: 0, pending: 0, missing: 0, orphanCandidates: 0 };
     for (const metadata of pgRecords) {

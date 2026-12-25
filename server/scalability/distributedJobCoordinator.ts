@@ -10,7 +10,11 @@ import {
   fsSaveServerRecordCAS,
   shouldUseFirestoreExportStore,
 } from '../exportFirestoreStore';
-import { shouldUseFirestoreProductionStore, shouldUsePostgresProductionStore } from '../productionReadiness';
+import {
+  isPostgresDatabaseConfigured,
+  resolveProductionBackends,
+  shouldUseFirestoreProductionStore,
+} from '../productionReadiness';
 import { PostgresCasStore } from '../postgresStore';
 
 export type DistributedTaskStatus =
@@ -256,16 +260,21 @@ export interface ReconciledJobProgress {
  * a production process must never acknowledge a job that would disappear on restart.
  */
 export function createDefaultCasStore(): CasBackingStore {
-  const explicit = process.env.PRODUCTION_COORDINATOR_BACKEND?.trim().toLowerCase();
-  if (explicit === 'postgres') return new PostgresCasStore();
-  if (explicit === 'firestore') return new FirestoreCasStore();
-  if (explicit === 'memory') {
-    if (process.env.NODE_ENV === 'production') throw new Error('IN_MEMORY_PRODUCTION_COORDINATOR_FORBIDDEN');
+  const resolved = resolveProductionBackends();
+  if (resolved.coordinator === 'postgres') {
+    if (!isPostgresDatabaseConfigured()) {
+      throw new Error('POSTGRES_DATABASE_URL_REQUIRED');
+    }
+    return new PostgresCasStore();
+  }
+  if (resolved.coordinator === 'firestore') {
+    return new FirestoreCasStore();
+  }
+  if (process.env.PRODUCTION_COORDINATOR_BACKEND?.trim().toLowerCase() === 'memory') {
     return new FirestoreCompatibleCasStore();
   }
-  if (shouldUsePostgresProductionStore()) return new PostgresCasStore();
   if (shouldUseFirestoreExportStore() || shouldUseFirestoreProductionStore()) return new FirestoreCasStore();
-  if (process.env.NODE_ENV === 'production' || process.env.PRODUCTION_COORDINATOR_BACKEND === 'firestore') {
+  if (process.env.NODE_ENV === 'production') {
     throw new Error('FIRESTORE_PRODUCTION_COORDINATOR_REQUIRED');
   }
   // Local/test runtimes may use the deterministic in-memory CAS adapter.
