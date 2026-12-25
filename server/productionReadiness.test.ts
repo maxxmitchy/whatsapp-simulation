@@ -5,15 +5,18 @@ import {
   parseFirebaseServiceAccountJson,
   resolveFirestoreProjectId,
   shouldUseFirestoreProductionStore,
+  shouldUsePostgresProductionStore,
 } from './productionReadiness';
 import {
   createProductionCheckpointStore,
   FirestoreProductionCheckpointStore,
+  PostgresProductionCheckpointStore,
 } from './autonomous/productionCheckpointStore';
 import {
   createDefaultCasStore,
   FirestoreCasStore,
 } from './scalability/distributedJobCoordinator';
+import { PostgresCasStore } from './postgresStore';
 import { isR2Configured } from './exportJobs';
 
 const ENV_KEYS = [
@@ -26,6 +29,8 @@ const ENV_KEYS = [
   'FIRESTORE_EMULATOR_HOST',
   'PRODUCTION_CHECKPOINT_BACKEND',
   'PRODUCTION_COORDINATOR_BACKEND',
+  'RATE_LIMIT_BACKEND',
+  'DATABASE_URL',
   'EXPORT_STORE_BACKEND',
   'R2_ACCOUNT_ID',
   'R2_BUCKET_NAME',
@@ -109,6 +114,39 @@ test('inline FIREBASE_SERVICE_ACCOUNT_JSON (raw or base64) and trimmed R2 secret
     process.env.NODE_ENV = 'production';
     process.env.PRODUCTION_CHECKPOINT_BACKEND = 'memory';
     assert.throws(() => createProductionCheckpointStore(), /IN_MEMORY_PRODUCTION_CHECKPOINTS_FORBIDDEN/);
+  } finally {
+    restoreEnv(saved);
+  }
+});
+
+test('DATABASE_URL switches coordinator, checkpoints, and readiness completely to PostgreSQL even when Firebase credentials are present', () => {
+  const saved = snapshotEnv();
+  try {
+    for (const key of ENV_KEYS) delete process.env[key];
+    process.env.NODE_ENV = 'production';
+    process.env.DATABASE_URL = 'postgresql://motion_studio:secret@127.0.0.1:5433/motion_studio';
+    process.env.FIREBASE_PROJECT_ID = 'conv-studio-prod-26';
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON = JSON.stringify({
+      project_id: 'conv-studio-prod-26',
+      client_email: 'runtime@conv-studio-prod-26.iam.gserviceaccount.com',
+      private_key: '-----BEGIN PRIVATE KEY-----\nMIIE_FAKE_TEST_KEY\n-----END PRIVATE KEY-----\n',
+    });
+    process.env.R2_ACCOUNT_ID = 'acct-123';
+    process.env.R2_BUCKET_NAME = 'last-broadcast-private';
+    process.env.R2_ACCESS_KEY_ID = 'key-id';
+    process.env.R2_SECRET_ACCESS_KEY = 'secret-key';
+
+    assert.equal(shouldUsePostgresProductionStore(), true);
+    assert.equal(shouldUseFirestoreProductionStore(), false);
+
+    const status = getProductionPersistenceReadiness();
+    assert.equal(status.ready, true);
+    assert.equal(status.database.backend, 'postgres');
+    assert.equal(status.database.configured, true);
+    assert.equal(status.firestore.backend, 'postgres');
+
+    assert.ok(createDefaultCasStore() instanceof PostgresCasStore);
+    assert.ok(createProductionCheckpointStore() instanceof PostgresProductionCheckpointStore);
   } finally {
     restoreEnv(saved);
   }

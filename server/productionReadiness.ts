@@ -12,6 +12,7 @@ export interface ParsedServiceAccount {
 }
 
 export type FirestoreCredentialsSource =
+  | 'postgres'
   | 'emulator'
   | 'service-account-json'
   | 'credentials-file'
@@ -21,9 +22,15 @@ export type FirestoreCredentialsSource =
 export interface ProductionPersistenceReadiness {
   ready: boolean;
   nodeEnv: string;
+  database: {
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
+    configured: boolean;
+    source: 'database-url' | FirestoreCredentialsSource;
+    missingEnvVars: string[];
+  };
   firestore: {
     configured: boolean;
-    backend: 'firestore' | 'memory' | 'unconfigured';
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
     projectIdConfigured: boolean;
     credentialsSource: FirestoreCredentialsSource;
     missingEnvVars: string[];
@@ -45,6 +52,11 @@ export interface ProductionConnectivityVerification {
   ok: boolean;
   checkedAt: string;
   readiness: ProductionPersistenceReadiness;
+  database: {
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
+    ok: boolean;
+    detail: string;
+  };
   firestore: {
     ok: boolean;
     detail: string;
@@ -117,6 +129,41 @@ export function resolveFirestoreProjectId(): string | null {
   return process.env.GOOGLE_CLOUD_PROJECT?.trim() || null;
 }
 
+export function isPostgresDatabaseConfigured(): boolean {
+  return Boolean(process.env.DATABASE_URL?.trim());
+}
+
+/**
+ * Returns true when PostgreSQL should back production orchestration (coordinator,
+ * checkpoints, artifact metadata, and rate limits) instead of Firestore.
+ *
+ * - Explicit PRODUCTION_COORDINATOR_BACKEND=postgres or PRODUCTION_CHECKPOINT_BACKEND=postgres
+ *   selects PostgreSQL immediately.
+ * - Explicit firestore or memory overrides keep PostgreSQL disabled.
+ * - Otherwise, whenever DATABASE_URL is configured outside unit tests, PostgreSQL
+ *   takes precedence over Firestore so switching to Postgres never silently falls
+ *   back to Firestore and burns Firestore quota.
+ */
+export function shouldUsePostgresProductionStore(): boolean {
+  const coordinatorBackend = process.env.PRODUCTION_COORDINATOR_BACKEND?.trim().toLowerCase();
+  const checkpointBackend = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  if (coordinatorBackend === 'postgres' || checkpointBackend === 'postgres') {
+    return true;
+  }
+  if (
+    coordinatorBackend === 'firestore' ||
+    checkpointBackend === 'firestore' ||
+    coordinatorBackend === 'memory' ||
+    checkpointBackend === 'memory'
+  ) {
+    return false;
+  }
+  if (process.env.NODE_ENV === 'test') {
+    return false;
+  }
+  return isPostgresDatabaseConfigured();
+}
+
 export function getFirestoreCredentialsSource(): FirestoreCredentialsSource {
   if (process.env.FIRESTORE_EMULATOR_HOST?.trim() && process.env.NODE_ENV !== 'production') {
     return 'emulator';
@@ -158,14 +205,16 @@ export function createFirestoreGoogleAuth(): GoogleAuth {
  * Returns true when Firestore should back production orchestration (checkpoints +
  * distributed job coordinator) in the current runtime.
  *
- * - Production always requires Firestore.
+ * - Always false when PostgreSQL is selected (DATABASE_URL or postgres backend flag).
  * - Explicit PRODUCTION_CHECKPOINT_BACKEND=firestore always selects Firestore.
- * - In development/preview, if the operator supplies a Firebase project ID AND
- *   explicit server credentials (FIREBASE_SERVICE_ACCOUNT_JSON, an existing
- *   GOOGLE_APPLICATION_CREDENTIALS file, or FIRESTORE_EMULATOR_HOST), Firestore
- *   activates automatically without requiring extra override flags.
+ * - Production without PostgreSQL requires Firestore.
+ * - In development/preview without PostgreSQL, supplying a Firebase project ID AND
+ *   explicit server credentials activates Firestore automatically.
  */
 export function shouldUseFirestoreProductionStore(): boolean {
+  if (shouldUsePostgresProductionStore()) {
+    return false;
+  }
   const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
   if (explicit === 'memory') {
     return process.env.NODE_ENV === 'production';
@@ -195,6 +244,55 @@ export function getR2MissingEnvVars(): string[] {
 export function getProductionPersistenceReadiness(): ProductionPersistenceReadiness {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  const usePostgres = shouldUsePostgresProductionStore();
+  const r2Missing = getR2MissingEnvVars();
+  const r2Configured = r2Missing.length === 0;
+
+  if (usePostgres) {
+    const postgresMissing = isPostgresDatabaseConfigured() ? [] : ['DATABASE_URL'];
+    const postgresConfigured = postgresMissing.length === 0;
+    const missing: string[] = [];
+    if (!postgresConfigured) {
+      missing.push('PostgreSQL persistence (set DATABASE_URL)');
+    }
+    if (!r2Configured) {
+      missing.push(`Cloudflare R2 storage (set ${r2Missing.join(', ')})`);
+    }
+    const ready = postgresConfigured && r2Configured;
+    const summary = ready
+      ? 'PostgreSQL production persistence and Cloudflare R2 are configured (zero Firestore reads).'
+      : `Configure ${missing.join(' and ')} before starting a production run.`;
+
+    return {
+      ready,
+      nodeEnv,
+      database: {
+        backend: 'postgres',
+        configured: postgresConfigured,
+        source: 'database-url',
+        missingEnvVars: postgresMissing,
+      },
+      firestore: {
+        configured: postgresConfigured,
+        backend: 'postgres',
+        projectIdConfigured: Boolean(resolveFirestoreProjectId()),
+        credentialsSource: 'postgres',
+        missingEnvVars: postgresMissing,
+      },
+      r2: {
+        configured: r2Configured,
+        bucketConfigured: Boolean(process.env.R2_BUCKET_NAME?.trim()),
+        accountOrEndpointConfigured: Boolean(process.env.R2_S3_ENDPOINT?.trim() || process.env.R2_ACCOUNT_ID?.trim()),
+        accessKeyConfigured: Boolean(process.env.R2_ACCESS_KEY_ID?.trim()),
+        secretKeyConfigured: Boolean(process.env.R2_SECRET_ACCESS_KEY?.trim()),
+        missingEnvVars: r2Missing,
+      },
+      geminiRequired: false,
+      missing,
+      summary,
+    };
+  }
+
   const projectId = resolveFirestoreProjectId();
   const credentialsSource = getFirestoreCredentialsSource();
 
@@ -218,12 +316,9 @@ export function getProductionPersistenceReadiness(): ProductionPersistenceReadin
         ? 'firestore'
         : 'unconfigured';
 
-  const r2Missing = getR2MissingEnvVars();
-  const r2Configured = r2Missing.length === 0;
-
   const missing: string[] = [];
   if (!firestoreConfigured) {
-    missing.push(`Firestore checkpoint persistence (set ${firestoreMissing.length > 0 ? firestoreMissing.join(', ') : 'PRODUCTION_CHECKPOINT_BACKEND=firestore'})`);
+    missing.push(`PostgreSQL (set DATABASE_URL) or Firestore checkpoint persistence (set ${firestoreMissing.length > 0 ? firestoreMissing.join(', ') : 'PRODUCTION_CHECKPOINT_BACKEND=firestore'})`);
   }
   if (!r2Configured) {
     missing.push(`Cloudflare R2 storage (set ${r2Missing.join(', ')})`);
@@ -237,6 +332,12 @@ export function getProductionPersistenceReadiness(): ProductionPersistenceReadin
   return {
     ready,
     nodeEnv,
+    database: {
+      backend,
+      configured: firestoreConfigured,
+      source: credentialsSource,
+      missingEnvVars: firestoreMissing,
+    },
     firestore: {
       configured: firestoreConfigured,
       backend,
@@ -259,22 +360,53 @@ export function getProductionPersistenceReadiness(): ProductionPersistenceReadin
 }
 
 /**
- * Runs a live, non-destructive preflight verification of both Firestore checkpoint
- * authentication and Cloudflare R2 connectivity (checking for the pinned Rev 10
- * scene.blend object). Never creates, modifies, or deletes any document or object.
+ * Runs a live, non-destructive preflight verification of production database
+ * connectivity (PostgreSQL or Firestore) and Cloudflare R2 (checking for the
+ * pinned Rev 10 scene.blend object).
  */
 export async function verifyProductionPersistenceConnectivity(): Promise<ProductionConnectivityVerification> {
   const readiness = getProductionPersistenceReadiness();
   const checkedAt = new Date().toISOString();
 
-  let firestoreResult = { ok: false, detail: 'Firestore checkpoint persistence is not configured.' };
-  if (readiness.firestore.configured) {
+  let dbResult = {
+    backend: readiness.database.backend,
+    ok: false,
+    detail: 'Production database persistence is not configured.',
+  };
+
+  if (readiness.database.backend === 'postgres') {
+    if (!readiness.database.configured) {
+      dbResult = {
+        backend: 'postgres',
+        ok: false,
+        detail: 'PostgreSQL backend selected, but DATABASE_URL is missing.',
+      };
+    } else {
+      try {
+        const { verifyPostgresProductionConnectivity } = await import('./postgresStore');
+        const pgCheck = await verifyPostgresProductionConnectivity();
+        dbResult = {
+          backend: 'postgres',
+          ok: pgCheck.ok,
+          detail: pgCheck.detail,
+        };
+      } catch (error) {
+        const err = error as Error;
+        dbResult = {
+          backend: 'postgres',
+          ok: false,
+          detail: err.message || 'PostgreSQL connectivity check failed.',
+        };
+      }
+    }
+  } else if (readiness.firestore.configured) {
     const targetProject = resolveFirestoreProjectId() ?? 'unknown';
     const sa = parseFirebaseServiceAccountJson();
     try {
       const { fsGetServerRecord } = await import('./exportFirestoreStore');
       await fsGetServerRecord('/serverProductionCheckpoints', '__readiness_probe__');
-      firestoreResult = {
+      dbResult = {
+        backend: 'firestore',
         ok: true,
         detail: `Authenticated to Firestore project "${targetProject}" (${readiness.firestore.credentialsSource}) and verified /serverProductionCheckpoints access.`,
       };
@@ -286,7 +418,8 @@ export async function verifyProductionPersistenceConnectivity(): Promise<Product
       const iamHint = err.status === 403 || /permission/i.test(err.message)
         ? ` Grant "Cloud Datastore User" (roles/datastore.user) to ${sa?.client_email ?? 'the runtime service account'} on project "${targetProject}".`
         : '';
-      firestoreResult = {
+      dbResult = {
+        backend: 'firestore',
         ok: false,
         detail: `${err.message || 'Firestore connectivity probe failed.'}${mismatchNote}${iamHint}`,
       };
@@ -341,10 +474,14 @@ export async function verifyProductionPersistenceConnectivity(): Promise<Product
   }
 
   return {
-    ok: firestoreResult.ok && r2Result.ok,
+    ok: dbResult.ok && r2Result.ok,
     checkedAt,
     readiness,
-    firestore: firestoreResult,
+    database: dbResult,
+    firestore: {
+      ok: dbResult.ok,
+      detail: dbResult.detail,
+    },
     r2: r2Result,
   };
 }

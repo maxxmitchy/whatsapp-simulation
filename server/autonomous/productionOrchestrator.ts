@@ -8,6 +8,14 @@ import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } fr
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
 import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 import { getSubsystemCooldownRemainingMs, recordFirestoreFailure, recordFirestoreSuccess } from '../firestoreQuotaGuard';
+import { shouldUsePostgresProductionStore } from '../productionReadiness';
+import {
+  listPostgresSceneArtifactsForReconciliation,
+  markPostgresSceneArtifactOrphanCandidate,
+  markPostgresSceneArtifactUploaded,
+  persistPostgresIrArtifactMetadata,
+  recordPostgresSceneArtifactIntent,
+} from '../postgresStore';
 import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { renderMotionProjectOnServer } from '../motionServerRenderer';
 import { readHostedBlenderShotMetadata, renderHostedBlenderSceneShot } from './hostedBlenderSceneRenderer';
@@ -117,6 +125,19 @@ async function defaultPersistIrSnapshot(input: { runId: string; userId: string; 
     contentType: 'application/json', createdAt: new Date().toISOString(),
   };
   const docId = `${safeSegment(input.runId)}-${input.revisionHash.slice(0, 24)}`;
+  if (shouldUsePostgresProductionStore()) {
+    await persistPostgresIrArtifactMetadata({
+      artifactId: docId,
+      runId: input.runId,
+      userId: input.userId,
+      projectId: input.ir.projectId,
+      objectKey,
+      sha256: input.revisionHash,
+      byteLength: bytes.length,
+      contentType: 'application/json',
+    });
+    return { artifactUri: `r2://${objectKey}`, objectKey, sha256: input.revisionHash, byteLength: bytes.length, storageBackend: 'r2' };
+  }
   const existing = await fsGetServerRecord<typeof metadata>('serverProductionIrArtifacts', docId);
   if (existing && existing.value.sha256 !== input.revisionHash) throw new Error('PRODUCTION_IR_METADATA_CONFLICT');
   if (!existing && !await fsSaveServerRecordCAS('serverProductionIrArtifacts', docId, metadata, null)) {
@@ -132,6 +153,22 @@ async function defaultPersistSceneArtifact(input: { runId: string; userId: strin
   // Content-address the immutable object so a crash/retry with different encoded bytes never
   // overwrites a scene artifact that another worker may already have checkpointed.
   const objectKey = `users/${safeSegment(input.userId, 'user')}/production/${safeSegment(input.runId)}/scenes/${input.revisionHash}/${safeSegment(input.sceneId)}/${sha256}.mp4`;
+  if (shouldUsePostgresProductionStore()) {
+    const artifactId = await recordPostgresSceneArtifactIntent({
+      runId: input.runId,
+      userId: input.userId,
+      sceneId: input.sceneId,
+      revisionHash: input.revisionHash,
+      objectKey,
+      sha256,
+      byteLength,
+    });
+    await uploadR2File(objectKey, input.filePath, 'video/mp4');
+    const head = await inspectR2Object(objectKey);
+    if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== byteLength) throw new Error('PRODUCTION_SCENE_R2_VERIFICATION_FAILED');
+    await markPostgresSceneArtifactUploaded({ artifactId, objectKey, sha256 });
+    return { artifactUri: `r2://${objectKey}`, objectKey, sha256, byteLength, storageBackend: 'r2' };
+  }
   const now = new Date().toISOString();
   const docId = createHash('sha256').update(`${input.runId}:${input.sceneId}:${input.revisionHash}:${sha256}`).digest('hex');
   const existing = await fsGetServerRecord<Record<string, unknown>>('serverProductionSceneArtifacts', docId);
@@ -643,6 +680,33 @@ export async function reconcileProductionSceneArtifactJournal(
 ): Promise<SceneArtifactReconciliationReport> {
   const now = (options.now ?? Date.now)();
   const orphanAfterMs = Math.max(60 * 60 * 1000, options.orphanAfterMs ?? 24 * 60 * 60 * 1000);
+  if (shouldUsePostgresProductionStore()) {
+    const pgRecords = await listPostgresSceneArtifactsForReconciliation(100);
+    const report: SceneArtifactReconciliationReport = { inspected: pgRecords.length, linked: 0, pending: 0, missing: 0, orphanCandidates: 0 };
+    for (const metadata of pgRecords) {
+      if (metadata.metadata.reconcileState === 'deleted') continue;
+      const run = await Promise.resolve(checkpoints.getRun(metadata.runId)).catch(() => null);
+      if (!run) { report.pending += 1; continue; }
+      const checkpoint = run.sceneCheckpoints[metadata.sceneId];
+      const uri = `r2://${metadata.objectKey}`;
+      if (checkpoint?.status === 'completed' && checkpoint.artifactHash === metadata.sha256 && checkpoint.artifactUri === uri) {
+        report.linked += 1; continue;
+      }
+      const tasks = await coordinator.getTasksForParent(metadata.runId).catch(() => []);
+      const task = tasks.find(item => item.sceneId === metadata.sceneId);
+      if (task && (task.status === 'queued' || task.status === 'leased')) { report.pending += 1; continue; }
+      const createdAt = Date.parse(metadata.createdAt);
+      if (!Number.isFinite(createdAt) || now - createdAt < orphanAfterMs) { report.pending += 1; continue; }
+      const head = await inspectR2Object(metadata.objectKey);
+      if (!head.ok) { report.missing += 1; continue; }
+      if (metadata.metadata.reconcileState !== 'orphan-candidate') {
+        const updated = await markPostgresSceneArtifactOrphanCandidate(metadata.artifactId, new Date(now).toISOString());
+        if (!updated) { report.pending += 1; continue; }
+      }
+      report.orphanCandidates += 1;
+    }
+    return report;
+  }
   const records = await fsListServerRecordsByInFilter<Record<string, unknown>>(
     'serverProductionSceneArtifacts',
     'state',

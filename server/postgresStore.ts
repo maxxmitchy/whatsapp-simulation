@@ -1,23 +1,54 @@
+import { createHash } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 import type {
   CasBackingStore,
   DistributedParentJob,
   SceneWorkerTask,
 } from './scalability/distributedJobCoordinator';
+import type {
+  ProductionFinalArtifact,
+  ProductionPipelineStage,
+  ProductionRunRecord,
+  SceneCheckpoint,
+} from './autonomous/productionCheckpointStore';
+import type { QaReviewReport } from './autonomous/independentQaReviewer';
+import { computeIrSnapshotHash } from './autonomous/boundedAutoCorrector';
+import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
+import { ProductionIrSchema, type ProductionIr } from '../src/lib/motion/engine/productionIr';
+import { inspectR2Object, readR2Object, uploadR2Object } from './r2';
+import { isR2Configured } from './exportJobs';
 
 let sharedPool: Pool | null = null;
+let sharedPoolUrl: string | null = null;
+let schemaReadyPromise: Promise<void> | null = null;
+
+function resolvePgSsl(): boolean | { rejectUnauthorized: boolean } | undefined {
+  const mode = process.env.PGSSL?.trim().toLowerCase();
+  if (mode === 'false' || mode === '0' || mode === 'disable') return false;
+  if (mode === 'true' || mode === '1' || mode === 'verify-full') return { rejectUnauthorized: true };
+  if (mode === 'no-verify' || mode === 'require') return { rejectUnauthorized: false };
+  return undefined;
+}
 
 export function getPostgresPool(): Pool {
-  if (sharedPool) return sharedPool;
   const connectionString = process.env.DATABASE_URL?.trim();
   if (!connectionString) throw new Error('POSTGRES_DATABASE_URL_REQUIRED');
+  if (sharedPool && sharedPoolUrl === connectionString) return sharedPool;
+  if (sharedPool && sharedPoolUrl !== connectionString) {
+    const old = sharedPool;
+    sharedPool = null;
+    sharedPoolUrl = null;
+    schemaReadyPromise = null;
+    void old.end().catch(() => undefined);
+  }
+  sharedPoolUrl = connectionString;
   sharedPool = new Pool({
     connectionString,
     max: Number.parseInt(process.env.PG_POOL_MAX ?? '8', 10),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
     application_name: 'motion-studio',
-    ssl: process.env.PGSSL === 'true' ? { rejectUnauthorized: true } : undefined,
+    ssl: resolvePgSsl(),
   });
   sharedPool.on('error', error => {
     console.error('Unexpected idle PostgreSQL client error.', {
@@ -28,13 +59,155 @@ export function getPostgresPool(): Pool {
 }
 
 export async function closePostgresPool(): Promise<void> {
+  schemaReadyPromise = null;
+  sharedPoolUrl = null;
   if (!sharedPool) return;
   const pool = sharedPool;
   sharedPool = null;
   await pool.end();
 }
 
+const POSTGRES_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS production_jobs (
+  job_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  idempotency_key TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued','running','completed','failed','cancelled')),
+  scene_ids JSONB NOT NULL,
+  task_ids JSONB NOT NULL,
+  cancel_requested_at_ms BIGINT,
+  reconciled_output_uris JSONB,
+  error_message TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  UNIQUE (user_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS production_jobs_user_updated_idx
+  ON production_jobs (user_id, updated_at_ms DESC);
+
+CREATE TABLE IF NOT EXISTS production_tasks (
+  task_id TEXT PRIMARY KEY,
+  parent_job_id TEXT NOT NULL REFERENCES production_jobs(job_id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  scene_id TEXT NOT NULL,
+  scene_index INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued','leased','completed','failed','cancelled')),
+  worker_id TEXT,
+  lease_expires_at_ms BIGINT,
+  attempt INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3,
+  progress_percent DOUBLE PRECISION NOT NULL DEFAULT 0,
+  output_artifact_uri TEXT,
+  output_sha256 TEXT,
+  error_message TEXT,
+  attempt_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  UNIQUE (parent_job_id, scene_index)
+);
+CREATE INDEX IF NOT EXISTS production_tasks_claim_idx
+  ON production_tasks (status, lease_expires_at_ms, created_at_ms, scene_index);
+CREATE INDEX IF NOT EXISTS production_tasks_parent_idx
+  ON production_tasks (parent_job_id, scene_index);
+
+CREATE TABLE IF NOT EXISTS production_runs (
+  run_id TEXT PRIMARY KEY,
+  owner_user_id TEXT,
+  project_id TEXT NOT NULL,
+  stage TEXT NOT NULL,
+  cancelled BOOLEAN NOT NULL DEFAULT FALSE,
+  revision_hash TEXT NOT NULL,
+  approved BOOLEAN NOT NULL DEFAULT FALSE,
+  approved_by TEXT,
+  approved_at TEXT,
+  ir JSONB,
+  ir_object_key TEXT,
+  ir_storage_sha256 TEXT,
+  scene_checkpoints JSONB NOT NULL DEFAULT '{}'::jsonb,
+  history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  qa_report JSONB,
+  scene_qa_reports JSONB,
+  export_job_id TEXT,
+  export_lease_owner TEXT,
+  export_lease_expires_at_ms BIGINT,
+  final_artifact JSONB,
+  error_message TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_runs_pending_export_idx
+  ON production_runs (stage, updated_at)
+  WHERE cancelled = FALSE AND approved = FALSE AND final_artifact IS NULL;
+
+CREATE TABLE IF NOT EXISTS production_artifacts (
+  artifact_id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT,
+  artifact_kind TEXT NOT NULL CHECK (artifact_kind IN ('ir','scene','final','qa')),
+  object_key TEXT NOT NULL,
+  sha256 TEXT NOT NULL,
+  byte_length BIGINT NOT NULL CHECK (byte_length > 0),
+  content_type TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('uploading','uploaded','verified','failed')),
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (run_id, artifact_kind, scene_id, sha256)
+);
+CREATE INDEX IF NOT EXISTS production_artifacts_run_idx
+  ON production_artifacts (run_id, created_at);
+
+CREATE TABLE IF NOT EXISTS production_events (
+  event_id BIGSERIAL PRIMARY KEY,
+  aggregate_type TEXT NOT NULL CHECK (aggregate_type IN ('job','task','run','artifact')),
+  aggregate_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_events_aggregate_idx
+  ON production_events (aggregate_type, aggregate_id, event_id);
+
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  rate_key TEXT PRIMARY KEY,
+  timestamps JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at_ms BIGINT NOT NULL
+);
+`;
+
+export async function ensurePostgresProductionSchema(): Promise<void> {
+  if (!schemaReadyPromise) {
+    schemaReadyPromise = (async () => {
+      const pool = getPostgresPool();
+      await pool.query(POSTGRES_SCHEMA_SQL);
+    })().catch(error => {
+      schemaReadyPromise = null;
+      throw error;
+    });
+  }
+  await schemaReadyPromise;
+}
+
+export async function verifyPostgresProductionConnectivity(): Promise<{ ok: boolean; detail: string }> {
+  await ensurePostgresProductionSchema();
+  const res = await getPostgresPool().query<{ db: string; usr: string }>(
+    'SELECT current_database() AS db, current_user AS usr',
+  );
+  const row = res.rows[0];
+  return {
+    ok: true,
+    detail: `Connected to PostgreSQL database "${row?.db ?? 'postgres'}" as "${row?.usr ?? 'user'}" and verified production_jobs, production_tasks, production_runs, production_artifacts, and api_rate_limits tables.`,
+  };
+}
+
 async function withTransaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+  await ensurePostgresProductionSchema();
   const client = await getPostgresPool().connect();
   try {
     await client.query('BEGIN');
@@ -56,6 +229,7 @@ async function withTransaction<T>(work: (client: PoolClient) => Promise<T>): Pro
  */
 export class PostgresCasStore implements CasBackingStore {
   async getParentJob(jobId: string): Promise<DistributedParentJob | null> {
+    await ensurePostgresProductionSchema();
     const result = await getPostgresPool().query<{ record: DistributedParentJob }>(
       'SELECT to_jsonb(j) - \'version\' AS unused, ' +
       'jsonb_build_object(' +
@@ -72,6 +246,7 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async findParentByIdempotencyKey(userId: string, idempotencyKey: string): Promise<DistributedParentJob | null> {
+    await ensurePostgresProductionSchema();
     const result = await getPostgresPool().query<{ job_id: string }>(
       'SELECT job_id FROM production_jobs WHERE user_id = $1 AND idempotency_key = $2 LIMIT 1',
       [userId, idempotencyKey],
@@ -108,6 +283,7 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async getTask(taskId: string): Promise<SceneWorkerTask | null> {
+    await ensurePostgresProductionSchema();
     const result = await getPostgresPool().query<{ record: SceneWorkerTask }>(
       `SELECT jsonb_build_object(
         'taskId',task_id,'parentJobId',parent_job_id,'userId',user_id,'projectId',project_id,
@@ -123,6 +299,7 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async listTasksByParent(parentJobId: string): Promise<SceneWorkerTask[]> {
+    await ensurePostgresProductionSchema();
     const result = await getPostgresPool().query<{ task_id: string }>(
       'SELECT task_id FROM production_tasks WHERE parent_job_id=$1 ORDER BY scene_index',
       [parentJobId],
@@ -132,6 +309,7 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async listClaimableTasks(limit = 25): Promise<SceneWorkerTask[]> {
+    await ensurePostgresProductionSchema();
     const result = await getPostgresPool().query<{ task_id: string }>(
       `SELECT task_id FROM production_tasks
        WHERE status='queued' OR (status='leased' AND lease_expires_at_ms <= $1)
@@ -147,6 +325,7 @@ export class PostgresCasStore implements CasBackingStore {
   }
 
   async listParentJobsForUser(userId: string, limit = 25): Promise<DistributedParentJob[]> {
+    await ensurePostgresProductionSchema();
     const result = await getPostgresPool().query<{ job_id: string }>(
       'SELECT job_id FROM production_jobs WHERE user_id=$1 ORDER BY updated_at_ms DESC LIMIT $2',
       [userId, Math.max(1, Math.min(100, limit))],
@@ -185,4 +364,698 @@ export class PostgresCasStore implements CasBackingStore {
       return (result.rowCount ?? 0) === 1;
     });
   }
+}
+
+interface ProductionRunRow {
+  run_id: string;
+  owner_user_id: string | null;
+  project_id: string;
+  stage: ProductionPipelineStage;
+  cancelled: boolean;
+  revision_hash: string;
+  approved: boolean;
+  approved_by: string | null;
+  approved_at: string | null;
+  ir: ProductionIr | null;
+  ir_object_key: string | null;
+  ir_storage_sha256: string | null;
+  scene_checkpoints: Record<string, SceneCheckpoint> | null;
+  history: ProductionRunRecord['history'] | null;
+  qa_report: QaReviewReport | null;
+  scene_qa_reports: Record<string, QaReviewReport> | null;
+  export_job_id: string | null;
+  export_lease_owner: string | null;
+  export_lease_expires_at_ms: string | number | null;
+  final_artifact: ProductionFinalArtifact | null;
+  error_message: string | null;
+  version: number;
+}
+
+function rowToStoredRun(row: ProductionRunRow): ProductionRunRecord {
+  const leaseExpires = row.export_lease_expires_at_ms === null || row.export_lease_expires_at_ms === undefined
+    ? undefined
+    : Number(row.export_lease_expires_at_ms);
+  return {
+    runId: row.run_id,
+    ...(row.owner_user_id ? { ownerUserId: row.owner_user_id } : {}),
+    projectId: row.project_id,
+    stage: row.stage,
+    cancelled: Boolean(row.cancelled),
+    revisionHash: row.revision_hash,
+    approved: Boolean(row.approved),
+    ...(row.approved_by ? { approvedBy: row.approved_by } : {}),
+    ...(row.approved_at ? { approvedAt: row.approved_at } : {}),
+    ir: row.ir as ProductionIr,
+    ...(row.ir_object_key ? { irObjectKey: row.ir_object_key } : {}),
+    ...(row.ir_storage_sha256 ? { irStorageSha256: row.ir_storage_sha256 } : {}),
+    sceneCheckpoints: row.scene_checkpoints ?? {},
+    history: row.history ?? [],
+    ...(row.qa_report ? { qaReport: row.qa_report } : {}),
+    ...(row.scene_qa_reports ? { sceneQaReports: row.scene_qa_reports } : {}),
+    ...(row.export_job_id ? { exportJobId: row.export_job_id } : {}),
+    ...(row.export_lease_owner ? { exportLeaseOwner: row.export_lease_owner } : {}),
+    ...(typeof leaseExpires === 'number' && Number.isFinite(leaseExpires) ? { exportLeaseExpiresAtMs: leaseExpires } : {}),
+    ...(row.final_artifact ? { finalArtifact: row.final_artifact } : {}),
+    ...(row.error_message ? { errorMessage: row.error_message } : {}),
+  };
+}
+
+/**
+ * PostgreSQL-backed production checkpoint repository with optimistic CAS locking
+ * on `production_runs.version` and R2 offloading for large IR snapshots (> 600 KB).
+ */
+export class PostgresProductionCheckpointStore {
+  private readonly inlineIrLimitBytes = 600 * 1024;
+
+  private async hydrateRun(stored: ProductionRunRecord): Promise<ProductionRunRecord> {
+    if (stored.ir) return stored;
+    if (!stored.irObjectKey || !stored.irStorageSha256) throw new Error('PRODUCTION_IR_CHECKPOINT_MISSING');
+    const result = await readR2Object(stored.irObjectKey, 25 * 1024 * 1024);
+    const ir = ProductionIrSchema.parse(JSON.parse(result.body.toString('utf8')));
+    const hash = computeIrSnapshotHash(ir);
+    if (hash !== stored.irStorageSha256) throw new Error('PRODUCTION_IR_CHECKPOINT_INTEGRITY_FAILED');
+    return { ...stored, ir };
+  }
+
+  private async prepareIrColumns(run: ProductionRunRecord): Promise<{
+    irJson: string | null;
+    irObjectKey: string | null;
+    irStorageSha256: string | null;
+  }> {
+    const serialized = JSON.stringify(run.ir);
+    const bytes = Buffer.from(serialized, 'utf8');
+    if (bytes.length <= this.inlineIrLimitBytes) {
+      return { irJson: serialized, irObjectKey: null, irStorageSha256: null };
+    }
+    if (!isR2Configured()) throw new Error('PRODUCTION_IR_TOO_LARGE_REQUIRES_R2');
+    const sha256 = computeIrSnapshotHash(run.ir);
+    const owner = (run.ownerUserId ?? 'system').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || 'system';
+    const runId = run.runId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 80) || 'run';
+    const objectKey = `users/${owner}/production/${runId}/checkpoint-ir/${sha256}.json`;
+    await uploadR2Object(objectKey, bytes, 'application/json');
+    const head = await inspectR2Object(objectKey);
+    if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== bytes.length) {
+      throw new Error('PRODUCTION_IR_CHECKPOINT_R2_VERIFICATION_FAILED');
+    }
+    return { irJson: null, irObjectKey: objectKey, irStorageSha256: sha256 };
+  }
+
+  private async getRunRow(runId: string): Promise<{ record: ProductionRunRecord; version: number } | null> {
+    await ensurePostgresProductionSchema();
+    const res = await getPostgresPool().query<ProductionRunRow>(
+      'SELECT * FROM production_runs WHERE run_id = $1',
+      [runId],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return { record: rowToStoredRun(row), version: Number(row.version) };
+  }
+
+  async getRun(runId: string): Promise<ProductionRunRecord | null> {
+    const found = await this.getRunRow(runId);
+    return found ? await this.hydrateRun(found.record) : null;
+  }
+
+  async createRun(runId: string, ir: ProductionIr, actor = 'system', ownerUserId?: string): Promise<ProductionRunRecord> {
+    const now = new Date().toISOString();
+    const clonedIr = JSON.parse(JSON.stringify(ir)) as ProductionIr;
+    const revisionHash = computeIrSnapshotHash(clonedIr);
+    const sceneCheckpoints: Record<string, SceneCheckpoint> = {};
+    for (const scene of clonedIr.scenes) {
+      sceneCheckpoints[scene.id] = { sceneId: scene.id, status: 'pending', updatedAt: now };
+    }
+    const run: ProductionRunRecord = {
+      runId,
+      ...(ownerUserId ? { ownerUserId } : {}),
+      projectId: clonedIr.projectId,
+      stage: 'brief-compiled',
+      cancelled: false,
+      revisionHash,
+      approved: false,
+      ir: clonedIr,
+      sceneCheckpoints,
+      history: [{
+        seq: 1,
+        timestamp: now,
+        actor,
+        event: 'run-created',
+        stage: 'brief-compiled',
+        revisionHash,
+        notes: `Initialized with ${clonedIr.scenes.length} scene(s).`,
+      }],
+    };
+    const { irJson, irObjectKey, irStorageSha256 } = await this.prepareIrColumns(run);
+    const inserted = await withTransaction(async client => {
+      const res = await client.query(
+        `INSERT INTO production_runs (
+          run_id, owner_user_id, project_id, stage, cancelled, revision_hash,
+          approved, approved_by, approved_at, ir, ir_object_key, ir_storage_sha256,
+          scene_checkpoints, history, qa_report, scene_qa_reports,
+          export_job_id, export_lease_owner, export_lease_expires_at_ms,
+          final_artifact, error_message, version
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6,
+          $7, $8, $9, $10::jsonb, $11, $12,
+          $13::jsonb, $14::jsonb, $15::jsonb, $16::jsonb,
+          $17, $18, $19,
+          $20::jsonb, $21, 1
+        ) ON CONFLICT DO NOTHING`,
+        [
+          run.runId, run.ownerUserId ?? null, run.projectId, run.stage, run.cancelled, run.revisionHash,
+          run.approved, run.approvedBy ?? null, run.approvedAt ?? null, irJson, irObjectKey, irStorageSha256,
+          JSON.stringify(run.sceneCheckpoints), JSON.stringify(run.history),
+          run.qaReport ? JSON.stringify(run.qaReport) : null,
+          run.sceneQaReports ? JSON.stringify(run.sceneQaReports) : null,
+          run.exportJobId ?? null, run.exportLeaseOwner ?? null, run.exportLeaseExpiresAtMs ?? null,
+          run.finalArtifact ? JSON.stringify(run.finalArtifact) : null,
+          run.errorMessage ?? null,
+        ],
+      );
+      return (res.rowCount ?? 0) === 1;
+    });
+    if (!inserted) throw new Error(`RUN_ALREADY_EXISTS: ${runId}`);
+    return run;
+  }
+
+  async saveStageCheckpoint(
+    runId: string,
+    stage: Exclude<ProductionPipelineStage, 'approved' | 'cancelled'>,
+    updatedIr: ProductionIr,
+    actor = 'pipeline',
+    notes?: string,
+  ): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      run.ir = JSON.parse(JSON.stringify(updatedIr)) as ProductionIr;
+      run.revisionHash = computeIrSnapshotHash(run.ir);
+      run.stage = stage;
+      return this.audit(run, actor, `checkpoint:${stage}`, notes);
+    });
+  }
+
+  async markSceneCompleted(
+    runId: string,
+    sceneId: string,
+    artifactHash: string,
+    actor = 'worker',
+    artifactUri?: string,
+    artifactByteLength?: number,
+  ): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      const existing = run.sceneCheckpoints[sceneId];
+      if (!existing) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+      if (existing.status === 'completed') {
+        const sameArtifact = existing.artifactHash === artifactHash &&
+          (existing.artifactUri ?? '') === (artifactUri ?? '') &&
+          (existing.artifactByteLength ?? null) === (Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? artifactByteLength : null);
+        if (sameArtifact) return run;
+        throw new Error(`SCENE_ARTIFACT_ALREADY_CHECKPOINTED: ${sceneId}`);
+      }
+      run.sceneCheckpoints[sceneId] = {
+        sceneId,
+        status: 'completed',
+        artifactHash,
+        ...(artifactUri ? { artifactUri } : {}),
+        ...(Number.isSafeInteger(artifactByteLength) && artifactByteLength! > 0 ? { artifactByteLength } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      const checkpoints = Object.values(run.sceneCheckpoints);
+      if (checkpoints.length > 0 && checkpoints.every(scene => scene.status === 'completed')) {
+        run.stage = 'scenes-rendered';
+      }
+      return this.audit(run, actor, `scene-completed:${sceneId}`);
+    });
+  }
+
+  async saveSceneQaReport(runId: string, sceneId: string, report: QaReviewReport, actor = 'scene-qa-worker'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      if (!run.sceneCheckpoints[sceneId]) throw new Error(`SCENE_NOT_FOUND: ${sceneId}`);
+      run.sceneQaReports ??= {};
+      run.sceneQaReports[sceneId] = JSON.parse(JSON.stringify(report)) as QaReviewReport;
+      return this.audit(run, actor, `scene-qa-reviewed:${sceneId}`, `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    });
+  }
+
+  async saveQaReport(runId: string, report: QaReviewReport, actor = 'independent-qa'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      run.qaReport = JSON.parse(JSON.stringify(report)) as QaReviewReport;
+      return this.audit(run, actor, 'independent-qa-reviewed', `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    });
+  }
+
+  async claimFinalExport(runId: string, workerId: string, leaseDurationMs = 120_000): Promise<boolean> {
+    let claimed = false;
+    await this.mutate(runId, run => {
+      claimed = false;
+      const now = Date.now();
+      if (run.approved || run.cancelled || run.stage === 'failed' || run.exportJobId || run.finalArtifact) return run;
+      if (run.exportLeaseOwner && (run.exportLeaseExpiresAtMs ?? 0) > now && run.exportLeaseOwner !== workerId) return run;
+      run.exportLeaseOwner = workerId;
+      run.exportLeaseExpiresAtMs = now + Math.max(15_000, leaseDurationMs);
+      claimed = true;
+      return this.audit(run, workerId, 'final-export-lease-claimed', `expiresAtMs=${run.exportLeaseExpiresAtMs}`);
+    });
+    return claimed;
+  }
+
+  async renewFinalExportLease(runId: string, workerId: string, leaseDurationMs = 120_000): Promise<boolean> {
+    let renewed = false;
+    await this.mutate(runId, run => {
+      renewed = false;
+      const now = Date.now();
+      if (run.exportLeaseOwner !== workerId || (run.exportLeaseExpiresAtMs ?? 0) <= now || run.exportJobId || run.finalArtifact || run.cancelled || run.stage === 'failed') return run;
+      run.exportLeaseExpiresAtMs = now + Math.max(15_000, leaseDurationMs);
+      renewed = true;
+      return run;
+    });
+    return renewed;
+  }
+
+  async releaseFinalExportLease(runId: string, workerId: string): Promise<boolean> {
+    let released = false;
+    await this.mutate(runId, run => {
+      released = false;
+      if (run.exportLeaseOwner !== workerId || run.exportJobId || run.cancelled || run.stage === 'failed') return run;
+      delete run.exportLeaseOwner;
+      delete run.exportLeaseExpiresAtMs;
+      released = true;
+      return this.audit(run, workerId, 'final-export-lease-released');
+    });
+    return released;
+  }
+
+  async attachExportJob(runId: string, exportJobId: string, actor = 'production-orchestrator', workerId?: string): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled || run.stage === 'failed') throw new Error('RUN_NOT_ACTIVE');
+      if (run.exportJobId && run.exportJobId !== exportJobId) throw new Error('FINAL_EXPORT_JOB_ALREADY_ATTACHED');
+      if (run.exportLeaseOwner && run.exportLeaseOwner !== workerId) throw new Error('FINAL_EXPORT_LEASE_NOT_OWNED');
+      run.exportJobId = exportJobId;
+      delete run.exportLeaseOwner;
+      delete run.exportLeaseExpiresAtMs;
+      run.stage = 'qa-reviewed';
+      return this.audit(run, actor, 'final-audio-aware-export-queued', `exportJobId=${exportJobId}`);
+    });
+  }
+
+  async recordFinalArtifact(runId: string, artifact: ProductionFinalArtifact, actor = 'export-worker'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled || run.stage === 'failed') throw new Error('RUN_NOT_ACTIVE');
+      if (run.finalArtifact) {
+        if (run.finalArtifact.exportId === artifact.exportId && run.finalArtifact.sha256 === artifact.sha256) return run;
+        throw new Error('FINAL_ARTIFACT_ALREADY_RECORDED');
+      }
+      if (!run.qaReport?.passed) throw new Error('FINAL_ARTIFACT_REQUIRES_PASSED_QA');
+      run.finalArtifact = JSON.parse(JSON.stringify(artifact)) as ProductionFinalArtifact;
+      run.stage = 'awaiting-approval';
+      return this.audit(run, actor, 'final-r2-artifact-persisted', `exportId=${artifact.exportId}; sha256=${artifact.sha256}`);
+    });
+  }
+
+  async failRun(runId: string, message: string, actor = 'production-orchestrator'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      run.stage = 'failed';
+      run.errorMessage = sanitizeProductionFailureMessage(message);
+      return this.audit(run, actor, 'run-failed', run.errorMessage);
+    });
+  }
+
+  async requestPartialSceneRerender(runId: string, sceneIds: string[], reason: string, actor = 'reviewer'): Promise<string[]> {
+    let invalidated: string[] = [];
+    await this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      const now = new Date().toISOString();
+      invalidated = [];
+      for (const id of sceneIds) {
+        if (run.sceneCheckpoints[id]) {
+          run.sceneCheckpoints[id] = { sceneId: id, status: 'invalidated', updatedAt: now };
+          invalidated.push(id);
+        }
+      }
+      run.stage = 'assets-resolved';
+      return this.audit(run, actor, 'partial-rerender-requested', `${reason} (scenes: ${invalidated.join(', ')})`);
+    });
+    return invalidated;
+  }
+
+  async getScenesPendingRender(runId: string): Promise<string[]> {
+    const run = await this.getRun(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    return Object.values(run.sceneCheckpoints)
+      .filter(scene => scene.status !== 'completed')
+      .map(scene => scene.sceneId);
+  }
+
+  async listRunsPendingFinalExport(): Promise<ProductionRunRecord[]> {
+    await ensurePostgresProductionSchema();
+    const res = await getPostgresPool().query<ProductionRunRow>(
+      `SELECT * FROM production_runs
+       WHERE cancelled = FALSE AND approved = FALSE AND final_artifact IS NULL
+         AND stage IN ('assets-resolved', 'scenes-rendered', 'audio-mixed', 'qa-reviewed')
+       ORDER BY updated_at ASC
+       LIMIT 25`,
+    );
+    const candidates = res.rows
+      .map(rowToStoredRun)
+      .filter(run =>
+        Object.values(run.sceneCheckpoints).length > 0 &&
+        Object.values(run.sceneCheckpoints).every(scene => scene.status === 'completed'),
+      );
+    return await Promise.all(candidates.map(run => this.hydrateRun(run)));
+  }
+
+  async cancelRun(runId: string, actor = 'user', reason = 'User requested cancellation'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      run.cancelled = true;
+      run.stage = 'cancelled';
+      delete run.exportLeaseOwner;
+      delete run.exportLeaseExpiresAtMs;
+      return this.audit(run, actor, 'run-cancelled', reason);
+    });
+  }
+
+  async approveRun(runId: string, reviewerId: string, notes?: string): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.cancelled) throw new Error('RUN_CANCELLED');
+      if (!run.finalArtifact || run.stage !== 'awaiting-approval' || !run.qaReport?.passed) {
+        throw new Error('PRODUCTION_ARTIFACT_NOT_READY_FOR_APPROVAL');
+      }
+      if (Object.values(run.sceneCheckpoints).some(scene => scene.status !== 'completed')) {
+        throw new Error('SCENES_NOT_COMPLETE');
+      }
+      run.approved = true;
+      run.stage = 'approved';
+      run.approvedBy = reviewerId;
+      run.approvedAt = new Date().toISOString();
+      run.ir.approvalState = {
+        status: 'approved',
+        approvedBy: reviewerId,
+        approvedAt: run.approvedAt,
+        lockedRevisionHash: run.revisionHash,
+      };
+      return this.audit(run, reviewerId, 'run-approved', notes);
+    });
+  }
+
+  private audit(run: ProductionRunRecord, actor: string, event: string, notes?: string): ProductionRunRecord {
+    run.history.push({
+      seq: run.history.length + 1,
+      timestamp: new Date().toISOString(),
+      actor,
+      event,
+      stage: run.stage,
+      revisionHash: run.revisionHash,
+      notes,
+    });
+    return run;
+  }
+
+  private async mutate(runId: string, update: (run: ProductionRunRecord) => ProductionRunRecord): Promise<ProductionRunRecord> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const current = await this.getRunRow(runId);
+      if (!current) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+      const hydrated = await this.hydrateRun(current.record);
+      const next = update(JSON.parse(JSON.stringify(hydrated)) as ProductionRunRecord);
+      const { irJson, irObjectKey, irStorageSha256 } = await this.prepareIrColumns(next);
+      const saved = await withTransaction(async client => {
+        const res = await client.query(
+          `UPDATE production_runs SET
+            stage = $1,
+            cancelled = $2,
+            revision_hash = $3,
+            approved = $4,
+            approved_by = $5,
+            approved_at = $6,
+            ir = $7::jsonb,
+            ir_object_key = $8,
+            ir_storage_sha256 = $9,
+            scene_checkpoints = $10::jsonb,
+            history = $11::jsonb,
+            qa_report = $12::jsonb,
+            scene_qa_reports = $13::jsonb,
+            export_job_id = $14,
+            export_lease_owner = $15,
+            export_lease_expires_at_ms = $16,
+            final_artifact = $17::jsonb,
+            error_message = $18,
+            version = version + 1,
+            updated_at = NOW()
+           WHERE run_id = $19 AND version = $20`,
+          [
+            next.stage,
+            next.cancelled,
+            next.revisionHash,
+            next.approved,
+            next.approvedBy ?? null,
+            next.approvedAt ?? null,
+            irJson,
+            irObjectKey,
+            irStorageSha256,
+            JSON.stringify(next.sceneCheckpoints),
+            JSON.stringify(next.history),
+            next.qaReport ? JSON.stringify(next.qaReport) : null,
+            next.sceneQaReports ? JSON.stringify(next.sceneQaReports) : null,
+            next.exportJobId ?? null,
+            next.exportLeaseOwner ?? null,
+            next.exportLeaseExpiresAtMs ?? null,
+            next.finalArtifact ? JSON.stringify(next.finalArtifact) : null,
+            next.errorMessage ?? null,
+            runId,
+            current.version,
+          ],
+        );
+        return (res.rowCount ?? 0) === 1;
+      });
+      if (saved) return next;
+    }
+    throw new Error('CHECKPOINT_CONCURRENT_MODIFICATION');
+  }
+}
+
+export async function persistPostgresIrArtifactMetadata(input: {
+  artifactId: string;
+  runId: string;
+  userId: string;
+  projectId: string;
+  objectKey: string;
+  sha256: string;
+  byteLength: number;
+  contentType: string;
+}): Promise<void> {
+  await withTransaction(async client => {
+    const existing = await client.query<{ sha256: string; object_key: string }>(
+      'SELECT sha256, object_key FROM production_artifacts WHERE artifact_id = $1',
+      [input.artifactId],
+    );
+    if (existing.rows[0]) {
+      if (existing.rows[0].sha256 !== input.sha256) {
+        throw new Error('PRODUCTION_IR_METADATA_CONFLICT');
+      }
+      return;
+    }
+    await client.query(
+      `INSERT INTO production_artifacts (
+        artifact_id, run_id, scene_id, artifact_kind, object_key, sha256,
+        byte_length, content_type, state, metadata
+      ) VALUES ($1, $2, NULL, 'ir', $3, $4, $5, $6, 'uploaded', $7::jsonb)
+      ON CONFLICT (artifact_id) DO NOTHING`,
+      [
+        input.artifactId,
+        input.runId,
+        input.objectKey,
+        input.sha256,
+        input.byteLength,
+        input.contentType,
+        JSON.stringify({ userId: input.userId, projectId: input.projectId }),
+      ],
+    );
+    const verify = await client.query<{ sha256: string }>(
+      'SELECT sha256 FROM production_artifacts WHERE artifact_id = $1',
+      [input.artifactId],
+    );
+    if (!verify.rows[0] || verify.rows[0].sha256 !== input.sha256) {
+      throw new Error('PRODUCTION_IR_METADATA_CONFLICT');
+    }
+  });
+}
+
+export async function recordPostgresSceneArtifactIntent(input: {
+  runId: string;
+  userId: string;
+  sceneId: string;
+  revisionHash: string;
+  objectKey: string;
+  sha256: string;
+  byteLength: number;
+}): Promise<string> {
+  const artifactId = createHash('sha256')
+    .update(`${input.runId}:${input.sceneId}:${input.revisionHash}:${input.sha256}`)
+    .digest('hex');
+  await withTransaction(async client => {
+    const existing = await client.query<{ sha256: string; object_key: string }>(
+      'SELECT sha256, object_key FROM production_artifacts WHERE artifact_id = $1',
+      [artifactId],
+    );
+    if (existing.rows[0]) {
+      if (existing.rows[0].sha256 !== input.sha256 || existing.rows[0].object_key !== input.objectKey) {
+        throw new Error('PRODUCTION_SCENE_ARTIFACT_CONFLICT');
+      }
+      return;
+    }
+    await client.query(
+      `INSERT INTO production_artifacts (
+        artifact_id, run_id, scene_id, artifact_kind, object_key, sha256,
+        byte_length, content_type, state, metadata
+      ) VALUES ($1, $2, $3, 'scene', $4, $5, $6, 'video/mp4', 'uploading', $7::jsonb)
+      ON CONFLICT (artifact_id) DO NOTHING`,
+      [
+        artifactId,
+        input.runId,
+        input.sceneId,
+        input.objectKey,
+        input.sha256,
+        input.byteLength,
+        JSON.stringify({ userId: input.userId, revisionHash: input.revisionHash }),
+      ],
+    );
+    const verify = await client.query<{ sha256: string; object_key: string }>(
+      'SELECT sha256, object_key FROM production_artifacts WHERE artifact_id = $1',
+      [artifactId],
+    );
+    if (!verify.rows[0] || verify.rows[0].sha256 !== input.sha256 || verify.rows[0].object_key !== input.objectKey) {
+      throw new Error('PRODUCTION_SCENE_ARTIFACT_CONFLICT');
+    }
+  });
+  return artifactId;
+}
+
+export async function markPostgresSceneArtifactUploaded(input: {
+  artifactId: string;
+  objectKey: string;
+  sha256: string;
+}): Promise<void> {
+  await withTransaction(async client => {
+    const current = await client.query<{ sha256: string; object_key: string; state: string }>(
+      'SELECT sha256, object_key, state FROM production_artifacts WHERE artifact_id = $1 FOR UPDATE',
+      [input.artifactId],
+    );
+    if (!current.rows[0] || current.rows[0].sha256 !== input.sha256 || current.rows[0].object_key !== input.objectKey) {
+      throw new Error('PRODUCTION_SCENE_ARTIFACT_INTENT_MISSING');
+    }
+    if (current.rows[0].state !== 'uploaded' && current.rows[0].state !== 'verified') {
+      await client.query(
+        `UPDATE production_artifacts SET state = 'uploaded', updated_at = NOW() WHERE artifact_id = $1`,
+        [input.artifactId],
+      );
+    }
+  });
+}
+
+export async function listPostgresSceneArtifactsForReconciliation(limit = 100): Promise<Array<{
+  artifactId: string;
+  runId: string;
+  sceneId: string;
+  objectKey: string;
+  sha256: string;
+  state: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}>> {
+  await ensurePostgresProductionSchema();
+  const res = await getPostgresPool().query<{
+    artifact_id: string;
+    run_id: string;
+    scene_id: string;
+    object_key: string;
+    sha256: string;
+    state: string;
+    metadata: Record<string, unknown> | null;
+    created_at: Date | string;
+  }>(
+    `SELECT artifact_id, run_id, scene_id, object_key, sha256, state, metadata, created_at
+     FROM production_artifacts
+     WHERE artifact_kind = 'scene' AND state IN ('uploading', 'uploaded')
+     ORDER BY created_at ASC
+     LIMIT $1`,
+    [Math.max(1, Math.min(200, limit))],
+  );
+  return res.rows.map(row => ({
+    artifactId: row.artifact_id,
+    runId: row.run_id,
+    sceneId: row.scene_id,
+    objectKey: row.object_key,
+    sha256: row.sha256,
+    state: row.state,
+    metadata: row.metadata ?? {},
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+  }));
+}
+
+export async function markPostgresSceneArtifactOrphanCandidate(artifactId: string, orphanedAtIso: string): Promise<boolean> {
+  return withTransaction(async client => {
+    const res = await client.query(
+      `UPDATE production_artifacts
+       SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('reconcileState', 'orphan-candidate', 'orphanedAt', $2::text),
+           updated_at = NOW()
+       WHERE artifact_id = $1`,
+      [artifactId, orphanedAtIso],
+    );
+    return (res.rowCount ?? 0) === 1;
+  });
+}
+
+/**
+ * Atomic per-user rolling-window rate limit backed by PostgreSQL (`api_rate_limits`).
+ * Uses row-level locking (`SELECT ... FOR UPDATE`) inside a transaction so concurrent
+ * instances cannot exceed the configured limit.
+ */
+export async function consumePostgresRateLimit(
+  uid: string,
+  scope: string,
+  limit: number,
+  windowMs: number,
+  now = Date.now(),
+): Promise<boolean> {
+  const rateKey = `${uid}:${scope}`;
+  const cutoff = now - windowMs;
+  return withTransaction(async client => {
+    await client.query(
+      `INSERT INTO api_rate_limits (rate_key, timestamps, updated_at_ms)
+       VALUES ($1, '[]'::jsonb, $2)
+       ON CONFLICT (rate_key) DO NOTHING`,
+      [rateKey, now],
+    );
+    const current = await client.query<{ timestamps: unknown }>(
+      'SELECT timestamps FROM api_rate_limits WHERE rate_key = $1 FOR UPDATE',
+      [rateKey],
+    );
+    const raw = Array.isArray(current.rows[0]?.timestamps) ? current.rows[0].timestamps : [];
+    const recent = raw
+      .map(value => Number(value))
+      .filter(ts => Number.isSafeInteger(ts) && ts > cutoff && ts <= now);
+    if (recent.length >= limit) {
+      await client.query(
+        'UPDATE api_rate_limits SET timestamps = $1::jsonb, updated_at_ms = $2 WHERE rate_key = $3',
+        [JSON.stringify(recent), now, rateKey],
+      );
+      return false;
+    }
+    recent.push(now);
+    await client.query(
+      'UPDATE api_rate_limits SET timestamps = $1::jsonb, updated_at_ms = $2 WHERE rate_key = $3',
+      [JSON.stringify(recent), now, rateKey],
+    );
+    return true;
+  });
 }

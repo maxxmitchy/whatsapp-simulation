@@ -74,7 +74,7 @@ import { ProductionIrSchema } from '../src/lib/motion/engine/productionIr';
 import { DistributedProductionCoordinator } from './scalability/distributedJobCoordinator';
 import { createProductionOrchestrator, startProductionWorkerLoop, type ProductionOrchestrator } from './autonomous/productionOrchestrator';
 import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
-import { resolveFirestoreProjectId } from './productionReadiness';
+import { resolveFirestoreProjectId, shouldUsePostgresProductionStore } from './productionReadiness';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -380,13 +380,13 @@ function formatMotionAiError(error: unknown): { status: number; code: string; me
 // reference images, storyboards, or MotionProject JSON succeed within a 4 MB cap.
 const ttsOrchestrator = new TtsOrchestrator();
 const generativeModelRouter = new GenerativeModelRouter();
-const distributedProductionCoordinator = new DistributedProductionCoordinator();
 let productionOrchestrator: ProductionOrchestrator | null = null;
 let productionWorkerStarted = false;
 function getProductionOrchestrator(): ProductionOrchestrator | null {
   if (productionOrchestrator) return productionOrchestrator;
   try {
-    productionOrchestrator = createProductionOrchestrator(distributedProductionCoordinator);
+    const coordinator = new DistributedProductionCoordinator();
+    productionOrchestrator = createProductionOrchestrator(coordinator);
     return productionOrchestrator;
   } catch (error) {
     if (process.env.NODE_ENV === 'production') throw error;
@@ -460,8 +460,9 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
 
 app.get('/api/creative/production/jobs', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
+    const usePostgres = shouldUsePostgresProductionStore();
     const { isSubsystemCoolingDown, getSubsystemCooldownRemainingMs, recordFirestoreSuccess } = await import('./firestoreQuotaGuard');
-    if (isSubsystemCoolingDown('production-history')) {
+    if (!usePostgres && isSubsystemCoolingDown('production-history')) {
       const retryAfterSec = Math.max(5, Math.ceil(getSubsystemCooldownRemainingMs('production-history') / 1000));
       res.setHeader('Retry-After', String(retryAfterSec));
       res.status(429).json({

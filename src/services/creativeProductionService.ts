@@ -193,11 +193,17 @@ export async function getFirestoreDiagnostics(token: string): Promise<FirestoreD
 export interface ProductionReadinessStatus {
   ready: boolean;
   nodeEnv: string;
+  database?: {
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
+    configured: boolean;
+    source: 'database-url' | 'postgres' | 'emulator' | 'service-account-json' | 'credentials-file' | 'cloud-run-adc' | 'missing';
+    missingEnvVars: string[];
+  };
   firestore: {
     configured: boolean;
-    backend: 'firestore' | 'memory' | 'unconfigured';
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
     projectIdConfigured: boolean;
-    credentialsSource: 'emulator' | 'service-account-json' | 'credentials-file' | 'cloud-run-adc' | 'missing';
+    credentialsSource: 'postgres' | 'emulator' | 'service-account-json' | 'credentials-file' | 'cloud-run-adc' | 'missing';
     missingEnvVars: string[];
   };
   r2: {
@@ -224,6 +230,11 @@ export interface ProductionConnectivityVerificationResult {
   ok: boolean;
   checkedAt: string;
   readiness: ProductionReadinessStatus;
+  database?: {
+    backend: 'postgres' | 'firestore' | 'memory' | 'unconfigured';
+    ok: boolean;
+    detail: string;
+  };
   firestore: { ok: boolean; detail: string };
   r2: {
     ok: boolean;

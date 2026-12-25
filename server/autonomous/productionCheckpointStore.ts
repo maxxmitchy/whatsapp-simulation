@@ -5,7 +5,10 @@ import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS
 import { sanitizeProductionFailureMessage } from './productionObservability';
 import { inspectR2Object, readR2Object, uploadR2Object } from '../r2';
 import { isR2Configured } from '../exportJobs';
-import { shouldUseFirestoreProductionStore } from '../productionReadiness';
+import { shouldUseFirestoreProductionStore, shouldUsePostgresProductionStore } from '../productionReadiness';
+import { PostgresProductionCheckpointStore } from '../postgresStore';
+
+export { PostgresProductionCheckpointStore };
 
 export type ProductionPipelineStage =
   | 'brief-compiled'
@@ -632,13 +635,20 @@ export class FirestoreProductionCheckpointStore {
  */
 export function createProductionCheckpointStore():
   | ProductionCheckpointStore
-  | FirestoreProductionCheckpointStore {
+  | FirestoreProductionCheckpointStore
+  | PostgresProductionCheckpointStore {
   const explicit = process.env.PRODUCTION_CHECKPOINT_BACKEND?.trim().toLowerCase();
+  if (explicit === 'postgres') {
+    return new PostgresProductionCheckpointStore();
+  }
   if (explicit === 'memory') {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('IN_MEMORY_PRODUCTION_CHECKPOINTS_FORBIDDEN');
     }
     return new ProductionCheckpointStore();
+  }
+  if (shouldUsePostgresProductionStore()) {
+    return new PostgresProductionCheckpointStore();
   }
   if (shouldUseFirestoreProductionStore()) {
     return new FirestoreProductionCheckpointStore();

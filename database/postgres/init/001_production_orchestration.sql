@@ -105,3 +105,10 @@ CREATE TABLE IF NOT EXISTS production_events (
 );
 CREATE INDEX IF NOT EXISTS production_events_aggregate_idx
   ON production_events (aggregate_type, aggregate_id, event_id);
+
+CREATE TABLE IF NOT EXISTS api_rate_limits (
+  rate_key TEXT PRIMARY KEY,
+  timestamps JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at_ms BIGINT NOT NULL
+);
+

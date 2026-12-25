@@ -1,4 +1,5 @@
-import { createFirestoreGoogleAuth, resolveFirestoreProjectId } from './productionReadiness';
+import { createFirestoreGoogleAuth, resolveFirestoreProjectId, shouldUsePostgresProductionStore } from './productionReadiness';
+import { consumePostgresRateLimit } from './postgresStore';
 
 type FirestoreDocument = {
   name: string;
@@ -197,6 +198,13 @@ export async function consumeRateLimit(
   }
   if (isInMemoryRateLimitTestAdapter()) {
     return consumeRateLimitInMemoryTest(uid, scope, limit, windowMs, now);
+  }
+  const explicitRateLimitBackend = process.env.RATE_LIMIT_BACKEND?.trim().toLowerCase();
+  if (
+    explicitRateLimitBackend === 'postgres' ||
+    (explicitRateLimitBackend !== 'firestore' && shouldUsePostgresProductionStore())
+  ) {
+    return consumePostgresRateLimit(uid, scope, limit, windowMs, now);
   }
   const path = rateLimitPath(uid, scope);
   if (isRateLimitEmulatorTest()) {

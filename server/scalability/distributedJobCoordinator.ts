@@ -10,7 +10,7 @@ import {
   fsSaveServerRecordCAS,
   shouldUseFirestoreExportStore,
 } from '../exportFirestoreStore';
-import { shouldUseFirestoreProductionStore } from '../productionReadiness';
+import { shouldUseFirestoreProductionStore, shouldUsePostgresProductionStore } from '../productionReadiness';
 import { PostgresCasStore } from '../postgresStore';
 
 export type DistributedTaskStatus =
@@ -263,12 +263,13 @@ export function createDefaultCasStore(): CasBackingStore {
     if (process.env.NODE_ENV === 'production') throw new Error('IN_MEMORY_PRODUCTION_COORDINATOR_FORBIDDEN');
     return new FirestoreCompatibleCasStore();
   }
+  if (shouldUsePostgresProductionStore()) return new PostgresCasStore();
   if (shouldUseFirestoreExportStore() || shouldUseFirestoreProductionStore()) return new FirestoreCasStore();
   if (process.env.NODE_ENV === 'production' || process.env.PRODUCTION_COORDINATOR_BACKEND === 'firestore') {
     throw new Error('FIRESTORE_PRODUCTION_COORDINATOR_REQUIRED');
   }
   // Local/test runtimes may use the deterministic in-memory CAS adapter.
-  // Production always requires Firestore regardless of the memory override.
+  // Production always requires PostgreSQL or Firestore regardless of the memory override.
   return new FirestoreCompatibleCasStore();
 }
 
