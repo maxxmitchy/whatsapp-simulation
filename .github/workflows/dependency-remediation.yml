@@ -73,6 +73,8 @@ jobs:
             if ! git diff --cached --quiet; then
               git commit --amend --no-edit
             fi
+            # npm run build regenerates this tracked local asset ledger; it is not a dependency change.
+            git restore --worktree -- public/assets/motion/attribution-ledger.json
             git fetch origin main
             git rebase origin/main
             git push origin HEAD:main
