@@ -424,6 +424,7 @@ const productionJobSchema = z.object({
   ir: z.unknown(),
   idempotencyKey: z.string().trim().min(8).max(120),
   maxAttemptsPerScene: z.number().int().min(1).max(5).optional(),
+  renderProfile: z.enum(['production', 'balanced', 'preview', 'benchmark']).optional(),
 });
 
 app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ limit: '4mb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -449,11 +450,12 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
     const result = await orchestrator.submitProductionJob({
       userId: req.userId!, ir: ir.data, idempotencyKey: parsed.data.idempotencyKey,
       maxAttemptsPerScene: parsed.data.maxAttemptsPerScene,
+      renderProfile: parsed.data.renderProfile,
     });
     res.status(202).json(result);
   } catch (error) {
     const err = error as Error & { code?: string };
-    const invalid = /INVALID_PRODUCTION_IR|PRODUCTION_IR_QA_FAILED|PRODUCTION_IDEMPOTENCY_CONTENT_CONFLICT/.test(err.message);
+    const invalid = /INVALID_PRODUCTION_IR|PRODUCTION_IR_QA_FAILED|PRODUCTION_IDEMPOTENCY_CONTENT_CONFLICT|INVALID_RENDER_PROFILE|RENDER_PROFILE_NOT_ALLOWED_FOR_PRODUCTION_JOB/.test(err.message);
     res.status(invalid ? 422 : 503).json({ error: err.code ?? 'PRODUCTION_SUBMISSION_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
 });
@@ -638,6 +640,102 @@ app.get('/api/creative/production/last-broadcast/previews/:shotId', async (req: 
   res.setHeader('Content-Type', resolved.mimeType);
   res.setHeader('Cache-Control', 'public, max-age=300');
   res.status(200).send(resolved.buffer);
+});
+
+app.get('/api/creative/production/render-profiles', async (_req: Request, res: Response): Promise<void> => {
+  const { DEFAULT_PRODUCTION_RENDER_PROFILE, listRenderProfiles } = await import('./autonomous/renderProfiles');
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({
+    defaultProfile: DEFAULT_PRODUCTION_RENDER_PROFILE,
+    profiles: listRenderProfiles(),
+  });
+});
+
+app.get('/api/creative/production/last-broadcast/benchmarks', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const shotIdRaw = typeof req.query.shotId === 'string' ? req.query.shotId.trim() : undefined;
+    if (shotIdRaw && !/^[0-9]{2}_[A-Z0-9_]{3,40}$/.test(shotIdRaw)) {
+      res.status(400).json({ error: 'INVALID_SHOT_ID' });
+      return;
+    }
+    const requestedLimit = Number(req.query.limit ?? 10);
+    const limit = Number.isFinite(requestedLimit) ? Math.max(1, Math.min(25, Math.floor(requestedLimit))) : 10;
+    const { isPostgresDatabaseConfigured } = await import('./productionReadiness');
+    if (!isPostgresDatabaseConfigured()) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({ benchmarks: [], postgresConfigured: false });
+      return;
+    }
+    const { listPostgresBenchmarkReports } = await import('./postgresStore');
+    const benchmarks = await listPostgresBenchmarkReports(shotIdRaw, limit);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ benchmarks, postgresConfigured: true });
+  } catch (error) {
+    const err = error as Error;
+    res.status(503).json({
+      error: 'LAST_BROADCAST_BENCHMARK_LIST_FAILED',
+      message: sanitizeProductionFailureMessage(err.message),
+    });
+  }
+});
+
+const lastBroadcastBenchmarkRequestSchema = z.object({
+  shotId: z.string().trim().regex(/^[0-9]{2}_[A-Z0-9_]{3,40}$/).optional(),
+  profiles: z.array(z.enum(['production', 'balanced', 'preview'])).min(1).max(3).optional(),
+  uploadToR2: z.boolean().optional(),
+});
+
+app.post('/api/creative/production/last-broadcast/benchmarks', requireFirebaseUser, express.json({ limit: '16kb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = lastBroadcastBenchmarkRequestSchema.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    res.status(400).json({ error: 'INVALID_BENCHMARK_REQUEST', message: parsed.error.issues[0]?.message ?? 'Invalid benchmark parameters.' });
+    return;
+  }
+  try {
+    const allowed = await consumeRateLimit(req.userId!, 'generation', 6, 60 * 60_000);
+    if (!allowed) {
+      res.status(429).json({ error: 'BENCHMARK_RATE_LIMITED', message: 'Too many benchmark requests recently.' });
+      return;
+    }
+    const [{ getLastBroadcastRuntimeCapabilities }, { runIsolatedBlenderRenderBenchmark }] = await Promise.all([
+      import('./autonomous/hostedBlenderSceneRenderer'),
+      import('./autonomous/blenderRenderBenchmark'),
+    ]);
+    const runtime = await getLastBroadcastRuntimeCapabilities();
+    const shotId = parsed.data.shotId ?? '01_CITY_DAWN';
+    const missing: string[] = [];
+    if (!runtime.r2Configured) missing.push('Cloudflare R2 credentials');
+    if (!runtime.blenderAvailable) missing.push('Blender 5.2.5 LTS binary (BLENDER_BINARY)');
+    if (missing.length > 0) {
+      res.status(503).json({
+        error: 'BLENDER_BENCHMARK_PREREQUISITES_MISSING',
+        missing,
+        runtime,
+        operatorCommand: `npm run benchmark:last-broadcast -- --shot ${shotId} --profiles production,balanced --upload-r2`,
+        message: `Isolated multi-frame benchmark requires ${missing.join(' and ')}. Run "npm run benchmark:last-broadcast -- --shot ${shotId} --profiles production,balanced --upload-r2" on the Blender 5.2.5 worker host so active production tasks remain untouched.`,
+      });
+      return;
+    }
+    const report = await runIsolatedBlenderRenderBenchmark({
+      shotId,
+      profiles: parsed.data.profiles ?? ['production', 'balanced'],
+      uploadReportToR2: parsed.data.uploadToR2 ?? true,
+    });
+    const { isPostgresDatabaseConfigured } = await import('./productionReadiness');
+    if (isPostgresDatabaseConfigured()) {
+      const { savePostgresBenchmarkReport } = await import('./postgresStore');
+      await savePostgresBenchmarkReport(report, req.userId).catch(() => undefined);
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ report });
+  } catch (error) {
+    const err = error as Error;
+    const isNotFound = /BENCHMARK_SHOT_NOT_FOUND/.test(err.message);
+    res.status(isNotFound ? 404 : 503).json({
+      error: isNotFound ? 'BENCHMARK_SHOT_NOT_FOUND' : 'LAST_BROADCAST_BENCHMARK_FAILED',
+      message: sanitizeProductionFailureMessage(err.message),
+    });
+  }
 });
 
 app.post('/api/creative/production/jobs/:jobId/cancel', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {

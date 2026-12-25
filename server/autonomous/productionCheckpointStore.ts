@@ -11,6 +11,8 @@ import {
   shouldUseFirestoreProductionStore,
 } from '../productionReadiness';
 import { PostgresProductionCheckpointStore } from '../postgresStore';
+import type { RenderFailureClass, RenderProfileId, SceneRenderTelemetrySnapshot } from './renderProfiles';
+import type { ShotRenderManifest } from './frameCheckpointStore';
 
 export { PostgresProductionCheckpointStore };
 
@@ -80,6 +82,11 @@ export interface ProductionRunRecord {
   exportLeaseExpiresAtMs?: number;
   finalArtifact?: ProductionFinalArtifact;
   errorMessage?: string;
+  renderProfile?: RenderProfileId;
+  renderProfileHash?: string;
+  frameTelemetry?: Record<string, SceneRenderTelemetrySnapshot>;
+  shotManifests?: Record<string, ShotRenderManifest>;
+  lastFailureClass?: RenderFailureClass;
 }
 
 /** In-memory checkpoint store retained strictly for unit tests and local development. */
@@ -235,6 +242,39 @@ export class ProductionCheckpointStore {
     if (run.cancelled) throw new Error('RUN_CANCELLED');
     run.qaReport = JSON.parse(JSON.stringify(report)) as QaReviewReport;
     this.appendHistory(run, actor, 'independent-qa-reviewed', `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    return this.getRun(runId)!;
+  }
+
+  saveRenderProfile(runId: string, profileId: RenderProfileId, profileHash: string, actor = 'orchestrator'): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    this.assertMutable(run, 'saveRenderProfile');
+    if (run.renderProfile && (run.renderProfile !== profileId || (run.renderProfileHash && run.renderProfileHash !== profileHash))) {
+      throw new Error(`RENDER_PROFILE_IMMUTABLE_CONFLICT: run ${runId} already locked to ${run.renderProfile}`);
+    }
+    run.renderProfile = profileId;
+    run.renderProfileHash = profileHash;
+    this.appendHistory(run, actor, 'render-profile-locked', `profile=${profileId}; hash=${profileHash.slice(0, 16)}`);
+    return this.getRun(runId)!;
+  }
+
+  saveSceneTelemetry(runId: string, sceneId: string, telemetry: SceneRenderTelemetrySnapshot, manifest?: ShotRenderManifest): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    if (run.approved) return this.getRun(runId)!;
+    run.frameTelemetry ??= {};
+    run.frameTelemetry[sceneId] = JSON.parse(JSON.stringify(telemetry)) as SceneRenderTelemetrySnapshot;
+    if (manifest) {
+      run.shotManifests ??= {};
+      run.shotManifests[sceneId] = JSON.parse(JSON.stringify(manifest)) as ShotRenderManifest;
+    }
+    return this.getRun(runId)!;
+  }
+
+  recordFailureClass(runId: string, failureClass: RenderFailureClass): ProductionRunRecord {
+    const run = this.runs.get(runId);
+    if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+    run.lastFailureClass = failureClass;
     return this.getRun(runId)!;
   }
 
@@ -498,6 +538,36 @@ export class FirestoreProductionCheckpointStore {
       if (run.cancelled) throw new Error('RUN_CANCELLED');
       run.qaReport = JSON.parse(JSON.stringify(report)) as QaReviewReport;
       return this.audit(run, actor, 'independent-qa-reviewed', `passed=${report.passed}; score=${report.score}; issues=${report.issues.length}`);
+    });
+  }
+  async saveRenderProfile(runId: string, profileId: RenderProfileId, profileHash: string, actor = 'orchestrator'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.renderProfile && (run.renderProfile !== profileId || (run.renderProfileHash && run.renderProfileHash !== profileHash))) {
+        throw new Error(`RENDER_PROFILE_IMMUTABLE_CONFLICT: run ${runId} already locked to ${run.renderProfile}`);
+      }
+      run.renderProfile = profileId;
+      run.renderProfileHash = profileHash;
+      return this.audit(run, actor, 'render-profile-locked', `profile=${profileId}; hash=${profileHash.slice(0, 16)}`);
+    });
+  }
+  async saveSceneTelemetry(runId: string, sceneId: string, telemetry: SceneRenderTelemetrySnapshot, manifest?: ShotRenderManifest): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) return run;
+      run.frameTelemetry ??= {};
+      run.frameTelemetry[sceneId] = JSON.parse(JSON.stringify(telemetry)) as SceneRenderTelemetrySnapshot;
+      if (manifest) {
+        run.shotManifests ??= {};
+        run.shotManifests[sceneId] = JSON.parse(JSON.stringify(manifest)) as ShotRenderManifest;
+      }
+      return run;
+    });
+  }
+  async recordFailureClass(runId: string, failureClass: RenderFailureClass): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) return run;
+      run.lastFailureClass = failureClass;
+      return run;
     });
   }
   async claimFinalExport(runId: string, workerId: string, leaseDurationMs = 120_000): Promise<boolean> {

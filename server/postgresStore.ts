@@ -17,6 +17,9 @@ import { sanitizeProductionFailureMessage } from './autonomous/productionObserva
 import { ProductionIrSchema, type ProductionIr } from '../src/lib/motion/engine/productionIr';
 import { inspectR2Object, readR2Object, uploadR2Object } from './r2';
 import { isR2Configured } from './exportJobs';
+import type { RenderFailureClass, RenderProfileId, SceneRenderTelemetrySnapshot } from './autonomous/renderProfiles';
+import type { DurableFrameCheckpoint, FrameCheckpointDbAdapter, ShotRenderManifest } from './autonomous/frameCheckpointStore';
+import type { IsolatedRenderBenchmarkReport } from './autonomous/blenderRenderBenchmark';
 
 export interface PostgresQueryResult<T = Record<string, unknown>> {
   rows: T[];
@@ -213,6 +216,69 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
   timestamps JSONB NOT NULL DEFAULT '[]'::jsonb,
   updated_at_ms BIGINT NOT NULL
 );
+
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS render_profile TEXT;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS render_profile_hash TEXT;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS frame_telemetry JSONB;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS shot_manifests JSONB;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS last_failure_class TEXT;
+
+CREATE TABLE IF NOT EXISTS production_frame_checkpoints (
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  frame_number INTEGER NOT NULL CHECK (frame_number >= 1),
+  sha256 TEXT NOT NULL,
+  byte_length BIGINT NOT NULL CHECK (byte_length > 0),
+  width INTEGER NOT NULL CHECK (width > 0),
+  height INTEGER NOT NULL CHECK (height > 0),
+  r2_object_key TEXT NOT NULL,
+  wall_duration_ms INTEGER NOT NULL DEFAULT 0,
+  cpu_duration_ms INTEGER NOT NULL DEFAULT 0,
+  rss_mb DOUBLE PRECISION,
+  worker_id TEXT NOT NULL,
+  attempt INTEGER NOT NULL DEFAULT 1,
+  verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (run_id, scene_id, revision_hash, profile_hash, frame_number)
+);
+CREATE INDEX IF NOT EXISTS production_frame_checkpoints_scope_idx
+  ON production_frame_checkpoints (run_id, scene_id, revision_hash, profile_hash, frame_number);
+
+CREATE TABLE IF NOT EXISTS production_shot_manifests (
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  manifest JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (run_id, scene_id, revision_hash, profile_hash)
+);
+
+CREATE TABLE IF NOT EXISTS production_render_telemetry (
+  telemetry_id BIGSERIAL PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  snapshot JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_render_telemetry_run_idx
+  ON production_render_telemetry (run_id, scene_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS production_benchmarks (
+  benchmark_id TEXT PRIMARY KEY,
+  user_id TEXT,
+  shot_id TEXT NOT NULL,
+  source_revision INTEGER NOT NULL,
+  source_sha256 TEXT NOT NULL,
+  report JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_benchmarks_created_idx
+  ON production_benchmarks (shot_id, created_at DESC);
 `;
 
 export async function ensurePostgresProductionSchema(): Promise<void> {
@@ -526,6 +592,11 @@ interface ProductionRunRow {
   export_lease_expires_at_ms: string | number | null;
   final_artifact: ProductionFinalArtifact | null;
   error_message: string | null;
+  render_profile?: RenderProfileId | null;
+  render_profile_hash?: string | null;
+  frame_telemetry?: Record<string, SceneRenderTelemetrySnapshot> | null;
+  shot_manifests?: Record<string, ShotRenderManifest> | null;
+  last_failure_class?: RenderFailureClass | null;
   version: number;
 }
 
@@ -539,6 +610,8 @@ function rowToStoredRun(row: ProductionRunRow): ProductionRunRecord {
   const parsedQaReport = parsePgJson<QaReviewReport>(row.qa_report);
   const parsedSceneQaReports = parsePgJson<Record<string, QaReviewReport>>(row.scene_qa_reports);
   const parsedFinalArtifact = parsePgJson<ProductionFinalArtifact>(row.final_artifact);
+  const parsedFrameTelemetry = parsePgJson<Record<string, SceneRenderTelemetrySnapshot>>(row.frame_telemetry);
+  const parsedShotManifests = parsePgJson<Record<string, ShotRenderManifest>>(row.shot_manifests);
   return {
     runId: row.run_id,
     ...(row.owner_user_id ? { ownerUserId: row.owner_user_id } : {}),
@@ -561,6 +634,11 @@ function rowToStoredRun(row: ProductionRunRow): ProductionRunRecord {
     ...(typeof leaseExpires === 'number' && Number.isFinite(leaseExpires) ? { exportLeaseExpiresAtMs: leaseExpires } : {}),
     ...(parsedFinalArtifact ? { finalArtifact: parsedFinalArtifact } : {}),
     ...(row.error_message ? { errorMessage: row.error_message } : {}),
+    ...(row.render_profile ? { renderProfile: row.render_profile } : {}),
+    ...(row.render_profile_hash ? { renderProfileHash: row.render_profile_hash } : {}),
+    ...(parsedFrameTelemetry ? { frameTelemetry: parsedFrameTelemetry } : {}),
+    ...(parsedShotManifests ? { shotManifests: parsedShotManifests } : {}),
+    ...(row.last_failure_class ? { lastFailureClass: row.last_failure_class } : {}),
   };
 }
 
@@ -767,6 +845,39 @@ export class PostgresProductionCheckpointStore {
     });
   }
 
+  async saveRenderProfile(runId: string, profileId: RenderProfileId, profileHash: string, actor = 'orchestrator'): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) throw new Error('APPROVED_OUTPUT_IMMUTABLE');
+      if (run.renderProfile && (run.renderProfile !== profileId || (run.renderProfileHash && run.renderProfileHash !== profileHash))) {
+        throw new Error(`RENDER_PROFILE_IMMUTABLE_CONFLICT: run ${runId} already locked to ${run.renderProfile}`);
+      }
+      run.renderProfile = profileId;
+      run.renderProfileHash = profileHash;
+      return this.audit(run, actor, 'render-profile-locked', `profile=${profileId}; hash=${profileHash.slice(0, 16)}`);
+    });
+  }
+
+  async saveSceneTelemetry(runId: string, sceneId: string, telemetry: SceneRenderTelemetrySnapshot, manifest?: ShotRenderManifest): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) return run;
+      run.frameTelemetry ??= {};
+      run.frameTelemetry[sceneId] = JSON.parse(JSON.stringify(telemetry)) as SceneRenderTelemetrySnapshot;
+      if (manifest) {
+        run.shotManifests ??= {};
+        run.shotManifests[sceneId] = JSON.parse(JSON.stringify(manifest)) as ShotRenderManifest;
+      }
+      return run;
+    });
+  }
+
+  async recordFailureClass(runId: string, failureClass: RenderFailureClass): Promise<ProductionRunRecord> {
+    return this.mutate(runId, run => {
+      if (run.approved) return run;
+      run.lastFailureClass = failureClass;
+      return run;
+    });
+  }
+
   async claimFinalExport(runId: string, workerId: string, leaseDurationMs = 120_000): Promise<boolean> {
     let claimed = false;
     await this.mutate(runId, run => {
@@ -966,9 +1077,14 @@ export class PostgresProductionCheckpointStore {
             export_lease_expires_at_ms = $16,
             final_artifact = $17::jsonb,
             error_message = $18,
+            render_profile = $19,
+            render_profile_hash = $20,
+            frame_telemetry = $21::jsonb,
+            shot_manifests = $22::jsonb,
+            last_failure_class = $23,
             version = version + 1,
             updated_at = NOW()
-           WHERE run_id = $19 AND version = $20`,
+           WHERE run_id = $24 AND version = $25`,
           [
             next.stage,
             next.cancelled,
@@ -988,6 +1104,11 @@ export class PostgresProductionCheckpointStore {
             next.exportLeaseExpiresAtMs ?? null,
             next.finalArtifact ? JSON.stringify(next.finalArtifact) : null,
             next.errorMessage ?? null,
+            next.renderProfile ?? null,
+            next.renderProfileHash ?? null,
+            next.frameTelemetry ? JSON.stringify(next.frameTelemetry) : null,
+            next.shotManifests ? JSON.stringify(next.shotManifests) : null,
+            next.lastFailureClass ?? null,
             runId,
             current.version,
           ],
@@ -998,6 +1119,224 @@ export class PostgresProductionCheckpointStore {
     }
     throw new Error('CHECKPOINT_CONCURRENT_MODIFICATION');
   }
+}
+
+export class PostgresFrameCheckpointDb implements FrameCheckpointDbAdapter {
+  constructor(private readonly injectedPool?: PostgresPoolLike) {}
+
+  private async pool(): Promise<PostgresPoolLike> {
+    if (this.injectedPool) return this.injectedPool;
+    await ensurePostgresProductionSchema();
+    return getPostgresPool();
+  }
+
+  async listVerifiedFrames(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+    profileHash: string;
+  }): Promise<DurableFrameCheckpoint[]> {
+    const db = await this.pool();
+    const res = await db.query<{
+      run_id: string;
+      scene_id: string;
+      revision_hash: string;
+      profile_id: RenderProfileId;
+      profile_hash: string;
+      frame_number: number;
+      sha256: string;
+      byte_length: string | number;
+      width: number;
+      height: number;
+      r2_object_key: string;
+      wall_duration_ms: number;
+      cpu_duration_ms: number;
+      rss_mb: number | null;
+      worker_id: string;
+      attempt: number;
+      verified_at: Date | string;
+    }>(
+      `SELECT run_id, scene_id, revision_hash, profile_id, profile_hash, frame_number,
+              sha256, byte_length, width, height, r2_object_key,
+              wall_duration_ms, cpu_duration_ms, rss_mb, worker_id, attempt, verified_at
+       FROM production_frame_checkpoints
+       WHERE run_id = $1 AND scene_id = $2 AND revision_hash = $3 AND profile_hash = $4
+       ORDER BY frame_number ASC`,
+      [scope.runId, scope.sceneId, scope.revisionHash, scope.profileHash],
+    );
+    return res.rows.map(row => ({
+      runId: row.run_id,
+      sceneId: row.scene_id,
+      revisionHash: row.revision_hash,
+      profileId: row.profile_id,
+      profileHash: row.profile_hash,
+      frameNumber: Number(row.frame_number),
+      sha256: row.sha256,
+      byteLength: Number(row.byte_length),
+      width: Number(row.width),
+      height: Number(row.height),
+      r2ObjectKey: row.r2_object_key,
+      wallDurationMs: Number(row.wall_duration_ms),
+      cpuDurationMs: Number(row.cpu_duration_ms),
+      rssMb: row.rss_mb === null || row.rss_mb === undefined ? null : Number(row.rss_mb),
+      workerId: row.worker_id,
+      attempt: Number(row.attempt),
+      verifiedAt: row.verified_at instanceof Date ? row.verified_at.toISOString() : String(row.verified_at),
+    }));
+  }
+
+  async upsertVerifiedFrame(
+    frame: DurableFrameCheckpoint,
+    policy: 'immutable' | 'allow-replace' = 'immutable',
+  ): Promise<{ checkpoint: DurableFrameCheckpoint; deduplicated: boolean }> {
+    return withTransactionOnPool(this.injectedPool, async client => {
+      const existing = await client.query<{
+        sha256: string;
+        r2_object_key: string;
+        byte_length: string | number;
+        width: number;
+        height: number;
+        wall_duration_ms: number;
+        cpu_duration_ms: number;
+        rss_mb: number | null;
+        worker_id: string;
+        attempt: number;
+        verified_at: Date | string;
+      }>(
+        `SELECT sha256, r2_object_key, byte_length, width, height,
+                wall_duration_ms, cpu_duration_ms, rss_mb, worker_id, attempt, verified_at
+         FROM production_frame_checkpoints
+         WHERE run_id = $1 AND scene_id = $2 AND revision_hash = $3 AND profile_hash = $4 AND frame_number = $5
+         FOR UPDATE`,
+        [frame.runId, frame.sceneId, frame.revisionHash, frame.profileHash, frame.frameNumber],
+      );
+      const found = existing.rows[0];
+      if (found) {
+        if (found.sha256 === frame.sha256 && found.r2_object_key === frame.r2ObjectKey) {
+          return {
+            checkpoint: {
+              ...frame,
+              byteLength: Number(found.byte_length),
+              wallDurationMs: Number(found.wall_duration_ms),
+              cpuDurationMs: Number(found.cpu_duration_ms),
+              rssMb: found.rss_mb === null || found.rss_mb === undefined ? null : Number(found.rss_mb),
+              workerId: found.worker_id,
+              attempt: Number(found.attempt),
+              verifiedAt: found.verified_at instanceof Date ? found.verified_at.toISOString() : String(found.verified_at),
+            },
+            deduplicated: true,
+          };
+        }
+        if (policy === 'immutable') {
+          throw new Error(`FRAME_CHECKPOINT_IMMUTABLE_CONFLICT: frame ${frame.frameNumber} already verified with sha256=${found.sha256}`);
+        }
+        await client.query(
+          `UPDATE production_frame_checkpoints
+           SET sha256 = $1, byte_length = $2, width = $3, height = $4, r2_object_key = $5,
+               wall_duration_ms = $6, cpu_duration_ms = $7, rss_mb = $8, worker_id = $9, attempt = $10, verified_at = NOW()
+           WHERE run_id = $11 AND scene_id = $12 AND revision_hash = $13 AND profile_hash = $14 AND frame_number = $15`,
+          [
+            frame.sha256, frame.byteLength, frame.width, frame.height, frame.r2ObjectKey,
+            frame.wallDurationMs, frame.cpuDurationMs, frame.rssMb, frame.workerId, frame.attempt,
+            frame.runId, frame.sceneId, frame.revisionHash, frame.profileHash, frame.frameNumber,
+          ],
+        );
+        return { checkpoint: frame, deduplicated: false };
+      }
+
+      await client.query(
+        `INSERT INTO production_frame_checkpoints (
+          run_id, scene_id, revision_hash, profile_id, profile_hash, frame_number,
+          sha256, byte_length, width, height, r2_object_key,
+          wall_duration_ms, cpu_duration_ms, rss_mb, worker_id, attempt, verified_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::timestamptz)`,
+        [
+          frame.runId, frame.sceneId, frame.revisionHash, frame.profileId, frame.profileHash, frame.frameNumber,
+          frame.sha256, frame.byteLength, frame.width, frame.height, frame.r2ObjectKey,
+          frame.wallDurationMs, frame.cpuDurationMs, frame.rssMb, frame.workerId, frame.attempt, frame.verifiedAt,
+        ],
+      );
+      return { checkpoint: frame, deduplicated: false };
+    });
+  }
+
+  async getShotManifest(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+    profileHash: string;
+  }): Promise<ShotRenderManifest | null> {
+    const db = await this.pool();
+    const res = await db.query<{ manifest: ShotRenderManifest }>(
+      `SELECT manifest FROM production_shot_manifests
+       WHERE run_id = $1 AND scene_id = $2 AND revision_hash = $3 AND profile_hash = $4`,
+      [scope.runId, scope.sceneId, scope.revisionHash, scope.profileHash],
+    );
+    return parsePgJson<ShotRenderManifest>(res.rows[0]?.manifest);
+  }
+
+  async saveShotManifest(manifest: ShotRenderManifest): Promise<void> {
+    await withTransactionOnPool(this.injectedPool, async client => {
+      await client.query(
+        `INSERT INTO production_shot_manifests (run_id, scene_id, revision_hash, profile_hash, manifest, updated_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW())
+         ON CONFLICT (run_id, scene_id, revision_hash, profile_hash)
+         DO UPDATE SET manifest = EXCLUDED.manifest, updated_at = NOW()`,
+        [manifest.runId, manifest.sceneId, manifest.revisionHash, manifest.profileHash, JSON.stringify(manifest)],
+      );
+    });
+  }
+}
+
+export async function recordPostgresRenderTelemetry(
+  runId: string,
+  snapshot: SceneRenderTelemetrySnapshot,
+  injectedPool?: PostgresPoolLike,
+): Promise<void> {
+  await withTransactionOnPool(injectedPool, async client => {
+    await client.query(
+      `INSERT INTO production_render_telemetry (run_id, scene_id, profile_id, profile_hash, snapshot)
+       VALUES ($1, $2, $3, $4, $5::jsonb)`,
+      [runId, snapshot.sceneId, snapshot.profileId, snapshot.profileHash, JSON.stringify(snapshot)],
+    );
+  });
+}
+
+export async function savePostgresBenchmarkReport(
+  report: IsolatedRenderBenchmarkReport,
+  userId?: string | null,
+  injectedPool?: PostgresPoolLike,
+): Promise<void> {
+  await withTransactionOnPool(injectedPool, async client => {
+    await client.query(
+      `INSERT INTO production_benchmarks (benchmark_id, user_id, shot_id, source_revision, source_sha256, report)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       ON CONFLICT (benchmark_id) DO UPDATE SET report = EXCLUDED.report`,
+      [report.benchmarkId, userId ?? null, report.shotId, report.sourceRevision, report.sourceSha256, JSON.stringify(report)],
+    );
+  });
+}
+
+export async function listPostgresBenchmarkReports(
+  shotId?: string,
+  limit = 10,
+  injectedPool?: PostgresPoolLike,
+): Promise<IsolatedRenderBenchmarkReport[]> {
+  if (!injectedPool) await ensurePostgresProductionSchema();
+  const db: PostgresPoolLike = injectedPool ?? getPostgresPool();
+  const clampedLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  const res = shotId
+    ? await db.query<{ report: IsolatedRenderBenchmarkReport }>(
+        'SELECT report FROM production_benchmarks WHERE shot_id = $1 ORDER BY created_at DESC LIMIT $2',
+        [shotId, clampedLimit],
+      )
+    : await db.query<{ report: IsolatedRenderBenchmarkReport }>(
+        'SELECT report FROM production_benchmarks ORDER BY created_at DESC LIMIT $1',
+        [clampedLimit],
+      );
+  return res.rows
+    .map(row => parsePgJson<IsolatedRenderBenchmarkReport>(row.report))
+    .filter((item): item is IsolatedRenderBenchmarkReport => item !== null);
 }
 
 export async function persistPostgresIrArtifactMetadata(input: {

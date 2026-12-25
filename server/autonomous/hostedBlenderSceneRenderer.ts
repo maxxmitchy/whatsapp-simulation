@@ -1,12 +1,35 @@
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import type { ProductionIr } from '../../src/lib/motion/engine/productionIr';
-import { downloadR2ObjectToFile, inspectR2Object, readR2Object, uploadR2Object } from '../r2';
+import { downloadR2ObjectToFile, inspectR2Object, readR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { isR2Configured } from '../exportJobs';
+import { isPostgresDatabaseConfigured, shouldUsePostgresProductionStore } from '../productionReadiness';
+import { PostgresFrameCheckpointDb } from '../postgresStore';
+import {
+  assertProfileAllowedForProductionJob,
+  buildSceneTelemetrySnapshot,
+  classifyRenderFailure,
+  computeAdaptivePerFrameStallThresholdMs,
+  probeWorkerHardwareProfile,
+  resolveEffectiveShotTimeoutMs,
+  resolveRenderProfile,
+  type FrameTelemetrySample,
+  type RenderFailureClass,
+  type RenderProfileId,
+  type SceneRenderTelemetrySnapshot,
+} from './renderProfiles';
+import {
+  FrameCheckpointManager,
+  InMemoryFrameCheckpointDb,
+  validatePngFile,
+  type FrameCheckpointObjectStore,
+  type FrameCheckpointScope,
+  type ShotRenderManifest,
+} from './frameCheckpointStore';
 import {
   LAST_BROADCAST_BLEND_BYTE_LENGTH,
   LAST_BROADCAST_BLEND_OBJECT_KEY,
@@ -375,93 +398,732 @@ export function readHostedBlenderShotMetadata(notes: string | undefined, expecte
   return shot as unknown as HostedBlenderShotMetadata;
 }
 
-export async function renderHostedBlenderSceneShot(input: { ir: ProductionIr; sceneId: string; isCancelled: () => boolean; onProgress: (percent: number) => void; }): Promise<{ filePath: string; cleanup: () => Promise<void> }> {
+function safeWorkspaceSegment(value: string, fallback = 'default'): string {
+  const clean = value.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+  return clean || fallback;
+}
+
+function getPersistentFrameCacheRoot(override?: string): string {
+  if (override?.trim()) return resolve(override.trim());
+  const configured = process.env.LAST_BROADCAST_FRAME_CACHE_DIR?.trim();
+  return configured ? resolve(configured) : join(tmpdir(), 'last-broadcast-frame-cache');
+}
+
+function getRenderShotScriptPath(): string {
+  return resolve(process.cwd(), 'scripts', 'render-last-broadcast-shot.py');
+}
+
+export function createR2FrameCheckpointObjectStore(): FrameCheckpointObjectStore {
+  return {
+    async uploadFile(key: string, filePath: string, contentType: string): Promise<void> {
+      await uploadR2File(key, filePath, contentType);
+    },
+    async uploadBuffer(key: string, body: Uint8Array, contentType: string): Promise<void> {
+      await uploadR2Object(key, Buffer.from(body), contentType);
+    },
+    async headObject(key: string): Promise<{ ok: boolean; contentLength: number | null }> {
+      const head = await inspectR2Object(key);
+      if (!head.ok) return { ok: false, contentLength: null };
+      const lengthHeader = Number(head.headers.get('content-length') ?? NaN);
+      return { ok: true, contentLength: Number.isFinite(lengthHeader) ? lengthHeader : null };
+    },
+    async downloadToFile(key: string, destPath: string, maxBytes: number): Promise<boolean> {
+      return downloadR2ObjectToFile(key, destPath, maxBytes);
+    },
+    async readJson<T>(key: string): Promise<T | null> {
+      const obj = await readR2Object(key);
+      if (!obj?.body) return null;
+      try {
+        return JSON.parse(obj.body.toString('utf8')) as T;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+function createLocalFallbackObjectStore(mirrorDir: string): FrameCheckpointObjectStore {
+  const resolveMirrorPath = (key: string): string => {
+    const safeKey = key.replace(/[^a-zA-Z0-9._/-]/g, '_');
+    const root = resolve(mirrorDir);
+    const full = resolve(root, safeKey);
+    if (!full.startsWith(root + sep)) throw new Error('FRAME_MIRROR_PATH_CONFINEMENT_VIOLATION');
+    return full;
+  };
+  return {
+    async uploadFile(key: string, filePath: string): Promise<void> {
+      const target = resolveMirrorPath(key);
+      await mkdir(resolve(target, '..'), { recursive: true });
+      const data = await readFile(filePath);
+      await writeFile(`${target}.part`, data);
+      await rename(`${target}.part`, target);
+    },
+    async uploadBuffer(key: string, body: Uint8Array): Promise<void> {
+      const target = resolveMirrorPath(key);
+      await mkdir(resolve(target, '..'), { recursive: true });
+      await writeFile(`${target}.part`, body);
+      await rename(`${target}.part`, target);
+    },
+    async headObject(key: string): Promise<{ ok: boolean; contentLength: number | null }> {
+      const target = resolveMirrorPath(key);
+      if (!existsSync(target)) return { ok: false, contentLength: null };
+      const data = await readFile(target).catch(() => null);
+      return data ? { ok: true, contentLength: data.byteLength } : { ok: false, contentLength: null };
+    },
+    async downloadToFile(key: string, destPath: string, maxBytes: number): Promise<boolean> {
+      const target = resolveMirrorPath(key);
+      if (!existsSync(target)) return false;
+      const data = await readFile(target).catch(() => null);
+      if (!data || data.byteLength > maxBytes) return false;
+      await writeFile(destPath, data);
+      return true;
+    },
+    async readJson<T>(key: string): Promise<T | null> {
+      const target = resolveMirrorPath(key);
+      if (!existsSync(target)) return null;
+      try {
+        return JSON.parse(await readFile(target, 'utf8')) as T;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+function createDefaultFrameCheckpointManager(fallbackMirrorDir: string): FrameCheckpointManager {
+  const db = shouldUsePostgresProductionStore() && isPostgresDatabaseConfigured()
+    ? new PostgresFrameCheckpointDb()
+    : new InMemoryFrameCheckpointDb();
+  const objects = isR2Configured()
+    ? createR2FrameCheckpointObjectStore()
+    : createLocalFallbackObjectStore(fallbackMirrorDir);
+  return new FrameCheckpointManager(db, objects);
+}
+
+export interface RenderHostedBlenderSceneShotInput {
+  ir: ProductionIr;
+  sceneId: string;
+  isCancelled: () => boolean;
+  onProgress: (percent: number) => void;
+  runId?: string;
+  userId?: string;
+  revisionHash?: string;
+  workerId?: string;
+  attempt?: number;
+  renderProfile?: RenderProfileId;
+  onTelemetry?: (snapshot: SceneRenderTelemetrySnapshot, manifest: ShotRenderManifest) => void | Promise<void>;
+  frameCheckpointManager?: FrameCheckpointManager;
+  persistentCacheDir?: string;
+  localBlendPath?: string;
+  blenderBinary?: string;
+  ffmpegBinary?: string;
+}
+
+export interface HostedBlenderRenderError extends Error {
+  failureClass?: RenderFailureClass;
+  framesCompletedInAttempt?: number;
+  totalVerifiedFrames?: number;
+  exitSignal?: NodeJS.Signals | null;
+}
+
+function withRenderFailureMetadata(
+  message: string,
+  meta: {
+    framesCompletedInAttempt: number;
+    totalVerifiedFrames: number;
+    exitSignal?: NodeJS.Signals | null;
+  },
+): HostedBlenderRenderError {
+  const classified = classifyRenderFailure({
+    errorMessage: message,
+    framesCompletedInAttempt: meta.framesCompletedInAttempt,
+    totalVerifiedFrames: meta.totalVerifiedFrames,
+    exitSignal: meta.exitSignal ?? null,
+  });
+  const err = new Error(message) as HostedBlenderRenderError;
+  err.failureClass = classified.failureClass;
+  err.framesCompletedInAttempt = meta.framesCompletedInAttempt;
+  err.totalVerifiedFrames = meta.totalVerifiedFrames;
+  err.exitSignal = meta.exitSignal ?? null;
+  return err;
+}
+
+function sendGracefulStop(child: ReturnType<typeof spawn> | null, graceMs: number): void {
+  if (!child || child.exitCode !== null) return;
+  try {
+    child.kill('SIGTERM');
+  } catch {
+    return;
+  }
+  const escalate = setTimeout(() => {
+    if (child.exitCode === null) {
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Process already exited.
+      }
+    }
+  }, Math.max(1_000, graceMs));
+  escalate.unref?.();
+}
+
+export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSceneShotInput): Promise<{
+  filePath: string;
+  cleanup: () => Promise<void>;
+  manifest: ShotRenderManifest;
+  telemetry: SceneRenderTelemetrySnapshot;
+}> {
   const scene = input.ir.scenes.find(item => item.id === input.sceneId);
   if (!scene) throw new Error('PRODUCTION_SCENE_NOT_FOUND: ' + input.sceneId);
   const shot = readHostedBlenderShotMetadata(scene.notes, scene.id);
   if (!shot) throw new Error('BLENDER_SHOT_METADATA_REQUIRED');
   const expectedDurationMs = Math.round(((shot.endFrame - shot.startFrame + 1) / shot.fps) * 1000);
-  if (input.ir.projectId !== 'the-last-broadcast' || input.ir.renderSettings.width !== 1920 || input.ir.renderSettings.height !== 1080 || input.ir.renderSettings.fps !== 24 || scene.durationMs !== expectedDurationMs) {
+  if (
+    input.ir.projectId !== 'the-last-broadcast' ||
+    input.ir.renderSettings.width !== 1920 ||
+    input.ir.renderSettings.height !== 1080 ||
+    input.ir.renderSettings.fps !== 24 ||
+    scene.durationMs !== expectedDurationMs
+  ) {
     throw new Error('BLENDER_SHOT_RENDER_CONTRACT_MISMATCH');
   }
-  const sourceKey = shot.hostedSceneObjectKey;
-  const expectedHash = shot.hostedSceneSha256;
-  const tempDir = await mkdtemp(join(tmpdir(), 'last-broadcast-blender-'));
-  const blendPath = join(tempDir, 'source.blend');
-  const outputPath = join(tempDir, shot.shotId + '.mp4');
-  const framePrefix = join(tempDir, 'frame_');
-  const scriptPath = join(tempDir, 'render-shot.py');
+
+  const profile = resolveRenderProfile(input.renderProfile);
+  assertProfileAllowedForProductionJob(profile);
+
+  const scriptPath = getRenderShotScriptPath();
+  if (!existsSync(scriptPath)) {
+    throw new Error(`BLENDER_RENDER_SCRIPT_MISSING: ${scriptPath}`);
+  }
+
+  const runId = input.runId?.trim() || `ephemeral-${shot.shotId}`;
+  const userId = input.userId?.trim() || 'worker';
+  const revisionHash = input.revisionHash?.trim() || shot.hostedSceneSha256;
+  const workerId = input.workerId?.trim() || 'blender-worker';
+  const attempt = Math.max(1, input.attempt ?? 1);
+  const expectedFrameCount = shot.endFrame - shot.startFrame + 1;
+
+  // Deterministic resumable workspace keyed by run, revision, profile config hash, and shot.
+  // Verified frames in this workspace survive timeouts and crashes instead of being wiped!
+  const cacheRoot = getPersistentFrameCacheRoot(input.persistentCacheDir);
+  const shotWorkspaceDir = join(
+    cacheRoot,
+    safeWorkspaceSegment(runId, 'run'),
+    safeWorkspaceSegment(revisionHash.slice(0, 16), 'rev'),
+    safeWorkspaceSegment(profile.configHash.slice(0, 16), 'prof'),
+    safeWorkspaceSegment(shot.shotId, 'shot'),
+  );
+  const framesDir = join(shotWorkspaceDir, 'frames');
+  const encodeDir = await mkdtemp(join(tmpdir(), 'last-broadcast-encode-'));
+  const outputPath = join(encodeDir, `${shot.shotId}.mp4`);
+  const mirrorDir = join(shotWorkspaceDir, 'local-mirror');
+  const sharedBlendPath = input.localBlendPath
+    ? resolve(input.localBlendPath)
+    : join(cacheRoot, `source-rev-${shot.hostedSceneRevision}.blend`);
+
+  await mkdir(framesDir, { recursive: true });
+
+  const checkpointManager = input.frameCheckpointManager ?? createDefaultFrameCheckpointManager(mirrorDir);
+  const scope: FrameCheckpointScope = {
+    userId,
+    runId,
+    sceneId: shot.shotId,
+    revisionHash,
+    sourceRevision: shot.hostedSceneRevision,
+    sourceSha256: shot.hostedSceneSha256,
+    profileId: profile.id,
+    profileHash: profile.configHash,
+    width: profile.width,
+    height: profile.height,
+    fps: shot.fps,
+    startFrame: shot.startFrame,
+    endFrame: shot.endFrame,
+    workerId,
+    attempt,
+    localFramesDir: framesDir,
+    framePrefix: 'frame_',
+  };
+
   let child: ReturnType<typeof spawn> | null = null;
   let cancelTimer: ReturnType<typeof setInterval> | null = null;
+  let stallWatchdog: ReturnType<typeof setInterval> | null = null;
   let renderTimeout: ReturnType<typeof setTimeout> | null = null;
   let renderTimedOut = false;
+  let frameStalled = false;
+  let stallMessage = '';
   let encodeTimedOut = false;
+  let framesCompletedInAttempt = 0;
+  let totalVerifiedFrames = 0;
+  let sceneProfileMetadata: Record<string, unknown> | null = null;
+  const telemetrySamples: FrameTelemetrySample[] = [];
+  const observedFrameWallDurationsMs: number[] = [];
+
   try {
-    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
-    const downloaded = await downloadR2ObjectToFile(sourceKey, blendPath, 64 * 1024 * 1024);
-    if (!downloaded) throw new Error('BLENDER_SOURCE_R2_DOWNLOAD_FAILED');
-    const bytes = await readFile(blendPath);
-    const digest = createHash('sha256').update(bytes).digest('hex');
-    if (digest !== expectedHash || bytes.byteLength !== shot.hostedSceneByteLength) throw new Error('BLENDER_SOURCE_CHECKSUM_MISMATCH');
-    const py = [
-      'import bpy',
-      'from bpy.app.handlers import persistent',
-      'scene = bpy.context.scene',
-      'camera = bpy.data.objects.get(' + JSON.stringify(shot.camera) + ')',
-      "if camera is None or camera.type != 'CAMERA': raise RuntimeError('BLENDER_CAMERA_NOT_FOUND')",
-      'scene.camera = camera',
-      'scene.frame_start = ' + shot.startFrame,
-      'scene.frame_end = ' + shot.endFrame,
-      'scene.frame_set(scene.frame_start)',
-      'scene.render.resolution_x = ' + input.ir.renderSettings.width,
-      'scene.render.resolution_y = ' + input.ir.renderSettings.height,
-      'scene.render.resolution_percentage = 100',
-      'scene.render.fps = 24',
-      "scene.render.image_settings.file_format = 'PNG'",
-      "scene.render.image_settings.color_mode = 'RGB'",
-      'scene.render.filepath = ' + JSON.stringify(framePrefix),
-      '@persistent',
-      'def motion_progress(scene, depsgraph=None): print("MOTION_STUDIO_FRAME:" + str(scene.frame_current), flush=True)',
-      'bpy.app.handlers.render_post.append(motion_progress)',
-      'bpy.ops.render.render(animation=True)'
-    ].join('\n');
-    await writeFile(scriptPath, py, 'utf8');
-    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
-    child = spawn(process.env.BLENDER_BINARY || 'blender', ['-b', blendPath, '--python', scriptPath], { cwd: tempDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...process.env, OMP_NUM_THREADS: process.env.BLENDER_THREADS || '4' } });
-    let outputTail = '';
-    const consume = (chunk: Buffer) => { const value = chunk.toString('utf8'); outputTail = (outputTail + value).slice(-10000); for (const line of value.split(/\r?\n/)) { const found = line.match(/MOTION_STUDIO_FRAME:(\d+)/); if (found) input.onProgress(Math.min(94, Math.round(((Number(found[1]) - shot.startFrame + 1) / (shot.endFrame - shot.startFrame + 1)) * 94))); } };
-    child.stdout?.on('data', consume); child.stderr?.on('data', consume);
-    let cancellationSent = false;
-    cancelTimer = setInterval(() => { if (!input.isCancelled() || cancellationSent) return; cancellationSent = true; child?.kill('SIGTERM'); setTimeout(() => { if (child && child.exitCode === null) child.kill('SIGKILL'); }, 5000).unref?.(); }, 750);
-    cancelTimer.unref?.();
-    renderTimeout = setTimeout(() => { renderTimedOut = true; child?.kill('SIGKILL'); }, 60 * 60 * 1000);
-    renderTimeout.unref?.();
-    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolvePromise, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolvePromise({ code, signal })); });
-    if (cancellationSent || input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
-    if (renderTimedOut) throw new Error('BLENDER_RENDER_TIMEOUT: exceeded 60 minute shot render limit');
-    if (exit.code !== 0) throw new Error('BLENDER_RENDER_FAILED: exit=' + (exit.code ?? exit.signal) + '; ' + outputTail.slice(-1500));
-    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
-    // Frame callbacks may already have advanced to 94%; keep progress monotonic during encoding.
+    if (input.isCancelled()) {
+      throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt: 0, totalVerifiedFrames: 0 });
+    }
+
+    // 1. Ensure pinned scene.blend exists locally and matches exact Revision 10 SHA-256 + byte length.
+    let needBlendDownload = !existsSync(sharedBlendPath);
+    if (!needBlendDownload) {
+      const existingBytes = await readFile(sharedBlendPath).catch(() => null);
+      if (
+        !existingBytes ||
+        existingBytes.byteLength !== shot.hostedSceneByteLength ||
+        createHash('sha256').update(existingBytes).digest('hex') !== shot.hostedSceneSha256
+      ) {
+        if (input.localBlendPath) {
+          throw withRenderFailureMetadata('BLENDER_SOURCE_CHECKSUM_MISMATCH', { framesCompletedInAttempt: 0, totalVerifiedFrames: 0 });
+        }
+        needBlendDownload = true;
+      }
+    }
+    if (needBlendDownload) {
+      const tempBlendPath = `${sharedBlendPath}.${process.pid}.${Date.now()}.part`;
+      const downloaded = await downloadR2ObjectToFile(shot.hostedSceneObjectKey, tempBlendPath, 64 * 1024 * 1024);
+      if (!downloaded) {
+        await rm(tempBlendPath, { force: true }).catch(() => undefined);
+        throw withRenderFailureMetadata('BLENDER_SOURCE_R2_DOWNLOAD_FAILED', { framesCompletedInAttempt: 0, totalVerifiedFrames: 0 });
+      }
+      const bytes = await readFile(tempBlendPath);
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      if (digest !== shot.hostedSceneSha256 || bytes.byteLength !== shot.hostedSceneByteLength) {
+        await rm(tempBlendPath, { force: true }).catch(() => undefined);
+        throw withRenderFailureMetadata('BLENDER_SOURCE_CHECKSUM_MISMATCH', { framesCompletedInAttempt: 0, totalVerifiedFrames: 0 });
+      }
+      await rename(tempBlendPath, sharedBlendPath);
+    }
+
+    // 2. Transactional 3-way reconciliation before invoking Blender (local <-> R2 <-> PostgreSQL).
+    const reconciliation = await checkpointManager.reconcileBeforeRender(scope);
+    const verifiedFrameNumbers = new Set<number>(reconciliation.verifiedFrames.map(item => item.frameNumber));
+    const resumedFrameCount = verifiedFrameNumbers.size;
+    totalVerifiedFrames = verifiedFrameNumbers.size;
+
+    for (const resumed of reconciliation.verifiedFrames) {
+      if (resumed.wallDurationMs > 0) {
+        observedFrameWallDurationsMs.push(resumed.wallDurationMs);
+      }
+      telemetrySamples.push({
+        frame: resumed.frameNumber,
+        startedAtMs: Date.parse(resumed.verifiedAt) || Date.now(),
+        finishedAtMs: Date.parse(resumed.verifiedAt) || Date.now(),
+        wallDurationMs: resumed.wallDurationMs,
+        cpuDurationMs: resumed.cpuDurationMs,
+        cpuUtilizationPercent: resumed.wallDurationMs > 0
+          ? Number(((resumed.cpuDurationMs / resumed.wallDurationMs) * 100).toFixed(2))
+          : 0,
+        rssMb: resumed.rssMb,
+        engine: 'BLENDER_EEVEE_NEXT',
+        width: resumed.width,
+        height: resumed.height,
+        eeveeSamples: profile.eevee.eeveeSamples,
+        compositingEnabled: profile.eevee.preserveCompositing,
+        resumedFromCheckpoint: true,
+      });
+    }
+
+    let latestManifest = reconciliation.manifest;
+    let latestTelemetry = buildSceneTelemetrySnapshot({
+      sceneId: shot.shotId,
+      profile,
+      expectedFrames: expectedFrameCount,
+      verifiedFrames: totalVerifiedFrames,
+      resumedFrames: resumedFrameCount,
+      samples: telemetrySamples,
+      sceneProfile: sceneProfileMetadata,
+    });
+    input.onProgress(latestTelemetry.progressPercent);
+    await input.onTelemetry?.(latestTelemetry, latestManifest);
+
+    // 3. Render only missing frames with profiled per-frame Blender script & adaptive stall watchdog.
+    if (reconciliation.missingFrames.length > 0) {
+      if (input.isCancelled()) {
+        throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt, totalVerifiedFrames });
+      }
+
+      const skipFramesPath = join(shotWorkspaceDir, `skip-frames-attempt-${attempt}.json`);
+      await writeFile(skipFramesPath, JSON.stringify([...verifiedFrameNumbers].sort((a, b) => a - b)), 'utf8');
+
+      const hardware = probeWorkerHardwareProfile();
+      const blenderBinary = input.blenderBinary || process.env.BLENDER_BINARY || 'blender';
+      const blenderArgs = [
+        '-b',
+        sharedBlendPath,
+        '--python',
+        scriptPath,
+        '--',
+        '--camera',
+        shot.camera,
+        '--start-frame',
+        String(shot.startFrame),
+        '--end-frame',
+        String(shot.endFrame),
+        '--output-dir',
+        framesDir,
+        '--frame-prefix',
+        'frame_',
+        '--skip-frames-file',
+        skipFramesPath,
+        '--profile-json',
+        JSON.stringify(profile),
+      ];
+
+      child = spawn(blenderBinary, blenderArgs, {
+        cwd: shotWorkspaceDir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        env: {
+          ...process.env,
+          OMP_NUM_THREADS: String(hardware.recommendedBlenderThreads),
+          LP_NUM_THREADS: String(hardware.recommendedLlvmpipeThreads),
+          PYTHONUNBUFFERED: '1',
+        },
+      });
+
+      let outputTail = '';
+      let lineBuffer = '';
+      let currentFrameStartedAtMs = Date.now();
+      let activeFrameNumber: number | null = reconciliation.missingFrames[0] ?? null;
+      let commitChain: Promise<void> = Promise.resolve();
+      let commitError: Error | null = null;
+
+      const handleBlenderLine = (line: string) => {
+        if (line.startsWith('MOTION_STUDIO_SCENE_PROFILE:')) {
+          try {
+            const payload = JSON.parse(line.slice('MOTION_STUDIO_SCENE_PROFILE:'.length)) as Record<string, unknown>;
+            sceneProfileMetadata = payload;
+          } catch {
+            // Ignore malformed telemetry line
+          }
+          return;
+        }
+        if (line.startsWith('MOTION_STUDIO_FRAME_START:')) {
+          try {
+            const payload = JSON.parse(line.slice('MOTION_STUDIO_FRAME_START:'.length)) as { frame?: number };
+            if (typeof payload.frame === 'number') {
+              activeFrameNumber = payload.frame;
+              currentFrameStartedAtMs = Date.now();
+            }
+          } catch {
+            // Ignore malformed telemetry line
+          }
+          return;
+        }
+        if (line.startsWith('MOTION_STUDIO_FRAME_DONE:')) {
+          let payload: {
+            frame: number;
+            fileName: string;
+            wallDurationMs: number;
+            cpuDurationMs: number;
+            cpuUtilizationPercent: number;
+            rssMb: number | null;
+            sha256: string;
+            byteLength: number;
+            width: number;
+            height: number;
+            engine: string;
+            eeveeSamples: number | null;
+            compositingEnabled: boolean;
+          };
+          try {
+            payload = JSON.parse(line.slice('MOTION_STUDIO_FRAME_DONE:'.length));
+          } catch {
+            return;
+          }
+          currentFrameStartedAtMs = Date.now();
+          commitChain = commitChain.then(async () => {
+            if (commitError) return;
+            try {
+              const framePath = join(framesDir, payload.fileName);
+              await checkpointManager.commitRenderedFrame(scope, {
+                frameNumber: payload.frame,
+                filePath: framePath,
+                wallDurationMs: payload.wallDurationMs,
+                cpuDurationMs: payload.cpuDurationMs,
+                rssMb: payload.rssMb,
+                expectedSha256: payload.sha256,
+              });
+              if (!verifiedFrameNumbers.has(payload.frame)) {
+                verifiedFrameNumbers.add(payload.frame);
+                framesCompletedInAttempt += 1;
+                totalVerifiedFrames = verifiedFrameNumbers.size;
+              }
+              if (payload.wallDurationMs > 0) {
+                observedFrameWallDurationsMs.push(payload.wallDurationMs);
+              }
+              telemetrySamples.push({
+                frame: payload.frame,
+                startedAtMs: Math.max(0, Date.now() - payload.wallDurationMs),
+                finishedAtMs: Date.now(),
+                wallDurationMs: payload.wallDurationMs,
+                cpuDurationMs: payload.cpuDurationMs,
+                cpuUtilizationPercent: payload.cpuUtilizationPercent,
+                rssMb: payload.rssMb,
+                engine: payload.engine,
+                width: payload.width,
+                height: payload.height,
+                eeveeSamples: payload.eeveeSamples,
+                compositingEnabled: payload.compositingEnabled,
+                resumedFromCheckpoint: false,
+              });
+
+              latestManifest = await checkpointManager.persistManifest(scope, undefined, null);
+              latestTelemetry = buildSceneTelemetrySnapshot({
+                sceneId: shot.shotId,
+                profile,
+                expectedFrames: expectedFrameCount,
+                verifiedFrames: totalVerifiedFrames,
+                resumedFrames: resumedFrameCount,
+                samples: telemetrySamples,
+                sceneProfile: sceneProfileMetadata,
+              });
+              input.onProgress(latestTelemetry.progressPercent);
+              await input.onTelemetry?.(latestTelemetry, latestManifest);
+            } catch (err) {
+              commitError = err instanceof Error ? err : new Error(String(err));
+              sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
+            }
+          });
+        }
+      };
+
+      const consume = (chunk: Buffer) => {
+        const value = chunk.toString('utf8');
+        outputTail = (outputTail + value).slice(-12_000);
+        lineBuffer += value;
+        const lines = lineBuffer.split(/\r?\n/);
+        lineBuffer = lines.pop() ?? '';
+        for (const line of lines) {
+          handleBlenderLine(line);
+        }
+      };
+
+      child.stdout?.on('data', consume);
+      child.stderr?.on('data', consume);
+
+      let cancellationSent = false;
+      cancelTimer = setInterval(() => {
+        if (!input.isCancelled() || cancellationSent) return;
+        cancellationSent = true;
+        sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
+      }, 750);
+      cancelTimer.unref?.();
+
+      // Adaptive per-frame stall detector with safety margin so legitimate slow frames are never cut off.
+      stallWatchdog = setInterval(() => {
+        if (frameStalled || renderTimedOut || cancellationSent) return;
+        const elapsedMs = Date.now() - currentFrameStartedAtMs;
+        const thresholdMs = computeAdaptivePerFrameStallThresholdMs({
+          profile,
+          observedFrameWallDurationsMs,
+        });
+        if (elapsedMs > thresholdMs) {
+          frameStalled = true;
+          stallMessage = `BLENDER_FRAME_STALLED: frame=${activeFrameNumber ?? 'unknown'} exceeded adaptive stall limit (${Math.round(thresholdMs / 1000)}s, elapsed=${Math.round(elapsedMs / 1000)}s); verifiedFrames=${totalVerifiedFrames}/${expectedFrameCount}`;
+          sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
+        }
+      }, 5_000);
+      stallWatchdog.unref?.();
+
+      const effectiveShotTimeoutMs = resolveEffectiveShotTimeoutMs(profile);
+      renderTimeout = setTimeout(() => {
+        renderTimedOut = true;
+        sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
+      }, effectiveShotTimeoutMs);
+      renderTimeout.unref?.();
+
+      const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolvePromise, reject) => {
+        child!.once('error', reject);
+        child!.once('close', (code, signal) => resolvePromise({ code, signal }));
+      });
+
+      if (lineBuffer.trim()) {
+        handleBlenderLine(lineBuffer.trim());
+        lineBuffer = '';
+      }
+      await commitChain;
+
+      if (cancelTimer) { clearInterval(cancelTimer); cancelTimer = null; }
+      if (stallWatchdog) { clearInterval(stallWatchdog); stallWatchdog = null; }
+      if (renderTimeout) { clearTimeout(renderTimeout); renderTimeout = null; }
+
+      // Always flush the latest manifest on exit so R2 & PostgreSQL stay synchronized before throwing.
+      latestManifest = await checkpointManager.persistManifest(scope, undefined, null).catch(() => latestManifest);
+
+      if (commitError) {
+        throw withRenderFailureMetadata(commitError.message, {
+          framesCompletedInAttempt,
+          totalVerifiedFrames,
+          exitSignal: exit.signal,
+        });
+      }
+      if (cancellationSent || input.isCancelled()) {
+        throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', {
+          framesCompletedInAttempt,
+          totalVerifiedFrames,
+          exitSignal: exit.signal,
+        });
+      }
+      if (frameStalled) {
+        throw withRenderFailureMetadata(stallMessage, {
+          framesCompletedInAttempt,
+          totalVerifiedFrames,
+          exitSignal: exit.signal,
+        });
+      }
+      if (renderTimedOut) {
+        throw withRenderFailureMetadata(
+          `BLENDER_RENDER_TIMEOUT: exceeded ${Math.round(effectiveShotTimeoutMs / 60_000)} minute shot budget (completed ${framesCompletedInAttempt} frame(s) this attempt, ${totalVerifiedFrames}/${expectedFrameCount} total verified)`,
+          { framesCompletedInAttempt, totalVerifiedFrames, exitSignal: exit.signal },
+        );
+      }
+      if (exit.code !== 0) {
+        throw withRenderFailureMetadata(
+          `BLENDER_RENDER_FAILED: exit=${exit.code ?? exit.signal}; ${outputTail.slice(-1500)}`,
+          { framesCompletedInAttempt, totalVerifiedFrames, exitSignal: exit.signal },
+        );
+      }
+    }
+
+    // 4. Verify complete contiguous PNG frame sequence before H.264 encode.
+    for (let frameNum = shot.startFrame; frameNum <= shot.endFrame; frameNum += 1) {
+      const framePath = join(framesDir, `frame_${String(frameNum).padStart(4, '0')}.png`);
+      if (!existsSync(framePath)) {
+        throw withRenderFailureMetadata(`CORRUPT_FRAME: Missing frame ${frameNum} before FFmpeg encode`, {
+          framesCompletedInAttempt,
+          totalVerifiedFrames,
+        });
+      }
+      await validatePngFile(framePath, profile.width, profile.height);
+    }
+
+    if (input.isCancelled()) {
+      throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt, totalVerifiedFrames });
+    }
+
+    // 5. Encode verified frames into H.264 MP4 with monotonic progress (95%).
     input.onProgress(95);
-    child = spawn(process.env.FFMPEG_BINARY || 'ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-framerate', String(shot.fps), '-start_number', String(shot.startFrame), '-i', framePrefix + '%04d.png', '-frames:v', String(shot.endFrame - shot.startFrame + 1), '-c:v', 'libx264', '-preset', process.env.BLENDER_FFMPEG_PRESET || 'medium', '-crf', process.env.BLENDER_FFMPEG_CRF || '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', outputPath], { cwd: tempDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    outputTail = '';
-    child.stdout?.on('data', consume); child.stderr?.on('data', consume);
+    const ffmpegBinary = input.ffmpegBinary || process.env.FFMPEG_BINARY || 'ffmpeg';
+    child = spawn(
+      ffmpegBinary,
+      [
+        '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-framerate',
+        String(shot.fps),
+        '-start_number',
+        String(shot.startFrame),
+        '-i',
+        join(framesDir, 'frame_%04d.png'),
+        '-frames:v',
+        String(expectedFrameCount),
+        '-c:v',
+        'libx264',
+        '-preset',
+        process.env.BLENDER_FFMPEG_PRESET || 'medium',
+        '-crf',
+        process.env.BLENDER_FFMPEG_CRF || '18',
+        '-pix_fmt',
+        'yuv420p',
+        '-movflags',
+        '+faststart',
+        outputPath,
+      ],
+      { cwd: encodeDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
+    );
+
+    let encodeOutputTail = '';
+    const consumeEncode = (chunk: Buffer) => {
+      encodeOutputTail = (encodeOutputTail + chunk.toString('utf8')).slice(-8_000);
+    };
+    child.stdout?.on('data', consumeEncode);
+    child.stderr?.on('data', consumeEncode);
+
     let encodeCancelled = false;
-    if (cancelTimer) clearInterval(cancelTimer);
-    cancelTimer = setInterval(() => { if (!input.isCancelled() || encodeCancelled) return; encodeCancelled = true; child?.kill('SIGTERM'); setTimeout(() => { if (child && child.exitCode === null) child.kill('SIGKILL'); }, 5000).unref?.(); }, 750);
+    cancelTimer = setInterval(() => {
+      if (!input.isCancelled() || encodeCancelled) return;
+      encodeCancelled = true;
+      sendGracefulStop(child, 5_000);
+    }, 750);
     cancelTimer.unref?.();
-    if (renderTimeout) clearTimeout(renderTimeout);
-    renderTimeout = setTimeout(() => { encodeTimedOut = true; child?.kill('SIGKILL'); }, 15 * 60 * 1000);
+
+    renderTimeout = setTimeout(() => {
+      encodeTimedOut = true;
+      sendGracefulStop(child, 5_000);
+    }, 15 * 60 * 1000);
     renderTimeout.unref?.();
-    const encoded = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolvePromise, reject) => { child!.once('error', reject); child!.once('close', (code, signal) => resolvePromise({ code, signal })); });
-    if (encodeCancelled || input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
-    if (encodeTimedOut) throw new Error('BLENDER_FFMPEG_ENCODE_TIMEOUT: exceeded 15 minute encode limit');
-    if (encoded.code !== 0) throw new Error('BLENDER_FFMPEG_ENCODE_FAILED: exit=' + (encoded.code ?? encoded.signal) + '; ' + outputTail.slice(-1500));
+
+    const encoded = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolvePromise, reject) => {
+      child!.once('error', reject);
+      child!.once('close', (code, signal) => resolvePromise({ code, signal }));
+    });
+
+    if (encodeCancelled || input.isCancelled()) {
+      throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt, totalVerifiedFrames, exitSignal: encoded.signal });
+    }
+    if (encodeTimedOut) {
+      throw withRenderFailureMetadata('BLENDER_FFMPEG_ENCODE_TIMEOUT: exceeded 15 minute encode limit', { framesCompletedInAttempt, totalVerifiedFrames, exitSignal: encoded.signal });
+    }
+    if (encoded.code !== 0) {
+      throw withRenderFailureMetadata(`BLENDER_FFMPEG_ENCODE_FAILED: exit=${encoded.code ?? encoded.signal}; ${encodeOutputTail.slice(-1500)}`, { framesCompletedInAttempt, totalVerifiedFrames, exitSignal: encoded.signal });
+    }
+
     const output = await readFile(outputPath).catch(() => null);
-    if (!output || output.byteLength < 1024) throw new Error('BLENDER_RENDER_OUTPUT_MISSING_OR_EMPTY');
-    if (input.isCancelled()) throw new Error('PRODUCTION_RUN_CANCELLED');
+    if (!output || output.byteLength < 1024) {
+      throw withRenderFailureMetadata('BLENDER_RENDER_OUTPUT_MISSING_OR_EMPTY', { framesCompletedInAttempt, totalVerifiedFrames });
+    }
+    const outputSha256 = createHash('sha256').update(output).digest('hex');
+
+    if (input.isCancelled()) {
+      throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt, totalVerifiedFrames });
+    }
+
+    latestManifest = await checkpointManager.persistManifest(scope, undefined, {
+      r2ObjectKey: `users/${safeWorkspaceSegment(userId, 'user')}/production/${safeWorkspaceSegment(runId, 'run')}/scenes/${revisionHash}/${safeWorkspaceSegment(shot.shotId, 'shot')}/${outputSha256}.mp4`,
+      artifactUri: `local://${outputPath}`,
+      sha256: outputSha256,
+      byteLength: output.byteLength,
+      width: profile.width,
+      height: profile.height,
+      fps: shot.fps,
+      durationSec: expectedFrameCount / shot.fps,
+      verifiedAt: new Date().toISOString(),
+    });
+    latestTelemetry = buildSceneTelemetrySnapshot({
+      sceneId: shot.shotId,
+      profile,
+      expectedFrames: expectedFrameCount,
+      verifiedFrames: expectedFrameCount,
+      resumedFrames: resumedFrameCount,
+      samples: telemetrySamples,
+      sceneProfile: sceneProfileMetadata,
+    });
     input.onProgress(95);
-    return { filePath: outputPath, cleanup: () => rm(tempDir, { recursive: true, force: true }) };
-  } catch (error) { child?.kill('SIGKILL'); await rm(tempDir, { recursive: true, force: true }).catch(() => undefined); throw error; }
-  finally { if (cancelTimer) clearInterval(cancelTimer); if (renderTimeout) clearTimeout(renderTimeout); }
+    await input.onTelemetry?.(latestTelemetry, latestManifest);
+
+    return {
+      filePath: outputPath,
+      manifest: latestManifest,
+      telemetry: latestTelemetry,
+      cleanup: async () => {
+        await rm(encodeDir, { recursive: true, force: true }).catch(() => undefined);
+        if (process.env.LAST_BROADCAST_PURGE_LOCAL_FRAMES_ON_COMPLETE === 'true') {
+          await rm(shotWorkspaceDir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      },
+    };
+  } catch (error) {
+    sendGracefulStop(child, 3_000);
+    // Deliberately retain verified frame cache in shotWorkspaceDir so the next attempt resumes!
+    // Only clean up the ephemeral MP4 encode directory.
+    await rm(encodeDir, { recursive: true, force: true }).catch(() => undefined);
+    throw error;
+  } finally {
+    if (cancelTimer) clearInterval(cancelTimer);
+    if (stallWatchdog) clearInterval(stallWatchdog);
+    if (renderTimeout) clearTimeout(renderTimeout);
+  }
 }

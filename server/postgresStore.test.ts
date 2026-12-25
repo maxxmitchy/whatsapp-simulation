@@ -297,6 +297,8 @@ class InMemorySqlPostgresPool implements PostgresPoolLike {
         qa_report: this.maybeEncodeJson(row.qa_report),
         scene_qa_reports: this.maybeEncodeJson(row.scene_qa_reports),
         final_artifact: this.maybeEncodeJson(row.final_artifact),
+        frame_telemetry: this.maybeEncodeJson(row.frame_telemetry ?? null),
+        shot_manifests: this.maybeEncodeJson(row.shot_manifests ?? null),
       };
       return { rows: [encoded as T], rowCount: 1 };
     }
@@ -325,13 +327,18 @@ class InMemorySqlPostgresPool implements PostgresPoolLike {
         export_lease_expires_at_ms: values[18],
         final_artifact: values[19] ? JSON.parse(String(values[19])) : null,
         error_message: values[20],
+        render_profile: null,
+        render_profile_hash: null,
+        frame_telemetry: null,
+        shot_manifests: null,
+        last_failure_class: null,
         version: 1,
       });
       return { rows: [], rowCount: 1 };
     }
     if (sql.startsWith('UPDATE production_runs SET')) {
-      const runId = String(values[18]);
-      const expectedVersion = Number(values[19]);
+      const runId = String(values[23]);
+      const expectedVersion = Number(values[24]);
       const row = this.runs.get(runId);
       if (!row || Number(row.version) !== expectedVersion) return { rows: [], rowCount: 0 };
       Object.assign(row, {
@@ -353,6 +360,11 @@ class InMemorySqlPostgresPool implements PostgresPoolLike {
         export_lease_expires_at_ms: values[15],
         final_artifact: values[16] ? JSON.parse(String(values[16])) : null,
         error_message: values[17],
+        render_profile: values[18] ?? null,
+        render_profile_hash: values[19] ?? null,
+        frame_telemetry: values[20] ? JSON.parse(String(values[20])) : null,
+        shot_manifests: values[21] ? JSON.parse(String(values[21])) : null,
+        last_failure_class: values[22] ?? null,
         version: expectedVersion + 1,
       });
       return { rows: [], rowCount: 1 };
@@ -485,18 +497,17 @@ test('incident regression (djob-c5e9dc6c6300f91524f3a44d): split-brain checkpoin
   });
 
   // 1) Simulate commit 18ad94e split-brain: coordinator uses Postgres while checkpoints uses an empty mismatched store
+  // With CONFIG_INCOMPATIBLE classification, the repaired orchestrator fails fast on attempt 1 rather than looping identical retries!
   const pgCoordinator = new DistributedProductionCoordinator(new PostgresCasStore(pool));
   const emptyMismatchedCheckpoints = new ProductionCheckpointStore();
   const brokenOrchestrator = new ProductionOrchestrator(pgCoordinator, emptyMismatchedCheckpoints);
 
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const processed = await brokenOrchestrator.processNextScene(`worker-stale-18ad94e-${attempt}`);
-    assert.equal(processed, true);
-  }
+  assert.equal(await brokenOrchestrator.processNextScene('worker-stale-18ad94e-1'), true);
+  assert.equal(await brokenOrchestrator.processNextScene('worker-stale-18ad94e-2'), false);
 
   const failedTask = await new PostgresCasStore(pool).getTask(taskId);
   assert.equal(failedTask?.status, 'failed');
-  assert.equal(failedTask?.attempt, 3);
+  assert.equal(failedTask?.attempt, 1);
   assert.match(failedTask?.errorMessage ?? '', /PRODUCTION_RUN_NOT_RENDERABLE: checkpoint_run_missing/);
   assert.equal(failedTask?.outputArtifactUri, undefined);
 

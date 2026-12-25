@@ -79,8 +79,103 @@ export interface DistributedProductionJob {
   version: number;
 }
 
+export type RenderProfileId = 'production' | 'balanced' | 'preview' | 'benchmark';
+
+export interface RenderProfileDescriptor {
+  id: RenderProfileId;
+  label: string;
+  description: string;
+  width: number;
+  height: number;
+  resolutionPercentage: number;
+  fps: 24;
+  eligibleForFinalProduction: boolean;
+  eligibleForProductionTaskCompletion: boolean;
+  eevee: {
+    eeveeSamples: number | null;
+    preserveCompositing: boolean;
+    preserveCameraAndGrading: true;
+    shadowPoolSizeMb: number | null;
+    shadowResolutionScale: number;
+    volumetricTileSize: number | null;
+    volumetricSamples: number | null;
+    useRaytracing: boolean | null;
+    pngCompression: number;
+    pruneHiddenRenderOverhead: boolean;
+  };
+  configHash: string;
+}
+
+export interface SceneRenderTelemetrySnapshot {
+  sceneId: string;
+  profileId: RenderProfileId;
+  profileHash: string;
+  expectedFrames: number;
+  verifiedFrames: number;
+  renderedInCurrentAttempt: number;
+  resumedFrames: number;
+  progressPercent: number;
+  lastFrameNumber: number | null;
+  lastFrameWallMs: number | null;
+  lastFrameCpuMs: number | null;
+  avgFrameWallMs: number | null;
+  avgFrameCpuMs: number | null;
+  framesPerMinute: number | null;
+  estimatedRemainingMs: number | null;
+  peakRssMb: number | null;
+  lastCpuUtilizationPercent: number | null;
+  engine: string | null;
+  resolution: string;
+  eeveeSamples: number | null;
+  compositingEnabled: boolean | null;
+  updatedAt: string;
+}
+
+export interface BenchmarkProfileSummary {
+  profileId: RenderProfileId;
+  profileHash: string;
+  width: number;
+  height: number;
+  eeveeSamples: number | null;
+  compositingEnabled: boolean;
+  avgWallMs: number;
+  avgCpuMs: number;
+  framesPerMinute: number;
+  peakRssMb: number | null;
+  avgCpuUtilizationPercent: number;
+  estimatedFullShotWallMs: number;
+  avgPsnrDb: number | null;
+  avgSsim: number | null;
+  speedupFactorVsBaseline: number | null;
+}
+
+export interface IsolatedRenderBenchmarkReport {
+  schemaVersion: '1.0.0';
+  benchmarkId: string;
+  createdAt: string;
+  shotId: string;
+  camera: string;
+  shotFrameCount: number;
+  sampledFrames: number[];
+  sourceRevision: number;
+  sourceSha256: string;
+  baselineProfileId: RenderProfileId;
+  hardware: {
+    effectiveCpuCores: number;
+    effectiveMemoryMb: number;
+    executionMode: 'cpu-only' | 'gpu-assisted';
+    recommendedBlenderThreads: number;
+    recommendedLlvmpipeThreads: number;
+    maxSafeConcurrency: number;
+  };
+  profiles: BenchmarkProfileSummary[];
+  isolated: true;
+  mutatedProductionState: false;
+  r2ReportKey: string | null;
+}
+
 export async function submitCreativeProductionJob(
-  payload: { ir: unknown; idempotencyKey: string; maxAttemptsPerScene?: number },
+  payload: { ir: unknown; idempotencyKey: string; maxAttemptsPerScene?: number; renderProfile?: RenderProfileId },
   token: string,
 ): Promise<{ job: DistributedProductionJob; tasks: unknown[]; deduplicated: boolean }> {
   return parse(await fetch(apiUrl('/api/creative/production/jobs'), {
@@ -117,6 +212,10 @@ export interface CreativeProductionJobStatus {
   run: {
     stage: string;
     errorMessage?: string;
+    renderProfile?: RenderProfileId;
+    renderProfileHash?: string;
+    frameTelemetry?: Record<string, SceneRenderTelemetrySnapshot>;
+    lastFailureClass?: string;
     historyCount: number;
     recentHistory: Array<{ seq: number; timestamp: string; actor: string; event: string; stage: string; notes?: string }>;
     exportJobId?: string;
@@ -163,6 +262,39 @@ export async function inspectLastBroadcastBlenderSource(token: string): Promise<
   return parse(await fetch(apiUrl('/api/creative/production/last-broadcast/inspect'), {
     method: 'POST',
     headers: authHeaders(token),
+  }));
+}
+
+/** Zero-DB read of canonical render profiles and their deterministic config hashes. */
+export async function getProductionRenderProfiles(): Promise<{
+  defaultProfile: RenderProfileId;
+  profiles: RenderProfileDescriptor[];
+}> {
+  return parse(await fetch(apiUrl('/api/creative/production/render-profiles')));
+}
+
+/** Reads persisted isolated render benchmark reports from PostgreSQL. */
+export async function listLastBroadcastBenchmarks(
+  token: string,
+  shotId?: string,
+  limit = 10,
+): Promise<{ benchmarks: IsolatedRenderBenchmarkReport[]; postgresConfigured: boolean }> {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (shotId) qs.set('shotId', shotId);
+  return parse(await fetch(apiUrl(`/api/creative/production/last-broadcast/benchmarks?${qs.toString()}`), {
+    headers: authHeaders(token),
+  }));
+}
+
+/** Triggers an isolated multi-frame benchmark on opening/middle/late frames without touching production jobs. */
+export async function runLastBroadcastBenchmark(
+  token: string,
+  payload: { shotId?: string; profiles?: Array<'production' | 'balanced' | 'preview'>; uploadToR2?: boolean } = {},
+): Promise<{ report: IsolatedRenderBenchmarkReport }> {
+  return parse(await fetch(apiUrl('/api/creative/production/last-broadcast/benchmarks'), {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
   }));
 }
 

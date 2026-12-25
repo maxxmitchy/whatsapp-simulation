@@ -8,12 +8,17 @@ import { productionIrToMotionProject, ProductionIrSchema, type ProductionIr } fr
 import { cancelExportJob, createMotionRenderExportJob, getAuthorizedJobAsync, isR2Configured, resolveAuthorizedExportDownload } from '../exportJobs';
 import { fsGetServerRecord, fsListServerRecordsByInFilter, fsSaveServerRecordCAS } from '../exportFirestoreStore';
 import { getSubsystemCooldownRemainingMs, recordFirestoreFailure, recordFirestoreSuccess } from '../firestoreQuotaGuard';
-import { shouldUsePostgresArtifactStore } from '../productionReadiness';
+import {
+  isPostgresDatabaseConfigured,
+  shouldUsePostgresArtifactStore,
+  shouldUsePostgresProductionStore,
+} from '../productionReadiness';
 import {
   listPostgresSceneArtifactsForReconciliation,
   markPostgresSceneArtifactOrphanCandidate,
   markPostgresSceneArtifactUploaded,
   persistPostgresIrArtifactMetadata,
+  recordPostgresRenderTelemetry,
   recordPostgresSceneArtifactIntent,
 } from '../postgresStore';
 import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
@@ -21,6 +26,15 @@ import { renderMotionProjectOnServer } from '../motionServerRenderer';
 import { readHostedBlenderShotMetadata, renderHostedBlenderSceneShot } from './hostedBlenderSceneRenderer';
 import { reviewProductionIr, reviewRenderedMediaFile, type QaReviewReport } from './independentQaReviewer';
 import { runBoundedAutoCorrection, computeIrSnapshotHash } from './boundedAutoCorrector';
+import {
+  assertProfileAllowedForProductionJob,
+  classifyRenderFailure,
+  resolveRenderProfile,
+  type RenderFailureClass,
+  type RenderProfileId,
+  type SceneRenderTelemetrySnapshot,
+} from './renderProfiles';
+import type { ShotRenderManifest } from './frameCheckpointStore';
 import {
   createProductionCheckpointStore,
   type ProductionRunRecord,
@@ -47,11 +61,16 @@ export interface ProductionCheckpointRepository {
   cancelRun(runId: string, actor?: string, reason?: string): Awaitable<ProductionRunRecord>;
   approveRun(runId: string, reviewerId: string, notes?: string): Awaitable<ProductionRunRecord>;
   listRunsPendingFinalExport(): Awaitable<ProductionRunRecord[]>;
+  saveRenderProfile?(runId: string, profileId: RenderProfileId, profileHash: string, actor?: string): Awaitable<ProductionRunRecord>;
+  saveSceneTelemetry?(runId: string, sceneId: string, telemetry: SceneRenderTelemetrySnapshot, manifest?: ShotRenderManifest): Awaitable<ProductionRunRecord>;
+  recordFailureClass?(runId: string, failureClass: RenderFailureClass, summary: string, actor?: string): Awaitable<ProductionRunRecord>;
 }
 
 interface RenderedSceneArtifact {
   filePath: string;
   cleanup: () => Promise<void>;
+  manifest?: ShotRenderManifest;
+  telemetry?: SceneRenderTelemetrySnapshot;
 }
 
 interface PersistedArtifact {
@@ -75,8 +94,14 @@ export interface ProductionOrchestratorDependencies {
     ir: ProductionIr;
     sceneId: string;
     userId: string;
+    runId?: string;
+    revisionHash?: string;
+    workerId?: string;
+    attempt?: number;
+    renderProfile?: RenderProfileId;
     isCancelled: () => boolean;
     onProgress: (percent: number) => void;
+    onTelemetry?: (snapshot: SceneRenderTelemetrySnapshot, manifest: ShotRenderManifest) => void | Promise<void>;
   }) => Promise<RenderedSceneArtifact>;
   reviewScene?: (filePath: string, ir: ProductionIr, sceneId: string) => Promise<QaReviewReport>;
   persistIrSnapshot?: (input: { runId: string; userId: string; ir: ProductionIr; revisionHash: string }) => Promise<PersistedArtifact>;
@@ -210,13 +235,35 @@ async function defaultPersistSceneArtifact(input: { runId: string; userId: strin
 }
 
 async function defaultRenderScene(input: {
-  ir: ProductionIr; sceneId: string; userId: string; isCancelled: () => boolean; onProgress: (percent: number) => void;
+  ir: ProductionIr;
+  sceneId: string;
+  userId: string;
+  runId?: string;
+  revisionHash?: string;
+  workerId?: string;
+  attempt?: number;
+  renderProfile?: RenderProfileId;
+  isCancelled: () => boolean;
+  onProgress: (percent: number) => void;
+  onTelemetry?: (snapshot: SceneRenderTelemetrySnapshot, manifest: ShotRenderManifest) => void | Promise<void>;
 }): Promise<RenderedSceneArtifact> {
   const fullProject = productionIrToMotionProject(input.ir);
   const scene = fullProject.scenes.find(item => item.id === input.sceneId);
   if (!scene) throw new Error(`PRODUCTION_SCENE_NOT_FOUND: ${input.sceneId}`);
   if (readHostedBlenderShotMetadata(scene.notes)) {
-    return renderHostedBlenderSceneShot({ ir: input.ir, sceneId: input.sceneId, isCancelled: input.isCancelled, onProgress: input.onProgress });
+    return renderHostedBlenderSceneShot({
+      ir: input.ir,
+      sceneId: input.sceneId,
+      userId: input.userId,
+      runId: input.runId,
+      revisionHash: input.revisionHash,
+      workerId: input.workerId,
+      attempt: input.attempt,
+      renderProfile: input.renderProfile,
+      isCancelled: input.isCancelled,
+      onProgress: input.onProgress,
+      onTelemetry: input.onTelemetry,
+    });
   }
   const project: MotionProject = {
     ...fullProject,
@@ -243,14 +290,20 @@ async function defaultRenderScene(input: {
   }
 }
 
-async function defaultReviewScene(filePath: string, ir: ProductionIr, sceneId: string): Promise<QaReviewReport> {
+async function defaultReviewScene(
+  filePath: string,
+  ir: ProductionIr,
+  sceneId: string,
+  renderProfile?: RenderProfileId,
+): Promise<QaReviewReport> {
   const scene = ir.scenes.find(item => item.id === sceneId);
   if (!scene) throw new Error(`PRODUCTION_SCENE_NOT_FOUND: ${sceneId}`);
+  const profile = resolveRenderProfile(renderProfile);
   const durationSec = scene.durationMs / 1000;
   return reviewRenderedMediaFile(filePath, {
     projectId: `${ir.projectId}:${sceneId}`,
-    width: ir.renderSettings.width,
-    height: ir.renderSettings.height,
+    width: renderProfile ? profile.width : ir.renderSettings.width,
+    height: renderProfile ? profile.height : ir.renderSettings.height,
     minDurationSec: Math.max(0.4, durationSec * 0.88),
     maxDurationSec: durationSec + 0.75,
     requireAudio: false,
@@ -316,10 +369,20 @@ export class ProductionOrchestrator {
     ir: unknown;
     idempotencyKey: string;
     maxAttemptsPerScene?: number;
-  }): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; deduplicated: boolean; run: Pick<ProductionRunRecord, 'runId' | 'revisionHash' | 'stage'>; preflightQa: QaReviewReport }> {
+    renderProfile?: RenderProfileId;
+  }): Promise<{
+    job: DistributedParentJob;
+    tasks: SceneWorkerTask[];
+    deduplicated: boolean;
+    run: Pick<ProductionRunRecord, 'runId' | 'revisionHash' | 'stage' | 'renderProfile' | 'renderProfileHash'>;
+    preflightQa: QaReviewReport;
+  }> {
     const parsed = ProductionIrSchema.safeParse(input.ir);
     if (!parsed.success) throw new Error(`INVALID_PRODUCTION_IR: ${parsed.error.issues[0]?.message ?? 'Invalid Production IR.'}`);
     if (!input.userId.trim() || !input.idempotencyKey.trim()) throw new Error('PRODUCTION_JOB_IDENTITY_REQUIRED');
+
+    const profile = resolveRenderProfile(input.renderProfile);
+    assertProfileAllowedForProductionJob(profile);
 
     let ir = parsed.data;
     let preflightQa = reviewProductionIr(ir);
@@ -350,12 +413,18 @@ export class ProductionOrchestrator {
     }
     if (run.ownerUserId && run.ownerUserId !== input.userId) throw new Error('PRODUCTION_JOB_OWNER_MISMATCH');
     if (run.revisionHash !== computeIrSnapshotHash(ir)) throw new Error('PRODUCTION_IDEMPOTENCY_CONTENT_CONFLICT');
+    if (run.renderProfile && run.renderProfile !== profile.id) {
+      throw new Error('PRODUCTION_IDEMPOTENCY_CONTENT_CONFLICT');
+    }
 
     try {
       if (!this.r2Configured() && !(this.dependencies.persistIrSnapshot && this.dependencies.persistSceneArtifact)) throw new Error('PRODUCTION_R2_STORAGE_REQUIRED');
       if (this.dependencies.persistIrSnapshot) await this.dependencies.persistIrSnapshot({ runId: run.runId, userId: input.userId, ir, revisionHash: run.revisionHash });
       else if (this.r2Configured()) await defaultPersistIrSnapshot({ runId: run.runId, userId: input.userId, ir, revisionHash: run.revisionHash });
-      await this.checkpoints.saveStageCheckpoint(run.runId, 'assets-resolved', ir, input.userId, 'Complete validated Production IR persisted before scene workers are released.');
+      if (this.checkpoints.saveRenderProfile) {
+        await this.checkpoints.saveRenderProfile(run.runId, profile.id, profile.configHash, input.userId);
+      }
+      await this.checkpoints.saveStageCheckpoint(run.runId, 'assets-resolved', ir, input.userId, `Complete validated Production IR persisted (profile=${profile.id}) before scene workers are released.`);
       await this.checkpoints.saveQaReport(run.runId, preflightQa, 'preflight-qa');
     } catch (error) {
       await this.coordinator.cancelParentJob(run.runId).catch(() => undefined);
@@ -366,7 +435,13 @@ export class ProductionOrchestrator {
     const current = await this.checkpoints.getRun(run.runId);
     return {
       ...queued,
-      run: { runId: run.runId, revisionHash: current?.revisionHash ?? run.revisionHash, stage: current?.stage ?? run.stage },
+      run: {
+        runId: run.runId,
+        revisionHash: current?.revisionHash ?? run.revisionHash,
+        stage: current?.stage ?? run.stage,
+        renderProfile: current?.renderProfile ?? profile.id,
+        renderProfileHash: current?.renderProfileHash ?? profile.configHash,
+      },
       preflightQa,
     };
   }
@@ -411,6 +486,10 @@ export class ProductionOrchestrator {
     if (!job) throw new Error('PRODUCTION_JOB_NOT_FOUND');
     const run = await this.checkpoints.getRun(jobId);
     if (!run || (run.ownerUserId && run.ownerUserId !== userId)) throw new Error('PRODUCTION_JOB_NOT_FOUND');
+    const profile = resolveRenderProfile(run.renderProfile);
+    if (!profile.eligibleForFinalProduction) {
+      throw new Error(`PREVIEW_PROFILE_NOT_APPROVABLE: Render profile "${profile.id}" is for validation only and cannot be approved as a final production artifact.`);
+    }
     if (!run.finalArtifact || run.stage !== 'awaiting-approval' || !run.qaReport?.passed) throw new Error('PRODUCTION_ARTIFACT_NOT_READY_FOR_APPROVAL');
     const approved = await this.checkpoints.approveRun(jobId, userId, notes);
     return { runId: approved.runId, stage: approved.stage, approved: approved.approved, approvedBy: approved.approvedBy, approvedAt: approved.approvedAt, finalArtifact: approved.finalArtifact };
@@ -462,6 +541,8 @@ export class ProductionOrchestrator {
     }, 10_000);
     renewTimer.unref?.();
     let rendered: RenderedSceneArtifact | null = null;
+    let lastVerifiedFrames = 0;
+    let lastRenderedInAttempt = 0;
     try {
       const run = await this.checkpoints.getRun(task.parentJobId);
       if (!run) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: checkpoint_run_missing (${task.parentJobId})`);
@@ -480,15 +561,48 @@ export class ProductionOrchestrator {
         return true;
       }
 
+      const profile = resolveRenderProfile(run.renderProfile);
+      let lastTelemetryPersistAt = 0;
+
       const render = this.dependencies.renderScene ?? defaultRenderScene;
       rendered = await render({
-        ir: run.ir, sceneId: scene.id, userId: task.userId,
+        ir: run.ir,
+        sceneId: scene.id,
+        userId: task.userId,
+        runId: run.runId,
+        revisionHash: run.revisionHash,
+        workerId,
+        attempt: task.attempt,
+        renderProfile: profile.id,
         isCancelled: () => !leaseOwned || runCancelled,
         onProgress: percent => { progressPercent = Math.max(0, Math.min(95, Math.round(percent))); },
+        onTelemetry: async (snapshot, manifest) => {
+          lastVerifiedFrames = snapshot.verifiedFrames;
+          lastRenderedInAttempt = snapshot.renderedInCurrentAttempt;
+          const nowMs = this.now();
+          const shouldPersist =
+            lastTelemetryPersistAt === 0 ||
+            nowMs - lastTelemetryPersistAt >= 2_000 ||
+            snapshot.verifiedFrames >= snapshot.expectedFrames;
+          if (shouldPersist) {
+            lastTelemetryPersistAt = nowMs;
+            if (this.checkpoints.saveSceneTelemetry) {
+              await Promise.resolve().then(() => this.checkpoints.saveSceneTelemetry!(run.runId, scene.id, snapshot, manifest)).catch(() => undefined);
+            }
+          }
+          if (shouldUsePostgresProductionStore() && isPostgresDatabaseConfigured() && snapshot.lastFrameNumber !== null) {
+            await recordPostgresRenderTelemetry(run.runId, snapshot).catch(() => undefined);
+          }
+        },
       });
       if (!leaseOwned) throw new Error('PRODUCTION_WORKER_LEASE_LOST');
+      if (rendered.telemetry && this.checkpoints.saveSceneTelemetry) {
+        await Promise.resolve().then(() => this.checkpoints.saveSceneTelemetry!(run.runId, scene.id, rendered!.telemetry!, rendered!.manifest)).catch(() => undefined);
+      }
 
-      const review = await (this.dependencies.reviewScene ?? defaultReviewScene)(rendered.filePath, run.ir, scene.id);
+      const review = this.dependencies.reviewScene
+        ? await this.dependencies.reviewScene(rendered.filePath, run.ir, scene.id)
+        : await defaultReviewScene(rendered.filePath, run.ir, scene.id, profile.id);
       await this.checkpoints.saveSceneQaReport(run.runId, scene.id, review, workerId);
       if (!review.passed) throw new Error(`SCENE_MEDIA_QA_FAILED: ${review.issues.map(issue => issue.code).join(', ')}`);
 
@@ -505,8 +619,29 @@ export class ProductionOrchestrator {
       if (!completed) throw new Error('PRODUCTION_TASK_COMPLETION_LEASE_LOST');
       return true;
     } catch (error) {
+      const err = error as Error & {
+        framesCompletedInAttempt?: number;
+        totalVerifiedFrames?: number;
+        exitSignal?: NodeJS.Signals | null;
+      };
       const message = error instanceof Error ? error.message : String(error);
-      await this.coordinator.failTask(task.taskId, workerId, message).catch(() => false);
+      const classified = classifyRenderFailure({
+        errorMessage: message,
+        framesCompletedInAttempt: typeof err.framesCompletedInAttempt === 'number' ? err.framesCompletedInAttempt : lastRenderedInAttempt,
+        totalVerifiedFrames: typeof err.totalVerifiedFrames === 'number' ? err.totalVerifiedFrames : lastVerifiedFrames,
+        exitSignal: err.exitSignal ?? null,
+      });
+      if (this.checkpoints.recordFailureClass) {
+        await Promise.resolve()
+          .then(() => this.checkpoints.recordFailureClass!(task.parentJobId, classified.failureClass, classified.summary, workerId))
+          .catch(() => undefined);
+      }
+      await this.coordinator.failTask(
+        task.taskId,
+        workerId,
+        message,
+        { forceTerminal: !classified.retryable },
+      ).catch(() => false);
       const progress = await this.coordinator.reconcileParentJob(task.parentJobId).catch(() => null);
       if (progress?.status === 'failed') await Promise.resolve().then(() => this.checkpoints.failRun(task.parentJobId, message)).catch(() => undefined);
       return true;

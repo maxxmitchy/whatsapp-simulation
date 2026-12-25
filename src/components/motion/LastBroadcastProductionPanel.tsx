@@ -20,11 +20,18 @@ import {
 import {
   getLastBroadcastSourceStatus,
   getProductionReadiness,
+  getProductionRenderProfiles,
   inspectLastBroadcastBlenderSource,
+  listLastBroadcastBenchmarks,
+  runLastBroadcastBenchmark,
   verifyProductionReadiness,
   type CreativeProductionApiError,
+  type IsolatedRenderBenchmarkReport,
   type ProductionConnectivityVerificationResult,
   type ProductionReadinessStatus,
+  type RenderProfileDescriptor,
+  type RenderProfileId,
+  type SceneRenderTelemetrySnapshot,
 } from '../../services/creativeProductionService';
 
 type ProductionJobView = {
@@ -45,6 +52,10 @@ type ProductionJobView = {
     runId?: string;
     stage?: string;
     errorMessage?: string;
+    renderProfile?: RenderProfileId;
+    renderProfileHash?: string;
+    frameTelemetry?: Record<string, SceneRenderTelemetrySnapshot>;
+    lastFailureClass?: string;
     finalDownloadUrl?: string | null;
     finalArtifact?: { exportId?: string; sha256?: string; durationSec?: number; width?: number; height?: number; fps?: number; fileSize?: number };
     qaReport?: { passed?: boolean; score?: number };
@@ -55,6 +66,16 @@ type ProductionJobView = {
   };
   exportJob?: { status?: string; progress?: number; errorMessage?: string | null; [key: string]: unknown } | null;
 };
+
+function formatDurationMs(ms: number | null | undefined): string {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms <= 0) return '—';
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  const mins = ms / 60_000;
+  if (mins < 60) return `${mins.toFixed(1)}m`;
+  const hours = Math.floor(mins / 60);
+  const remMins = Math.round(mins % 60);
+  return `${hours}h ${remMins}m`;
+}
 
 type Props = {
   project: MotionProject;
@@ -134,6 +155,12 @@ export default function LastBroadcastProductionPanel({
   const [readiness, setReadiness] = useState<ProductionReadinessStatus | null>(null);
   const [verifying, setVerifying] = useState(false);
   const [verification, setVerification] = useState<ProductionConnectivityVerificationResult | null>(null);
+  const [renderProfiles, setRenderProfiles] = useState<RenderProfileDescriptor[]>([]);
+  const [selectedProfile, setSelectedProfile] = useState<'production' | 'balanced' | 'preview'>('production');
+  const [benchmarks, setBenchmarks] = useState<IsolatedRenderBenchmarkReport[]>([]);
+  const [benchmarksLoading, setBenchmarksLoading] = useState(false);
+  const [benchmarkRunning, setBenchmarkRunning] = useState(false);
+  const [benchmarkError, setBenchmarkError] = useState('');
 
   const eligible = isLastBroadcastProject(project)
     && project.scenes.length === LAST_BROADCAST_SHOTS.length
@@ -141,7 +168,7 @@ export default function LastBroadcastProductionPanel({
     && project.width === 1920
     && project.height === 1080;
 
-  // Read-only, zero-Firestore, zero-Gemini source capability, readiness & cached inspection probe.
+  // Read-only, zero-Firestore, zero-Gemini source capability, readiness, profile catalog & cached inspection probe.
   useEffect(() => {
     let cancelled = false;
     void Promise.all([
@@ -152,7 +179,8 @@ export default function LastBroadcastProductionPanel({
         return null;
       }),
       getProductionReadiness().catch(() => null),
-    ]).then(([status, readinessStatus]) => {
+      getProductionRenderProfiles().catch(() => null),
+    ]).then(([status, readinessStatus, profileCatalog]) => {
       if (cancelled) return;
       if (status) {
         setSourceStatus(status);
@@ -163,6 +191,9 @@ export default function LastBroadcastProductionPanel({
       }
       if (readinessStatus) {
         setReadiness(readinessStatus);
+      }
+      if (profileCatalog?.profiles?.length) {
+        setRenderProfiles(profileCatalog.profiles);
       }
     });
     return () => { cancelled = true; };
@@ -249,6 +280,49 @@ export default function LastBroadcastProductionPanel({
   // Opening the editor or drawer NEVER triggers Firestore history reads or auto-polling.
   // History is strictly manual/opt-in. The local 12-shot manifest & Blender source contract remain fully available.
 
+  const loadBenchmarks = useCallback(async () => {
+    if (!session) {
+      onRequireSignIn?.('Sign in to load persisted isolated render benchmarks.');
+      return;
+    }
+    setBenchmarksLoading(true);
+    setBenchmarkError('');
+    try {
+      const token = await getFreshIdToken(session);
+      const result = await listLastBroadcastBenchmarks(token, LAST_BROADCAST_SHOTS[0].id, 6);
+      setBenchmarks(result.benchmarks ?? []);
+    } catch (err) {
+      setBenchmarkError(err instanceof Error ? err.message : 'Unable to load benchmark reports.');
+    } finally {
+      setBenchmarksLoading(false);
+    }
+  }, [session, onRequireSignIn]);
+
+  const runIsolatedBenchmark = async () => {
+    if (!session) {
+      onRequireSignIn?.('Sign in to run an isolated multi-frame benchmark.');
+      return;
+    }
+    if (benchmarkRunning) return;
+    setBenchmarkRunning(true);
+    setBenchmarkError('');
+    setNotice('');
+    try {
+      const token = await getFreshIdToken(session);
+      const { report } = await runLastBroadcastBenchmark(token, {
+        shotId: LAST_BROADCAST_SHOTS[0].id,
+        profiles: ['production', 'balanced'],
+        uploadToR2: true,
+      });
+      setBenchmarks(prev => [report, ...prev.filter(item => item.benchmarkId !== report.benchmarkId)].slice(0, 6));
+      setNotice(`Isolated benchmark complete for ${report.shotId} (frames ${report.sampledFrames.join(', ')}). Active production tasks were untouched.`);
+    } catch (err) {
+      setBenchmarkError(err instanceof Error ? err.message : 'Unable to execute isolated benchmark on this host.');
+    } finally {
+      setBenchmarkRunning(false);
+    }
+  };
+
   const selected = useMemo(
     () => jobs.find(item => item.job?.jobId === selectedId) ?? jobs[0] ?? null,
     [jobs, selectedId],
@@ -262,11 +336,27 @@ export default function LastBroadcastProductionPanel({
     return map;
   }, [selected]);
 
+  const activeTelemetry = useMemo(() => {
+    const map = selected?.run?.frameTelemetry;
+    if (!map) return null;
+    if (activeSceneId && map[activeSceneId]) return map[activeSceneId];
+    const firstKey = Object.keys(map)[0];
+    return firstKey ? map[firstKey] : null;
+  }, [selected, activeSceneId]);
+
+  const activeProfileDescriptor = useMemo(
+    () => renderProfiles.find(item => item.id === selectedProfile) ?? null,
+    [renderProfiles, selectedProfile],
+  );
+
+  // Strict production guard: preview renders can NEVER unlock 12-shot production dispatch.
   const firstShotAccepted = jobs.some(item =>
     item.tasks?.length === 1
     && item.tasks[0]?.sceneId === LAST_BROADCAST_SHOTS[0].id
     && item.tasks[0]?.status === 'completed'
     && item.run?.stage === 'approved'
+    && item.run?.renderProfile !== 'preview'
+    && item.run?.renderProfile !== 'benchmark'
     && item.run?.qaReport?.passed === true
     && Boolean(item.run?.finalArtifact),
   );
@@ -277,6 +367,9 @@ export default function LastBroadcastProductionPanel({
       onRequireSignIn?.('Sign in to dispatch a durable Blender production run.');
       return;
     }
+    const profileForJob = mode === 'full-production' && selectedProfile === 'preview'
+      ? 'production'
+      : selectedProfile;
     setBusy(true);
     setError('');
     setNotice('');
@@ -299,16 +392,17 @@ export default function LastBroadcastProductionPanel({
           method: 'POST',
           body: JSON.stringify({
             ir,
-            idempotencyKey: `last-broadcast-${mode === 'first-shot' ? 'acceptance' : 'full'}-rev10-${project.id}-${crypto.randomUUID()}`,
+            idempotencyKey: `last-broadcast-${mode === 'first-shot' ? 'acceptance' : 'full'}-${profileForJob}-rev10-${project.id}-${crypto.randomUUID()}`,
             maxAttemptsPerScene: 3,
+            renderProfile: profileForJob,
           }),
         },
       );
       const id = result.job?.jobId ?? result.run?.runId ?? '';
       setSelectedId(id);
       setNotice(mode === 'first-shot'
-        ? 'Shot 01 acceptance job accepted. No other shots have been queued.'
-        : 'Full 12-shot production job accepted. Use Refresh History to inspect worker progress.');
+        ? `Shot 01 job accepted (profile: ${profileForJob}). No other shots have been queued.`
+        : `Full 12-shot production job accepted (profile: ${profileForJob}). Use Refresh History to inspect worker progress.`);
       await refresh(true);
       if (id) setSelectedId(id);
     } catch (err) {
@@ -477,12 +571,84 @@ export default function LastBroadcastProductionPanel({
           )}
           {notice && <p className="last-broadcast-production-notice" role="status">{notice}</p>}
 
+          {/* Render Profile Selector (Production Default, Balanced CPU Opt-In, Preview Validation Only) */}
+          <section className="last-broadcast-profile-card" aria-label="Render profile selection">
+            <div className="last-broadcast-section-head">
+              <strong>Render Profile</strong>
+              <span className="last-broadcast-mono-meta">
+                {activeProfileDescriptor
+                  ? `${activeProfileDescriptor.width}×${activeProfileDescriptor.height} · ${activeProfileDescriptor.eevee.eeveeSamples ?? 'scene'} samples · #${activeProfileDescriptor.configHash.slice(0, 8)}`
+                  : selectedProfile === 'production' ? '1920×1080 · Default' : selectedProfile === 'balanced' ? '1920×1080 · 16 samples' : '960×540 · Validation'}
+              </span>
+            </div>
+            <div className="last-broadcast-profile-tabs" role="radiogroup" aria-label="Choose render profile">
+              {(['production', 'balanced', 'preview'] as const).map(profileId => (
+                <button
+                  key={profileId}
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedProfile === profileId}
+                  className={`last-broadcast-profile-tab ${selectedProfile === profileId ? 'active' : ''}`}
+                  onClick={() => setSelectedProfile(profileId)}
+                >
+                  <span>{profileId === 'production' ? 'Production' : profileId === 'balanced' ? 'Balanced CPU' : 'Preview'}</span>
+                  <small>{profileId === 'production' ? 'Default' : profileId === 'balanced' ? '1080p Opt-in' : 'Non-final'}</small>
+                </button>
+              ))}
+            </div>
+            <p className="last-broadcast-production-hint">
+              {selectedProfile === 'production'
+                ? 'Default approved profile: 1920×1080 @ 24 FPS with original scene Eevee temporal sampling, shadows, and compositing.'
+                : selectedProfile === 'balanced'
+                  ? 'Opt-in CPU profile: retains 1920×1080 @ 24 FPS, camera framing, and color grading while tuning Eevee samples (16), shadow pool, and volumetrics.'
+                  : 'Validation-only 960×540 render for rapid timing/camera checks. Preview artifacts cannot be approved or unlock 12-shot production.'}
+            </p>
+          </section>
+
+          {/* Live Frame Telemetry & Checkpointing Metrics */}
+          {activeTelemetry && (
+            <section className="last-broadcast-telemetry-card" aria-label="Live frame render telemetry">
+              <div className="last-broadcast-section-head">
+                <strong>Frame Telemetry · {activeTelemetry.sceneId}</strong>
+                <span className="last-broadcast-mono-meta">
+                  {activeTelemetry.profileId} · {activeTelemetry.resolution}
+                </span>
+              </div>
+              <div className="last-broadcast-telemetry-grid">
+                <div>
+                  <span className="last-broadcast-metric-label">Verified Frames</span>
+                  <strong className="last-broadcast-metric-val">
+                    {activeTelemetry.verifiedFrames}/{activeTelemetry.expectedFrames}
+                  </strong>
+                  <small>{activeTelemetry.resumedFrames > 0 ? `${activeTelemetry.resumedFrames} resumed` : `${activeTelemetry.renderedInCurrentAttempt} this attempt`}</small>
+                </div>
+                <div>
+                  <span className="last-broadcast-metric-label">Avg Wall / CPU</span>
+                  <strong className="last-broadcast-metric-val">
+                    {formatDurationMs(activeTelemetry.avgFrameWallMs)} / {formatDurationMs(activeTelemetry.avgFrameCpuMs)}
+                  </strong>
+                  <small>{activeTelemetry.framesPerMinute ? `${activeTelemetry.framesPerMinute.toFixed(2)} f/min` : 'Awaiting frame'}</small>
+                </div>
+                <div>
+                  <span className="last-broadcast-metric-label">Est. Remaining</span>
+                  <strong className="last-broadcast-metric-val">{formatDurationMs(activeTelemetry.estimatedRemainingMs)}</strong>
+                  <small>{activeTelemetry.peakRssMb !== null ? `Peak ${activeTelemetry.peakRssMb} MiB` : 'RAM pending'}</small>
+                </div>
+              </div>
+              {selected?.run?.lastFailureClass && (
+                <div className="last-broadcast-telemetry-footer">
+                  Last failure classification: <code>{selected.run.lastFailureClass}</code>
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="last-broadcast-production-actions">
             <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy || (readiness !== null && !readiness.firestore.configured)}>
               {loading ? 'Loading…' : historyChecked ? 'Refresh history' : 'Load production history'}
             </button>
             <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading || (readiness !== null && !readiness.ready)}>
-              {busy ? 'Working…' : 'Run Shot 01 Acceptance'}
+              {busy ? 'Working…' : selectedProfile === 'preview' ? 'Run Shot 01 Preview' : 'Run Shot 01 Acceptance'}
             </button>
             <button type="button" className="motion-btn" onClick={() => void submit('full-production')} disabled={!eligible || busy || loading || !firstShotAccepted || (readiness !== null && !readiness.ready)}>
               Start 12-Shot Production
@@ -490,15 +656,83 @@ export default function LastBroadcastProductionPanel({
             {selected && !['completed', 'failed', 'cancelled', 'awaiting-approval', 'approved', 'Local manifest ready'].includes(status) && (
               <button type="button" className="motion-btn" onClick={() => void cancel()} disabled={busy}>Cancel run</button>
             )}
-            {selected?.run?.stage === 'awaiting-approval' && selected.run.qaReport?.passed && (
+            {selected?.run?.stage === 'awaiting-approval' && selected.run.qaReport?.passed && selected.run.renderProfile !== 'preview' && (
               <button type="button" className="motion-btn primary" onClick={() => void approve()} disabled={busy}>Approve final</button>
             )}
           </div>
           {!firstShotAccepted && (
             <p className="last-broadcast-production-hint">
-              12-shot dispatch unlocks only after Shot 01 (01_CITY_DAWN) renders, passes independent QA, and is approved. Manual refresh only — zero background polling.
+              12-shot dispatch unlocks only after Shot 01 (01_CITY_DAWN) renders on an approved 1080p profile, passes independent QA, and is approved. Manual refresh only — zero background polling.
             </p>
           )}
+
+          {/* Isolated Multi-Frame Benchmark & Quality Comparison */}
+          <section className="last-broadcast-benchmark-card" aria-label="Isolated multi-frame render benchmarks">
+            <div className="last-broadcast-section-head">
+              <strong>Isolated Render Benchmark · Shot 01 (Frames 1, 216, 432)</strong>
+              <span className="last-broadcast-mono-meta">Read-only · Zero task mutation</span>
+            </div>
+            <div className="last-broadcast-source-actions">
+              <button
+                type="button"
+                className="motion-btn"
+                onClick={() => void loadBenchmarks()}
+                disabled={benchmarksLoading || benchmarkRunning}
+              >
+                {benchmarksLoading ? 'Loading…' : 'Load benchmarks'}
+              </button>
+              <button
+                type="button"
+                className="motion-btn"
+                onClick={() => void runIsolatedBenchmark()}
+                disabled={benchmarkRunning || busy}
+              >
+                {benchmarkRunning ? 'Benchmarking…' : 'Run Isolated Benchmark'}
+              </button>
+            </div>
+            {benchmarkError && <p className="last-broadcast-production-warning" role="status">{benchmarkError}</p>}
+            {benchmarks.length > 0 ? (
+              <div className="last-broadcast-benchmark-table-wrap">
+                <div className="last-broadcast-mono-meta">
+                  {benchmarks[0].shotId} · Frames {benchmarks[0].sampledFrames.join(', ')} · {benchmarks[0].hardware.effectiveCpuCores} CPU / {benchmarks[0].hardware.effectiveMemoryMb} MiB ({benchmarks[0].hardware.executionMode})
+                </div>
+                <table className="last-broadcast-benchmark-table">
+                  <thead>
+                    <tr>
+                      <th>Profile</th>
+                      <th>Wall</th>
+                      <th>CPU</th>
+                      <th>f/min</th>
+                      <th>PSNR/SSIM</th>
+                      <th>Est. 432f</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {benchmarks[0].profiles.map(row => (
+                      <tr key={row.profileId}>
+                        <td><code>{row.profileId}</code></td>
+                        <td>{formatDurationMs(row.avgWallMs)}</td>
+                        <td>{formatDurationMs(row.avgCpuMs)}</td>
+                        <td>{row.framesPerMinute.toFixed(2)}</td>
+                        <td>
+                          {row.profileId === benchmarks[0].baselineProfileId
+                            ? 'Baseline'
+                            : row.avgPsnrDb !== null && row.avgSsim !== null
+                              ? `${row.avgPsnrDb}dB / ${row.avgSsim.toFixed(3)}`
+                              : '—'}
+                        </td>
+                        <td>{formatDurationMs(row.estimatedFullShotWallMs)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="last-broadcast-production-hint">
+                No persisted benchmark loaded yet. Run on the Blender 5.2.5 worker host with <code>npm run benchmark:last-broadcast -- --shot 01_CITY_DAWN --upload-r2</code> or load stored reports.
+              </p>
+            )}
+          </section>
 
           {/* Interactive 12-Shot Manifest (always independent of Firestore!) */}
           <div className="last-broadcast-production-shots">

@@ -112,3 +112,68 @@ CREATE TABLE IF NOT EXISTS api_rate_limits (
   updated_at_ms BIGINT NOT NULL
 );
 
+-- Additive render performance, resumable frame checkpoints, shot manifests, and isolated benchmarks.
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS render_profile TEXT;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS render_profile_hash TEXT;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS frame_telemetry JSONB;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS shot_manifests JSONB;
+ALTER TABLE production_runs ADD COLUMN IF NOT EXISTS last_failure_class TEXT;
+
+CREATE TABLE IF NOT EXISTS production_frame_checkpoints (
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  frame_number INTEGER NOT NULL CHECK (frame_number >= 1),
+  sha256 TEXT NOT NULL,
+  byte_length BIGINT NOT NULL CHECK (byte_length > 0),
+  width INTEGER NOT NULL CHECK (width > 0),
+  height INTEGER NOT NULL CHECK (height > 0),
+  r2_object_key TEXT NOT NULL,
+  wall_duration_ms INTEGER NOT NULL DEFAULT 0,
+  cpu_duration_ms INTEGER NOT NULL DEFAULT 0,
+  rss_mb DOUBLE PRECISION,
+  worker_id TEXT NOT NULL,
+  attempt INTEGER NOT NULL DEFAULT 1,
+  verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (run_id, scene_id, revision_hash, profile_hash, frame_number)
+);
+CREATE INDEX IF NOT EXISTS production_frame_checkpoints_scope_idx
+  ON production_frame_checkpoints (run_id, scene_id, revision_hash, profile_hash, frame_number);
+
+CREATE TABLE IF NOT EXISTS production_shot_manifests (
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  manifest JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (run_id, scene_id, revision_hash, profile_hash)
+);
+
+CREATE TABLE IF NOT EXISTS production_render_telemetry (
+  telemetry_id BIGSERIAL PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  snapshot JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_render_telemetry_run_idx
+  ON production_render_telemetry (run_id, scene_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS production_benchmarks (
+  benchmark_id TEXT PRIMARY KEY,
+  user_id TEXT,
+  shot_id TEXT NOT NULL,
+  source_revision INTEGER NOT NULL,
+  source_sha256 TEXT NOT NULL,
+  report JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_benchmarks_created_idx
+  ON production_benchmarks (shot_id, created_at DESC);
+
+

@@ -485,7 +485,12 @@ export class DistributedProductionCoordinator {
   }
 
   /** Releases a failed worker lease for bounded retry; only the current lease owner may fail it. */
-  async failTask(taskId: string, workerId: string, errorMessage: string): Promise<boolean> {
+  async failTask(
+    taskId: string,
+    workerId: string,
+    errorMessage: string,
+    options?: { forceTerminal?: boolean },
+  ): Promise<boolean> {
     const task = await this.store.getTask(taskId);
     if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
     const parent = await this.store.getParentJob(task.parentJobId);
@@ -494,7 +499,7 @@ export class DistributedProductionCoordinator {
     // An expired worker no longer owns the task, even if no replacement has claimed it yet.
     // Let claimNextTask perform the lease-expired transition so stale workers cannot reset it.
     if (task.leaseExpiresAtMs !== null && task.leaseExpiresAtMs <= now) return false;
-    const terminal = task.attempt >= task.maxAttempts;
+    const terminal = Boolean(options?.forceTerminal) || task.attempt >= task.maxAttempts;
     const safeError = sanitizeProductionFailureMessage(errorMessage);
     const attemptHistory = [...(task.attemptHistory ?? [])];
     const latestAttempt = attemptHistory.at(-1);
