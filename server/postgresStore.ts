@@ -311,9 +311,20 @@ export class PostgresCasStore implements CasBackingStore {
   async listClaimableTasks(limit = 25): Promise<SceneWorkerTask[]> {
     await ensurePostgresProductionSchema();
     const result = await getPostgresPool().query<{ task_id: string }>(
-      `SELECT task_id FROM production_tasks
-       WHERE status='queued' OR (status='leased' AND lease_expires_at_ms <= $1)
-       ORDER BY created_at_ms, scene_index LIMIT $2`,
+      `SELECT t.task_id FROM production_tasks t
+       INNER JOIN production_jobs j ON j.job_id = t.parent_job_id
+       INNER JOIN production_runs r ON r.run_id = t.parent_job_id
+       WHERE (t.status = 'queued' OR (t.status = 'leased' AND t.lease_expires_at_ms <= $1))
+         AND j.status IN ('queued', 'running')
+         AND j.cancel_requested_at_ms IS NULL
+         AND j.project_id = t.project_id
+         AND r.project_id = t.project_id
+         AND (r.owner_user_id IS NULL OR r.owner_user_id = t.user_id)
+         AND r.stage = 'assets-resolved'
+         AND r.cancelled = FALSE
+         AND r.approved = FALSE
+       ORDER BY t.created_at_ms, t.scene_index
+       LIMIT $2`,
       [Date.now(), Math.max(1, Math.min(100, limit))],
     );
     const tasks = await Promise.all(result.rows.map(row => this.getTask(row.task_id)));
