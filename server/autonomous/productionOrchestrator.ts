@@ -416,6 +416,18 @@ export class ProductionOrchestrator {
     return { runId: approved.runId, stage: approved.stage, approved: approved.approved, approvedBy: approved.approvedBy, approvedAt: approved.approvedAt, finalArtifact: approved.finalArtifact };
   }
 
+  async retryFailedSingleSceneJob(jobId: string, userId: string, sceneId: string): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; run: Pick<ProductionRunRecord, 'runId' | 'stage' | 'revisionHash'> } | null> {
+    const job = await this.coordinator.getAuthorizedParentJob(jobId, userId);
+    if (!job || job.status !== 'failed' || job.sceneIds.length !== 1 || job.sceneIds[0] !== sceneId) return null;
+    const run = await this.checkpoints.getRun(jobId);
+    if (!run || run.cancelled || run.approved || run.stage !== 'assets-resolved' || (run.ownerUserId && run.ownerUserId !== userId) || run.projectId !== job.projectId || !Array.isArray(run.ir?.scenes) || !run.ir.scenes.some(scene => scene.id === sceneId)) return null;
+    if (!(await this.coordinator.retryFailedSingleSceneJob(jobId, userId, sceneId))) return null;
+    const refreshed = await this.coordinator.getAuthorizedParentJob(jobId, userId);
+    const tasks = await this.coordinator.getTasksForParent(jobId);
+    if (!refreshed || tasks.length !== 1 || tasks[0].sceneId !== sceneId || tasks[0].status !== 'queued') throw new Error('PRODUCTION_RETRY_POSTCONDITION_FAILED');
+    return { job: refreshed, tasks, run: { runId: run.runId, stage: run.stage, revisionHash: run.revisionHash } };
+  }
+
   async cancelProductionJob(jobId: string, userId: string): Promise<DistributedParentJob | null> {
     const job = await this.coordinator.getAuthorizedParentJob(jobId, userId);
     if (!job) return null;

@@ -450,6 +450,28 @@ export class PostgresCasStore implements CasBackingStore {
     return jobs.filter((job): job is DistributedParentJob => job !== null);
   }
 
+  async retryFailedSingleSceneJob(jobId: string, userId: string, sceneId: string, nowMs: number): Promise<boolean> {
+    return withTransactionOnPool(this.injectedPool, async client => {
+      const j = await client.query<any>('SELECT * FROM production_jobs WHERE job_id=$1 FOR UPDATE', [jobId]);
+      const job = j.rows[0];
+      if (!job || job.user_id !== userId || job.status !== 'failed' || job.cancel_requested_at_ms !== null || !Array.isArray(job.scene_ids) || job.scene_ids.length !== 1 || job.scene_ids[0] !== sceneId || !Array.isArray(job.task_ids) || job.task_ids.length !== 1) return false;
+      const t = await client.query<any>('SELECT * FROM production_tasks WHERE task_id=$1 AND parent_job_id=$2 FOR UPDATE', [job.task_ids[0], jobId]);
+      const task = t.rows[0];
+      if (!task || task.user_id !== userId || task.project_id !== job.project_id || task.scene_id !== sceneId || task.status !== 'failed' || task.output_artifact_uri || task.output_sha256 || Number(task.attempt) < 1 || Number(task.attempt) >= 5) return false;
+      const r = await client.query<any>('SELECT * FROM production_runs WHERE run_id=$1 FOR UPDATE', [jobId]);
+      const run = r.rows[0];
+      if (!run || (run.owner_user_id && run.owner_user_id !== userId) || run.project_id !== job.project_id || run.stage !== 'assets-resolved' || run.cancelled !== false || run.approved !== false || !run.ir || !Array.isArray(run.ir.scenes) || !run.ir.scenes.some((s: {id?: string}) => s.id === sceneId)) return false;
+      const artifacts = await client.query("SELECT 1 FROM production_artifacts WHERE run_id=$1 AND artifact_kind <> 'ir' LIMIT 1", [jobId]);
+      if (artifacts.rows.length) return false;
+      const ju = await client.query("UPDATE production_jobs SET status='queued',error_message=NULL,cancel_requested_at_ms=NULL,updated_at_ms=$1,version=version+1 WHERE job_id=$2 AND status='failed'", [nowMs,jobId]);
+      if (ju.rowCount !== 1) throw new Error('PRODUCTION_RETRY_JOB_CAS_CONFLICT');
+      const tu = await client.query("UPDATE production_tasks SET status='queued',worker_id=NULL,lease_expires_at_ms=NULL,max_attempts=attempt+1,progress_percent=0,error_message=NULL,updated_at_ms=$1,version=version+1 WHERE task_id=$2 AND status='failed' AND output_artifact_uri IS NULL AND output_sha256 IS NULL", [nowMs,task.task_id]);
+      if (tu.rowCount !== 1) throw new Error('PRODUCTION_RETRY_TASK_CAS_CONFLICT');
+      await client.query("INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload,created_at) VALUES ('production_job',$1,'production.job.retry_requested',$2,$3::jsonb,now())", [jobId,userId,JSON.stringify({sceneId,attempt:Number(task.attempt)+1,previousAttempts:Number(task.attempt),recovery:'single-scene-retry'})]);
+      return true;
+    });
+  }
+
   async saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean> {
     return withTransactionOnPool(this.injectedPool, async client => {
       if (expectedVersion === null) {

@@ -458,6 +458,21 @@ app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ li
   }
 });
 
+app.post('/api/creative/production/jobs/:jobId/retry', requireFirebaseUser, express.json({ limit: '16kb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const parsed = z.object({ sceneId: z.string().trim().min(1).max(120) }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: 'INVALID_PRODUCTION_RETRY' }); return; }
+  const orchestrator = getProductionOrchestrator();
+  if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
+  try {
+    const result = await orchestrator.retryFailedSingleSceneJob(req.params.jobId, req.userId!, parsed.data.sceneId);
+    if (!result) { res.status(409).json({ error: 'PRODUCTION_RETRY_NOT_ELIGIBLE' }); return; }
+    res.status(202).json({ ...result, recovery: 'single-scene-retry' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(message === 'PRODUCTION_RETRY_REQUIRES_POSTGRES' ? 503 : 409).json({ error: message });
+  }
+});
+
 app.get('/api/creative/production/jobs', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
     const usePostgres = shouldUsePostgresProductionStore();
