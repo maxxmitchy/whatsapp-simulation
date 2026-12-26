@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiUrl } from '../../services/apiUrl';
+import ShotFrameViewer from './ShotFrameViewer';
 import { getFreshIdToken, type FirebaseSession } from '../../services/firebaseRest';
 import type { MotionProject } from '../../lib/motion/motionTypes';
 import { motionProjectToProductionIr } from '../../lib/motion/engine/productionIr';
@@ -604,6 +605,15 @@ export default function LastBroadcastProductionPanel({
                   : 'Validation-only 960×540 render for rapid timing/camera checks. Preview artifacts cannot be approved or unlock 12-shot production.'}
             </p>
           </section>
+
+          {selected && selected.job?.jobId && selected.tasks?.length ? (
+            <ShotFrameViewer
+              jobId={selected.job.jobId}
+              sceneId={activeSceneId && selected.tasks.some(task => task.sceneId === activeSceneId) ? activeSceneId : (selected.tasks[0].sceneId ?? '')}
+              session={session}
+              active={true}
+            />
+          ) : null}
 
           {/* Live Frame Telemetry & Checkpointing Metrics */}
           {activeTelemetry && (
