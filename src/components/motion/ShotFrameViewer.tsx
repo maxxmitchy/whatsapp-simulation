@@ -90,10 +90,10 @@ export default function ShotFrameViewer({ jobId, sceneId, session, active }: Pro
         <strong>Shot frame viewer · {sceneId}</strong>
         <span className="last-broadcast-mono-meta">{frames.length}/{manifest?.expectedFrames ?? '—'} verified</span>
       </div>
-      <div className="last-broadcast-frame-stage">
-        {imageUrl ? <img src={imageUrl} alt={`${sceneId}, verified frame ${current?.frameNumber}`} /> : <span>{loading ? 'Loading verified frame…' : 'No verified frame available yet'}</span>}
+      <div className="last-broadcast-frame-stage" style={{ minHeight: 220, aspectRatio: "16 / 9", maxHeight: 520, overflow: "hidden", display: "grid", placeItems: "center", background: "#101318", borderRadius: 12 }}>
+        {imageUrl ? <img src={imageUrl} alt={`${sceneId}, verified frame ${current?.frameNumber}`} style={{ display: "block", width: "100%", height: "100%", maxHeight: 520, objectFit: "contain" }} /> : <span>{loading ? 'Loading verified frame…' : 'No verified frame available yet'}</span>}
       </div>
-      <div className="last-broadcast-frame-controls">
+      <div className="last-broadcast-frame-controls" style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
         <button type="button" className="motion-btn" disabled={!frames.length} onClick={() => { setPlaying(false); setFrameIndex(index => Math.max(0, index - 1)); }}>Previous</button>
         <button type="button" className="motion-btn primary" disabled={frames.length < 2 || !contiguous} onClick={() => setPlaying(value => !value)}>{playing ? 'Pause' : 'Play · 12 FPS'}</button>
         <button type="button" className="motion-btn" disabled={!frames.length} onClick={() => { setPlaying(false); setFrameIndex(index => Math.min(frames.length - 1, index + 1)); }}>Next</button>
