@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiUrl } from '../../../services/apiUrl';
-import { getFreshIdToken, type FirebaseSession } from '../../../services/firebaseRest';
+import { apiUrl } from '../../services/apiUrl';
+import { getFreshIdToken, type FirebaseSession } from '../../services/firebaseRest';
 
 type FrameRecord = { frameNumber: number; sha256: string; byteLength: number; width: number; height: number; verifiedAt: string };
 type FrameManifest = { frames: FrameRecord[]; expectedFrames: number; status: string };
