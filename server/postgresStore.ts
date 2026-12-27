@@ -703,7 +703,7 @@ export class PostgresCasStore implements CasBackingStore {
         [nextMaxAttempts, progress, nowMs, task.task_id],
       );
       if (tu.rowCount !== 1) throw new Error('PRODUCTION_RETRY_TASK_CAS_CONFLICT');
-      await client.query("INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload,created_at) VALUES ('production_job',$1,'production.job.retry_requested',$2,$3::jsonb,now())", [jobId,userId,JSON.stringify({sceneId,attempt:Number(task.attempt)+1,previousAttempts:Number(task.attempt),recovery:recovery ? 'verified-frame-resume' : 'single-scene-retry', ...(recovery ? {verifiedFrameCount:recovery.verifiedFrameCount,expectedFrameCount:recovery.expectedFrameCount,profileId:recovery.profileId,profileHash:recovery.profileHash} : {})})]);
+      await client.query("INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload,created_at) VALUES ('job',$1,'production.job.retry_requested',$2,$3::jsonb,now())", [jobId,userId,JSON.stringify({sceneId,attempt:Number(task.attempt)+1,previousAttempts:Number(task.attempt),recovery:recovery ? 'verified-frame-resume' : 'single-scene-retry', ...(recovery ? {verifiedFrameCount:recovery.verifiedFrameCount,expectedFrameCount:recovery.expectedFrameCount,profileId:recovery.profileId,profileHash:recovery.profileHash} : {})})]);
       return true;
     });
   }
