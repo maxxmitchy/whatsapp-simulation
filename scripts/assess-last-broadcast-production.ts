@@ -6,6 +6,11 @@
  * Usage:
  *   npm run assess:last-broadcast
  *   npm run assess:last-broadcast -- --job djob-afc7e4373e4bcf375bc17699 --verify-r2
+ *
+ * When DATABASE_URL is absent, the script falls back to the local PostgreSQL
+ * Compose defaults (127.0.0.1:5433). POSTGRES_USER, POSTGRES_PASSWORD,
+ * POSTGRES_DB, and POSTGRES_PORT from .env override those defaults.
+ * Set DATABASE_URL explicitly for any non-local database.
  */
 import 'dotenv/config';
 import { closePostgresPool, getPostgresPool } from '../server/postgresStore';
@@ -13,20 +18,52 @@ import { inspectR2Object } from '../server/r2';
 import { isR2Configured } from '../server/exportJobs';
 import { resolveRenderProfile } from '../server/autonomous/renderProfiles';
 
-function readArg(flag: string): string | undefined {
-  const idx = process.argv.indexOf(flag);
-  if (idx === -1 || idx + 1 >= process.argv.length) return undefined;
-  return process.argv[idx + 1];
+function readArg(...flags: string[]): string | undefined {
+  for (const flag of flags) {
+    const idx = process.argv.indexOf(flag);
+    if (idx !== -1 && idx + 1 < process.argv.length) return process.argv[idx + 1];
+  }
+  return undefined;
+}
+
+/**
+ * Match docker-compose.postgres.yml's published host endpoint and defaults.
+ * This fallback is intentionally local-only; remote production databases must
+ * provide DATABASE_URL explicitly. Credentials are never logged.
+ */
+function resolveAssessmentDatabaseUrl(): { url: string; source: 'DATABASE_URL' | 'local-compose-defaults' } {
+  const configuredUrl = process.env.DATABASE_URL?.trim();
+  if (configuredUrl) return { url: configuredUrl, source: 'DATABASE_URL' };
+
+  const host = process.env.POSTGRES_HOST?.trim() || '127.0.0.1';
+  const port = Number(process.env.POSTGRES_PORT ?? 5433);
+  const user = process.env.POSTGRES_USER?.trim() || 'motion_studio';
+  const password = process.env.POSTGRES_PASSWORD ?? 'local_motion_studio_change_me';
+  const database = process.env.POSTGRES_DB?.trim() || 'motion_studio';
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('ASSESSMENT_POSTGRES_PORT_INVALID');
+  }
+  if (!user || !password || !database || /[\\/]/.test(database)) {
+    throw new Error('ASSESSMENT_LOCAL_POSTGRES_CONFIGURATION_INVALID');
+  }
+
+  const url = new URL('postgresql://localhost');
+  url.hostname = host;
+  url.port = String(port);
+  url.username = user;
+  url.password = password;
+  url.pathname = `/${encodeURIComponent(database)}`;
+  return { url: url.toString(), source: 'local-compose-defaults' };
 }
 
 async function main() {
-  const jobIdArg = readArg('--job');
-  const verifyR2 = process.argv.includes('--verify-r2');
+  const jobIdArg = readArg('--job', '--job-id');
+  const verifyR2 = process.argv.includes('--verify-r2') || process.argv.includes('--check-r2');
 
-  if (!process.env.DATABASE_URL?.trim()) {
-    console.error('[assess] DATABASE_URL is not configured in this environment. Cannot inspect live PostgreSQL state.');
-    process.exit(2);
-  }
+  const database = resolveAssessmentDatabaseUrl();
+  process.env.DATABASE_URL = database.url;
+  console.log(`[assess] PostgreSQL connection source: ${database.source}; target=${process.env.POSTGRES_HOST?.trim() || '127.0.0.1'}:${process.env.POSTGRES_PORT ?? '5433'}/${process.env.POSTGRES_DB?.trim() || 'motion_studio'}`);
 
   const pool = getPostgresPool();
   try {
