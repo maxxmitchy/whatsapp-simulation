@@ -308,9 +308,14 @@ export class DistributedProductionCoordinator {
     private readonly clock: () => number = () => Date.now(),
   ) {}
 
-  async retryFailedSingleSceneJob(jobId: string, userId: string, sceneId: string): Promise<boolean> {
+  async retryFailedSingleSceneJob(
+    jobId: string,
+    userId: string,
+    sceneId: string,
+    recovery?: { revisionHash: string; profileId: string; profileHash: string; expectedFrameCount: number; verifiedFrameCount: number },
+  ): Promise<boolean> {
     if (!(this.store instanceof PostgresCasStore)) throw new Error('PRODUCTION_RETRY_REQUIRES_POSTGRES');
-    return this.store.retryFailedSingleSceneJob(jobId, userId, sceneId, this.clock());
+    return this.store.retryFailedSingleSceneJob(jobId, userId, sceneId, this.clock(), recovery);
   }
 
   async getAuthorizedParentJob(jobId: string, userId: string): Promise<DistributedParentJob | null> {
