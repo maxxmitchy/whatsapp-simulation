@@ -192,6 +192,11 @@ class InMemorySqlPostgresPool implements PostgresPoolLike {
         leaseExpiresAtMs: row.lease_expires_at_ms,
         attempt: row.attempt,
         maxAttempts: row.max_attempts,
+        renderFailureCount: row.render_failure_count ?? 0,
+        infraInterruptionCount: row.infra_interruption_count ?? 0,
+        maxInfraInterruptions: row.max_infra_interruptions ?? 12,
+        nextEligibleAtMs: row.next_eligible_at_ms ?? null,
+        lastFailureClass: row.last_failure_class ?? null,
         progressPercent: row.progress_percent,
         outputArtifactUri: row.output_artifact_uri,
         outputSha256: row.output_sha256,
@@ -226,12 +231,17 @@ class InMemorySqlPostgresPool implements PostgresPoolLike {
         version: 1,
         created_at_ms: values[16],
         updated_at_ms: values[17],
+        render_failure_count: values[18] ?? 0,
+        infra_interruption_count: values[19] ?? 0,
+        max_infra_interruptions: values[20] ?? 12,
+        next_eligible_at_ms: values[21] ?? null,
+        last_failure_class: values[22] ?? null,
       });
       return { rows: [], rowCount: 1 };
     }
     if (sql.startsWith('UPDATE production_tasks SET')) {
-      const taskId = String(values[11]);
-      const expectedVersion = Number(values[12]);
+      const taskId = String(values[16]);
+      const expectedVersion = Number(values[17]);
       const row = this.tasks.get(taskId);
       if (!row || Number(row.version) !== expectedVersion) return { rows: [], rowCount: 0 };
       Object.assign(row, {
@@ -246,6 +256,11 @@ class InMemorySqlPostgresPool implements PostgresPoolLike {
         error_message: values[8],
         attempt_history: JSON.parse(String(values[9])),
         updated_at_ms: values[10],
+        render_failure_count: values[11] ?? 0,
+        infra_interruption_count: values[12] ?? 0,
+        max_infra_interruptions: values[13] ?? 12,
+        next_eligible_at_ms: values[14] ?? null,
+        last_failure_class: values[15] ?? null,
         version: expectedVersion + 1,
       });
       return { rows: [], rowCount: 1 };
@@ -327,8 +342,8 @@ class InMemorySqlPostgresPool implements PostgresPoolLike {
         export_lease_expires_at_ms: values[18],
         final_artifact: values[19] ? JSON.parse(String(values[19])) : null,
         error_message: values[20],
-        render_profile: null,
-        render_profile_hash: null,
+        render_profile: values[21] ?? null,
+        render_profile_hash: values[22] ?? null,
         frame_telemetry: null,
         shot_manifests: null,
         last_failure_class: null,

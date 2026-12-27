@@ -118,7 +118,13 @@ export class ProductionCheckpointStore {
     });
   }
 
-  createRun(runId: string, ir: ProductionIr, actor = 'system', ownerUserId?: string): ProductionRunRecord {
+  createRun(
+    runId: string,
+    ir: ProductionIr,
+    actor = 'system',
+    ownerUserId?: string,
+    options?: { renderProfile?: RenderProfileId; renderProfileHash?: string },
+  ): ProductionRunRecord {
     const now = new Date().toISOString();
     const clonedIr = JSON.parse(JSON.stringify(ir)) as ProductionIr;
     const revisionHash = computeIrSnapshotHash(clonedIr);
@@ -134,6 +140,8 @@ export class ProductionCheckpointStore {
       cancelled: false,
       revisionHash,
       approved: false,
+      ...(options?.renderProfile ? { renderProfile: options.renderProfile } : {}),
+      ...(options?.renderProfileHash ? { renderProfileHash: options.renderProfileHash } : {}),
       ir: clonedIr,
       sceneCheckpoints,
       history: [],
@@ -476,7 +484,13 @@ export class FirestoreProductionCheckpointStore {
     const stored = (await fsGetServerRecord<ProductionRunRecord>(this.collection, runId))?.value ?? null;
     return stored ? await this.hydrateRun(stored) : null;
   }
-  async createRun(runId: string, ir: ProductionIr, actor = 'system', ownerUserId?: string): Promise<ProductionRunRecord> {
+  async createRun(
+    runId: string,
+    ir: ProductionIr,
+    actor = 'system',
+    ownerUserId?: string,
+    options?: { renderProfile?: RenderProfileId; renderProfileHash?: string },
+  ): Promise<ProductionRunRecord> {
     const now = new Date().toISOString();
     const clonedIr = JSON.parse(JSON.stringify(ir)) as ProductionIr;
     const revisionHash = computeIrSnapshotHash(clonedIr);
@@ -484,7 +498,10 @@ export class FirestoreProductionCheckpointStore {
     for (const scene of clonedIr.scenes) sceneCheckpoints[scene.id] = { sceneId: scene.id, status: 'pending', updatedAt: now };
     const run: ProductionRunRecord = {
       runId, ...(ownerUserId ? { ownerUserId } : {}), projectId: clonedIr.projectId, stage: 'brief-compiled', cancelled: false,
-      revisionHash, approved: false, ir: clonedIr, sceneCheckpoints,
+      revisionHash, approved: false,
+      ...(options?.renderProfile ? { renderProfile: options.renderProfile } : {}),
+      ...(options?.renderProfileHash ? { renderProfileHash: options.renderProfileHash } : {}),
+      ir: clonedIr, sceneCheckpoints,
       history: [{ seq: 1, timestamp: now, actor, event: 'run-created', stage: 'brief-compiled', revisionHash, notes: `Initialized with ${clonedIr.scenes.length} scene(s).` }],
     };
     const stored = await this.storeRun(run);

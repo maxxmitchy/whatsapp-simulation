@@ -13,12 +13,27 @@ import type {
 } from './autonomous/productionCheckpointStore';
 import type { QaReviewReport } from './autonomous/independentQaReviewer';
 import { computeIrSnapshotHash } from './autonomous/boundedAutoCorrector';
-import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
+import {
+  sanitizeProductionFailureMessage,
+  type WorkerHeartbeatRecord,
+  type WorkerOperationalPhase,
+} from './autonomous/productionObservability';
 import { ProductionIrSchema, type ProductionIr } from '../src/lib/motion/engine/productionIr';
 import { inspectR2Object, readR2Object, uploadR2Object } from './r2';
 import { isR2Configured } from './exportJobs';
-import type { RenderFailureClass, RenderProfileId, SceneRenderTelemetrySnapshot } from './autonomous/renderProfiles';
-import type { DurableFrameCheckpoint, FrameCheckpointDbAdapter, ShotRenderManifest } from './autonomous/frameCheckpointStore';
+import type { RenderFailureClass, RenderProfileId, SceneRenderTelemetrySnapshot, WorkerHardwareProfile } from './autonomous/renderProfiles';
+import type {
+  DistinctCheckpointProfileScope,
+  DurableFrameCheckpoint,
+  FrameCheckpointDbAdapter,
+  ShotRenderManifest,
+} from './autonomous/frameCheckpointStore';
+import type {
+  FramePartitionBackingStore,
+  FramePartitionRecord,
+  FramePartitionStatus,
+  ShotAssemblyLeaseRecord,
+} from './scalability/framePartitionCoordinator';
 import type { IsolatedRenderBenchmarkReport } from './autonomous/blenderRenderBenchmark';
 
 export interface PostgresQueryResult<T = Record<string, unknown>> {
@@ -279,6 +294,89 @@ CREATE TABLE IF NOT EXISTS production_benchmarks (
 );
 CREATE INDEX IF NOT EXISTS production_benchmarks_created_idx
   ON production_benchmarks (shot_id, created_at DESC);
+
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS render_failure_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS infra_interruption_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS max_infra_interruptions INTEGER NOT NULL DEFAULT 12;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS next_eligible_at_ms BIGINT;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS last_failure_class TEXT;
+
+CREATE TABLE IF NOT EXISTS production_frame_partitions (
+  partition_id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  partition_index INTEGER NOT NULL CHECK (partition_index >= 0),
+  start_frame INTEGER NOT NULL CHECK (start_frame >= 1),
+  end_frame INTEGER NOT NULL CHECK (end_frame >= start_frame),
+  expected_frame_count INTEGER NOT NULL CHECK (expected_frame_count > 0),
+  verified_frame_count INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('queued','leased','completed','failed','cancelled')),
+  worker_id TEXT,
+  lease_expires_at_ms BIGINT,
+  attempt INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3,
+  render_failure_count INTEGER NOT NULL DEFAULT 0,
+  infra_interruption_count INTEGER NOT NULL DEFAULT 0,
+  max_infra_interruptions INTEGER NOT NULL DEFAULT 12,
+  next_eligible_at_ms BIGINT,
+  last_error TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  UNIQUE (run_id, scene_id, revision_hash, profile_hash, partition_index)
+);
+CREATE INDEX IF NOT EXISTS production_frame_partitions_claim_idx
+  ON production_frame_partitions (status, lease_expires_at_ms, created_at_ms, partition_index);
+
+CREATE TABLE IF NOT EXISTS production_shot_assembly_leases (
+  assembly_key TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  owner_worker_id TEXT,
+  lease_expires_at_ms BIGINT,
+  status TEXT NOT NULL CHECK (status IN ('idle','assembling','completed')),
+  artifact_sha256 TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at_ms BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS production_worker_heartbeats (
+  worker_id TEXT PRIMARY KEY,
+  host_name TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  detail TEXT,
+  current_job_id TEXT,
+  current_task_id TEXT,
+  current_scene_id TEXT,
+  current_attempt INTEGER,
+  lease_expires_at_ms BIGINT,
+  render_profile TEXT,
+  completed_frames INTEGER NOT NULL DEFAULT 0,
+  expected_frames INTEGER NOT NULL DEFAULT 0,
+  failed_frames INTEGER NOT NULL DEFAULT 0,
+  recovered_frames INTEGER NOT NULL DEFAULT 0,
+  avg_frame_wall_ms DOUBLE PRECISION,
+  avg_frame_cpu_ms DOUBLE PRECISION,
+  estimated_remaining_ms BIGINT,
+  cpu_utilization_percent DOUBLE PRECISION,
+  memory_rss_mb DOUBLE PRECISION,
+  memory_limit_mb DOUBLE PRECISION,
+  r2_upload_status TEXT NOT NULL DEFAULT 'idle',
+  checkpoint_status TEXT NOT NULL DEFAULT 'idle',
+  encoding_status TEXT NOT NULL DEFAULT 'idle',
+  final_artifact_status TEXT NOT NULL DEFAULT 'pending',
+  hardware_profile JSONB,
+  last_error TEXT,
+  heartbeat_at_ms BIGINT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_worker_heartbeats_job_idx
+  ON production_worker_heartbeats (current_job_id, heartbeat_at_ms DESC);
 `;
 
 export async function ensurePostgresProductionSchema(): Promise<void> {
@@ -365,6 +463,7 @@ function normalizeTaskRecord(raw: SceneWorkerTask | null | undefined): SceneWork
   if (!raw) return null;
   const parsed = parsePgJson<SceneWorkerTask>(raw);
   if (!parsed) return null;
+  const maxAttempts = Number(parsed.maxAttempts);
   return {
     ...parsed,
     sceneIndex: Number(parsed.sceneIndex),
@@ -373,7 +472,20 @@ function normalizeTaskRecord(raw: SceneWorkerTask | null | undefined): SceneWork
       ? null
       : Number(parsed.leaseExpiresAtMs),
     attempt: Number(parsed.attempt),
-    maxAttempts: Number(parsed.maxAttempts),
+    maxAttempts,
+    renderFailureCount: parsed.renderFailureCount === null || parsed.renderFailureCount === undefined
+      ? 0
+      : Number(parsed.renderFailureCount),
+    infraInterruptionCount: parsed.infraInterruptionCount === null || parsed.infraInterruptionCount === undefined
+      ? 0
+      : Number(parsed.infraInterruptionCount),
+    maxInfraInterruptions: parsed.maxInfraInterruptions === null || parsed.maxInfraInterruptions === undefined
+      ? (maxAttempts === 1 ? 0 : 12)
+      : Number(parsed.maxInfraInterruptions),
+    nextEligibleAtMs: parsed.nextEligibleAtMs === null || parsed.nextEligibleAtMs === undefined
+      ? null
+      : Number(parsed.nextEligibleAtMs),
+    ...(parsed.lastFailureClass ? { lastFailureClass: parsed.lastFailureClass } : { lastFailureClass: undefined }),
     progressPercent: Number(parsed.progressPercent),
     ...(parsed.outputArtifactUri ? { outputArtifactUri: parsed.outputArtifactUri } : { outputArtifactUri: undefined }),
     ...(parsed.outputSha256 ? { outputSha256: parsed.outputSha256 } : { outputSha256: undefined }),
@@ -460,6 +572,9 @@ export class PostgresCasStore implements CasBackingStore {
         'taskId',task_id,'parentJobId',parent_job_id,'userId',user_id,'projectId',project_id,
         'sceneId',scene_id,'sceneIndex',scene_index,'status',status,'workerId',worker_id,
         'leaseExpiresAtMs',lease_expires_at_ms,'attempt',attempt,'maxAttempts',max_attempts,
+        'renderFailureCount',render_failure_count,'infraInterruptionCount',infra_interruption_count,
+        'maxInfraInterruptions',max_infra_interruptions,'nextEligibleAtMs',next_eligible_at_ms,
+        'lastFailureClass',last_failure_class,
         'progressPercent',progress_percent,'outputArtifactUri',output_artifact_uri,
         'outputSha256',output_sha256,'errorMessage',error_message,'attemptHistory',attempt_history,
         'version',version,'createdAtMs',created_at_ms,'updatedAtMs',updated_at_ms
@@ -485,7 +600,8 @@ export class PostgresCasStore implements CasBackingStore {
       `SELECT t.task_id FROM production_tasks t
        INNER JOIN production_jobs j ON j.job_id = t.parent_job_id
        INNER JOIN production_runs r ON r.run_id = t.parent_job_id
-       WHERE (t.status = 'queued' OR (t.status = 'leased' AND t.lease_expires_at_ms <= $1))
+       WHERE ((t.status = 'queued' AND (t.next_eligible_at_ms IS NULL OR t.next_eligible_at_ms <= $1))
+              OR (t.status = 'leased' AND t.lease_expires_at_ms <= $1))
          AND j.status IN ('queued', 'running')
          AND j.cancel_requested_at_ms IS NULL
          AND j.project_id = t.project_id
@@ -540,18 +656,23 @@ export class PostgresCasStore implements CasBackingStore {
 
   async saveTask(task: SceneWorkerTask, expectedVersion: number | null): Promise<boolean> {
     return withTransactionOnPool(this.injectedPool, async client => {
+      const renderFailures = task.renderFailureCount ?? 0;
+      const infraCount = task.infraInterruptionCount ?? 0;
+      const maxInfra = task.maxInfraInterruptions ?? (task.maxAttempts === 1 ? 0 : 12);
       if (expectedVersion === null) {
         const result = await client.query(
           `INSERT INTO production_tasks
            (task_id,parent_job_id,user_id,project_id,scene_id,scene_index,status,worker_id,
             lease_expires_at_ms,attempt,max_attempts,progress_percent,output_artifact_uri,
-            output_sha256,error_message,attempt_history,version,created_at_ms,updated_at_ms)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,1,$17,$18)
+            output_sha256,error_message,attempt_history,version,created_at_ms,updated_at_ms,
+            render_failure_count,infra_interruption_count,max_infra_interruptions,next_eligible_at_ms,last_failure_class)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb,1,$17,$18,$19,$20,$21,$22,$23)
            ON CONFLICT DO NOTHING`,
           [task.taskId,task.parentJobId,task.userId,task.projectId,task.sceneId,task.sceneIndex,
            task.status,task.workerId,task.leaseExpiresAtMs,task.attempt,task.maxAttempts,
            task.progressPercent,task.outputArtifactUri ?? null,task.outputSha256 ?? null,
-           task.errorMessage ?? null,JSON.stringify(task.attemptHistory ?? []),task.createdAtMs,task.updatedAtMs],
+           task.errorMessage ?? null,JSON.stringify(task.attemptHistory ?? []),task.createdAtMs,task.updatedAtMs,
+           renderFailures,infraCount,maxInfra,task.nextEligibleAtMs ?? null,task.lastFailureClass ?? null],
         );
         return (result.rowCount ?? 0) === 1;
       }
@@ -559,10 +680,13 @@ export class PostgresCasStore implements CasBackingStore {
         `UPDATE production_tasks SET status=$1,worker_id=$2,lease_expires_at_ms=$3,
          attempt=$4,max_attempts=$5,progress_percent=$6,output_artifact_uri=$7,
          output_sha256=$8,error_message=$9,attempt_history=$10::jsonb,updated_at_ms=$11,
-         version=version+1 WHERE task_id=$12 AND version=$13`,
+         render_failure_count=$12,infra_interruption_count=$13,max_infra_interruptions=$14,
+         next_eligible_at_ms=$15,last_failure_class=$16,
+         version=version+1 WHERE task_id=$17 AND version=$18`,
         [task.status,task.workerId,task.leaseExpiresAtMs,task.attempt,task.maxAttempts,
          task.progressPercent,task.outputArtifactUri ?? null,task.outputSha256 ?? null,
          task.errorMessage ?? null,JSON.stringify(task.attemptHistory ?? []),task.updatedAtMs,
+         renderFailures,infraCount,maxInfra,task.nextEligibleAtMs ?? null,task.lastFailureClass ?? null,
          task.taskId,expectedVersion],
       );
       return (result.rowCount ?? 0) === 1;
@@ -711,7 +835,13 @@ export class PostgresProductionCheckpointStore {
     return found ? await this.hydrateRun(found.record) : null;
   }
 
-  async createRun(runId: string, ir: ProductionIr, actor = 'system', ownerUserId?: string): Promise<ProductionRunRecord> {
+  async createRun(
+    runId: string,
+    ir: ProductionIr,
+    actor = 'system',
+    ownerUserId?: string,
+    options?: { renderProfile?: RenderProfileId; renderProfileHash?: string },
+  ): Promise<ProductionRunRecord> {
     const now = new Date().toISOString();
     const clonedIr = JSON.parse(JSON.stringify(ir)) as ProductionIr;
     const revisionHash = computeIrSnapshotHash(clonedIr);
@@ -727,6 +857,8 @@ export class PostgresProductionCheckpointStore {
       cancelled: false,
       revisionHash,
       approved: false,
+      ...(options?.renderProfile ? { renderProfile: options.renderProfile } : {}),
+      ...(options?.renderProfileHash ? { renderProfileHash: options.renderProfileHash } : {}),
       ir: clonedIr,
       sceneCheckpoints,
       history: [{
@@ -747,13 +879,13 @@ export class PostgresProductionCheckpointStore {
           approved, approved_by, approved_at, ir, ir_object_key, ir_storage_sha256,
           scene_checkpoints, history, qa_report, scene_qa_reports,
           export_job_id, export_lease_owner, export_lease_expires_at_ms,
-          final_artifact, error_message, version
+          final_artifact, error_message, render_profile, render_profile_hash, version
         ) VALUES (
           $1, $2, $3, $4, $5, $6,
           $7, $8, $9, $10::jsonb, $11, $12,
           $13::jsonb, $14::jsonb, $15::jsonb, $16::jsonb,
           $17, $18, $19,
-          $20::jsonb, $21, 1
+          $20::jsonb, $21, $22, $23, 1
         ) ON CONFLICT DO NOTHING`,
         [
           run.runId, run.ownerUserId ?? null, run.projectId, run.stage, run.cancelled, run.revisionHash,
@@ -764,6 +896,8 @@ export class PostgresProductionCheckpointStore {
           run.exportJobId ?? null, run.exportLeaseOwner ?? null, run.exportLeaseExpiresAtMs ?? null,
           run.finalArtifact ? JSON.stringify(run.finalArtifact) : null,
           run.errorMessage ?? null,
+          run.renderProfile ?? null,
+          run.renderProfileHash ?? null,
         ],
       );
       return (res.rowCount ?? 0) === 1;
@@ -1185,6 +1319,89 @@ export class PostgresFrameCheckpointDb implements FrameCheckpointDbAdapter {
     }));
   }
 
+  async getVerifiedFrame(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+    profileHash: string;
+    frameNumber: number;
+  }): Promise<DurableFrameCheckpoint | null> {
+    const db = await this.pool();
+    const res = await db.query<{
+      run_id: string;
+      scene_id: string;
+      revision_hash: string;
+      profile_id: RenderProfileId;
+      profile_hash: string;
+      frame_number: number;
+      sha256: string;
+      byte_length: string | number;
+      width: number;
+      height: number;
+      r2_object_key: string;
+      wall_duration_ms: number;
+      cpu_duration_ms: number;
+      rss_mb: number | null;
+      worker_id: string;
+      attempt: number;
+      verified_at: Date | string;
+    }>(
+      `SELECT run_id, scene_id, revision_hash, profile_id, profile_hash, frame_number,
+              sha256, byte_length, width, height, r2_object_key,
+              wall_duration_ms, cpu_duration_ms, rss_mb, worker_id, attempt, verified_at
+       FROM production_frame_checkpoints
+       WHERE run_id = $1 AND scene_id = $2 AND revision_hash = $3 AND profile_hash = $4 AND frame_number = $5
+       LIMIT 1`,
+      [scope.runId, scope.sceneId, scope.revisionHash, scope.profileHash, scope.frameNumber],
+    );
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      runId: row.run_id,
+      sceneId: row.scene_id,
+      revisionHash: row.revision_hash,
+      profileId: row.profile_id,
+      profileHash: row.profile_hash,
+      frameNumber: Number(row.frame_number),
+      sha256: row.sha256,
+      byteLength: Number(row.byte_length),
+      width: Number(row.width),
+      height: Number(row.height),
+      r2ObjectKey: row.r2_object_key,
+      wallDurationMs: Number(row.wall_duration_ms),
+      cpuDurationMs: Number(row.cpu_duration_ms),
+      rssMb: row.rss_mb === null || row.rss_mb === undefined ? null : Number(row.rss_mb),
+      workerId: row.worker_id,
+      attempt: Number(row.attempt),
+      verifiedAt: row.verified_at instanceof Date ? row.verified_at.toISOString() : String(row.verified_at),
+    };
+  }
+
+  async listDistinctProfileScopes(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+  }): Promise<DistinctCheckpointProfileScope[]> {
+    const db = await this.pool();
+    const res = await db.query<{
+      profile_id: string;
+      profile_hash: string;
+      frame_count: string | number;
+    }>(
+      `SELECT profile_id, profile_hash, COUNT(*)::int AS frame_count
+       FROM production_frame_checkpoints
+       WHERE run_id = $1 AND scene_id = $2 AND revision_hash = $3
+       GROUP BY profile_id, profile_hash
+       ORDER BY profile_id ASC, profile_hash ASC`,
+      [scope.runId, scope.sceneId, scope.revisionHash],
+    );
+    return res.rows.map(row => ({
+      profileId: row.profile_id,
+      profileHash: row.profile_hash,
+      frameCount: Number(row.frame_count),
+    }));
+  }
+
   async upsertVerifiedFrame(
     frame: DurableFrameCheckpoint,
     policy: 'immutable' | 'allow-replace' = 'immutable',
@@ -1555,3 +1772,300 @@ export async function consumePostgresRateLimit(
     return true;
   });
 }
+
+/**
+ * PostgreSQL CAS store for distributed frame-range partitions and single-winner
+ * final MP4 assembly leases.
+ */
+export class PostgresFramePartitionStore implements FramePartitionBackingStore {
+  constructor(private readonly injectedPool?: PostgresPoolLike) {}
+
+  private async pool(): Promise<PostgresPoolLike> {
+    if (this.injectedPool) return this.injectedPool;
+    await ensurePostgresProductionSchema();
+    return getPostgresPool();
+  }
+
+  private mapPartitionRow(row: Record<string, unknown>): FramePartitionRecord {
+    return {
+      partitionId: String(row.partition_id),
+      runId: String(row.run_id),
+      sceneId: String(row.scene_id),
+      revisionHash: String(row.revision_hash),
+      profileId: String(row.profile_id) as RenderProfileId,
+      profileHash: String(row.profile_hash),
+      partitionIndex: Number(row.partition_index),
+      startFrame: Number(row.start_frame),
+      endFrame: Number(row.end_frame),
+      expectedFrameCount: Number(row.expected_frame_count),
+      verifiedFrameCount: Number(row.verified_frame_count),
+      status: String(row.status) as FramePartitionStatus,
+      workerId: row.worker_id ? String(row.worker_id) : null,
+      leaseExpiresAtMs: row.lease_expires_at_ms === null || row.lease_expires_at_ms === undefined ? null : Number(row.lease_expires_at_ms),
+      attempt: Number(row.attempt),
+      maxAttempts: Number(row.max_attempts),
+      renderFailureCount: Number(row.render_failure_count ?? 0),
+      infraInterruptionCount: Number(row.infra_interruption_count ?? 0),
+      maxInfraInterruptions: Number(row.max_infra_interruptions ?? 12),
+      nextEligibleAtMs: row.next_eligible_at_ms === null || row.next_eligible_at_ms === undefined ? null : Number(row.next_eligible_at_ms),
+      ...(row.last_error ? { lastError: String(row.last_error) } : {}),
+      version: Number(row.version),
+      createdAtMs: Number(row.created_at_ms),
+      updatedAtMs: Number(row.updated_at_ms),
+    };
+  }
+
+  async getPartition(partitionId: string): Promise<FramePartitionRecord | null> {
+    const db = await this.pool();
+    const res = await db.query('SELECT * FROM production_frame_partitions WHERE partition_id = $1', [partitionId]);
+    return res.rows[0] ? this.mapPartitionRow(res.rows[0]) : null;
+  }
+
+  async listPartitionsByScope(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+    profileHash: string;
+  }): Promise<FramePartitionRecord[]> {
+    const db = await this.pool();
+    const res = await db.query(
+      `SELECT * FROM production_frame_partitions
+       WHERE run_id = $1 AND scene_id = $2 AND revision_hash = $3 AND profile_hash = $4
+       ORDER BY partition_index ASC`,
+      [scope.runId, scope.sceneId, scope.revisionHash, scope.profileHash],
+    );
+    return res.rows.map(row => this.mapPartitionRow(row));
+  }
+
+  async listClaimablePartitions(limit = 50): Promise<FramePartitionRecord[]> {
+    const db = await this.pool();
+    const res = await db.query(
+      `SELECT * FROM production_frame_partitions
+       WHERE (status = 'queued' AND (next_eligible_at_ms IS NULL OR next_eligible_at_ms <= $1))
+          OR (status = 'leased' AND lease_expires_at_ms <= $1)
+       ORDER BY created_at_ms ASC, partition_index ASC
+       LIMIT $2`,
+      [Date.now(), Math.max(1, Math.min(200, limit))],
+    );
+    return res.rows.map(row => this.mapPartitionRow(row));
+  }
+
+  async savePartition(record: FramePartitionRecord, expectedVersion: number | null): Promise<boolean> {
+    return withTransactionOnPool(this.injectedPool, async client => {
+      if (expectedVersion === null) {
+        const res = await client.query(
+          `INSERT INTO production_frame_partitions (
+            partition_id, run_id, scene_id, revision_hash, profile_id, profile_hash,
+            partition_index, start_frame, end_frame, expected_frame_count, verified_frame_count,
+            status, worker_id, lease_expires_at_ms, attempt, max_attempts,
+            render_failure_count, infra_interruption_count, max_infra_interruptions,
+            next_eligible_at_ms, last_error, version, created_at_ms, updated_at_ms
+          ) VALUES (
+            $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,1,$22,$23
+          ) ON CONFLICT DO NOTHING`,
+          [
+            record.partitionId, record.runId, record.sceneId, record.revisionHash, record.profileId, record.profileHash,
+            record.partitionIndex, record.startFrame, record.endFrame, record.expectedFrameCount, record.verifiedFrameCount,
+            record.status, record.workerId, record.leaseExpiresAtMs, record.attempt, record.maxAttempts,
+            record.renderFailureCount, record.infraInterruptionCount, record.maxInfraInterruptions,
+            record.nextEligibleAtMs, record.lastError ?? null, record.createdAtMs, record.updatedAtMs,
+          ],
+        );
+        return (res.rowCount ?? 0) === 1;
+      }
+      const res = await client.query(
+        `UPDATE production_frame_partitions SET
+          verified_frame_count=$1, status=$2, worker_id=$3, lease_expires_at_ms=$4,
+          attempt=$5, render_failure_count=$6, infra_interruption_count=$7,
+          next_eligible_at_ms=$8, last_error=$9, updated_at_ms=$10, version=version+1
+         WHERE partition_id=$11 AND version=$12`,
+        [
+          record.verifiedFrameCount, record.status, record.workerId, record.leaseExpiresAtMs,
+          record.attempt, record.renderFailureCount, record.infraInterruptionCount,
+          record.nextEligibleAtMs, record.lastError ?? null, record.updatedAtMs,
+          record.partitionId, expectedVersion,
+        ],
+      );
+      return (res.rowCount ?? 0) === 1;
+    });
+  }
+
+  async getAssemblyLease(assemblyKey: string): Promise<ShotAssemblyLeaseRecord | null> {
+    const db = await this.pool();
+    const res = await db.query('SELECT * FROM production_shot_assembly_leases WHERE assembly_key = $1', [assemblyKey]);
+    const row = res.rows[0];
+    if (!row) return null;
+    return {
+      assemblyKey: String(row.assembly_key),
+      runId: String(row.run_id),
+      sceneId: String(row.scene_id),
+      revisionHash: String(row.revision_hash),
+      profileHash: String(row.profile_hash),
+      ownerWorkerId: row.owner_worker_id ? String(row.owner_worker_id) : null,
+      leaseExpiresAtMs: row.lease_expires_at_ms === null || row.lease_expires_at_ms === undefined ? null : Number(row.lease_expires_at_ms),
+      status: String(row.status) as ShotAssemblyLeaseRecord['status'],
+      ...(row.artifact_sha256 ? { artifactSha256: String(row.artifact_sha256) } : {}),
+      version: Number(row.version),
+      updatedAtMs: Number(row.updated_at_ms),
+    };
+  }
+
+  async saveAssemblyLease(record: ShotAssemblyLeaseRecord, expectedVersion: number | null): Promise<boolean> {
+    return withTransactionOnPool(this.injectedPool, async client => {
+      if (expectedVersion === null) {
+        const res = await client.query(
+          `INSERT INTO production_shot_assembly_leases (
+            assembly_key, run_id, scene_id, revision_hash, profile_hash,
+            owner_worker_id, lease_expires_at_ms, status, artifact_sha256, version, updated_at_ms
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1,$10) ON CONFLICT DO NOTHING`,
+          [
+            record.assemblyKey, record.runId, record.sceneId, record.revisionHash, record.profileHash,
+            record.ownerWorkerId, record.leaseExpiresAtMs, record.status, record.artifactSha256 ?? null, record.updatedAtMs,
+          ],
+        );
+        return (res.rowCount ?? 0) === 1;
+      }
+      const res = await client.query(
+        `UPDATE production_shot_assembly_leases SET
+          owner_worker_id=$1, lease_expires_at_ms=$2, status=$3, artifact_sha256=$4,
+          updated_at_ms=$5, version=version+1
+         WHERE assembly_key=$6 AND version=$7`,
+        [
+          record.ownerWorkerId, record.leaseExpiresAtMs, record.status, record.artifactSha256 ?? null,
+          record.updatedAtMs, record.assemblyKey, expectedVersion,
+        ],
+      );
+      return (res.rowCount ?? 0) === 1;
+    });
+  }
+}
+
+export async function upsertPostgresWorkerHeartbeat(
+  heartbeat: WorkerHeartbeatRecord,
+  injectedPool?: PostgresPoolLike,
+): Promise<void> {
+  await withTransactionOnPool(injectedPool, async client => {
+    await client.query(
+      `INSERT INTO production_worker_heartbeats (
+        worker_id, host_name, phase, detail, current_job_id, current_task_id, current_scene_id,
+        current_attempt, lease_expires_at_ms, render_profile,
+        completed_frames, expected_frames, failed_frames, recovered_frames,
+        avg_frame_wall_ms, avg_frame_cpu_ms, estimated_remaining_ms,
+        cpu_utilization_percent, memory_rss_mb, memory_limit_mb,
+        r2_upload_status, checkpoint_status, encoding_status, final_artifact_status,
+        hardware_profile, last_error, heartbeat_at_ms, updated_at
+      ) VALUES (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,
+        $11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+        $21,$22,$23,$24,$25::jsonb,$26,$27,NOW()
+      )
+      ON CONFLICT (worker_id) DO UPDATE SET
+        host_name = EXCLUDED.host_name,
+        phase = EXCLUDED.phase,
+        detail = EXCLUDED.detail,
+        current_job_id = EXCLUDED.current_job_id,
+        current_task_id = EXCLUDED.current_task_id,
+        current_scene_id = EXCLUDED.current_scene_id,
+        current_attempt = EXCLUDED.current_attempt,
+        lease_expires_at_ms = EXCLUDED.lease_expires_at_ms,
+        render_profile = EXCLUDED.render_profile,
+        completed_frames = EXCLUDED.completed_frames,
+        expected_frames = EXCLUDED.expected_frames,
+        failed_frames = EXCLUDED.failed_frames,
+        recovered_frames = EXCLUDED.recovered_frames,
+        avg_frame_wall_ms = EXCLUDED.avg_frame_wall_ms,
+        avg_frame_cpu_ms = EXCLUDED.avg_frame_cpu_ms,
+        estimated_remaining_ms = EXCLUDED.estimated_remaining_ms,
+        cpu_utilization_percent = EXCLUDED.cpu_utilization_percent,
+        memory_rss_mb = EXCLUDED.memory_rss_mb,
+        memory_limit_mb = EXCLUDED.memory_limit_mb,
+        r2_upload_status = EXCLUDED.r2_upload_status,
+        checkpoint_status = EXCLUDED.checkpoint_status,
+        encoding_status = EXCLUDED.encoding_status,
+        final_artifact_status = EXCLUDED.final_artifact_status,
+        hardware_profile = EXCLUDED.hardware_profile,
+        last_error = EXCLUDED.last_error,
+        heartbeat_at_ms = EXCLUDED.heartbeat_at_ms,
+        updated_at = NOW()`,
+      [
+        heartbeat.workerId,
+        heartbeat.hostName,
+        heartbeat.phase,
+        heartbeat.detail ?? null,
+        heartbeat.currentJobId,
+        heartbeat.currentTaskId,
+        heartbeat.currentSceneId,
+        heartbeat.currentAttempt,
+        heartbeat.leaseExpiresAtMs,
+        heartbeat.renderProfile,
+        heartbeat.completedFrames,
+        heartbeat.expectedFrames,
+        heartbeat.failedFrames,
+        heartbeat.recoveredFrames,
+        heartbeat.avgFrameWallMs,
+        heartbeat.avgFrameCpuMs,
+        heartbeat.estimatedRemainingMs,
+        heartbeat.cpuUtilizationPercent,
+        heartbeat.memoryRssMb,
+        heartbeat.memoryLimitMb,
+        heartbeat.r2UploadStatus,
+        heartbeat.checkpointStatus,
+        heartbeat.encodingStatus,
+        heartbeat.finalArtifactStatus,
+        heartbeat.hardwareProfile ? JSON.stringify(heartbeat.hardwareProfile) : null,
+        heartbeat.lastError ? sanitizeProductionFailureMessage(heartbeat.lastError) : null,
+        heartbeat.heartbeatAtMs,
+      ],
+    );
+  });
+}
+
+export async function listPostgresWorkerHeartbeats(
+  options: { jobId?: string; limit?: number } = {},
+  injectedPool?: PostgresPoolLike,
+): Promise<WorkerHeartbeatRecord[]> {
+  if (!injectedPool) await ensurePostgresProductionSchema();
+  const db: PostgresPoolLike = injectedPool ?? getPostgresPool();
+  const limit = Math.max(1, Math.min(50, Math.floor(options.limit ?? 25)));
+  const res = options.jobId
+    ? await db.query(
+        `SELECT * FROM production_worker_heartbeats
+         WHERE current_job_id = $1 OR current_job_id IS NULL
+         ORDER BY heartbeat_at_ms DESC LIMIT $2`,
+        [options.jobId, limit],
+      )
+    : await db.query(
+        'SELECT * FROM production_worker_heartbeats ORDER BY heartbeat_at_ms DESC LIMIT $1',
+        [limit],
+      );
+  return res.rows.map(row => ({
+    workerId: String(row.worker_id),
+    hostName: String(row.host_name),
+    phase: String(row.phase) as WorkerOperationalPhase,
+    detail: row.detail ? String(row.detail) : null,
+    currentJobId: row.current_job_id ? String(row.current_job_id) : null,
+    currentTaskId: row.current_task_id ? String(row.current_task_id) : null,
+    currentSceneId: row.current_scene_id ? String(row.current_scene_id) : null,
+    currentAttempt: row.current_attempt === null || row.current_attempt === undefined ? null : Number(row.current_attempt),
+    leaseExpiresAtMs: row.lease_expires_at_ms === null || row.lease_expires_at_ms === undefined ? null : Number(row.lease_expires_at_ms),
+    renderProfile: row.render_profile ? String(row.render_profile) as RenderProfileId : null,
+    completedFrames: Number(row.completed_frames ?? 0),
+    expectedFrames: Number(row.expected_frames ?? 0),
+    failedFrames: Number(row.failed_frames ?? 0),
+    recoveredFrames: Number(row.recovered_frames ?? 0),
+    avgFrameWallMs: row.avg_frame_wall_ms === null || row.avg_frame_wall_ms === undefined ? null : Number(row.avg_frame_wall_ms),
+    avgFrameCpuMs: row.avg_frame_cpu_ms === null || row.avg_frame_cpu_ms === undefined ? null : Number(row.avg_frame_cpu_ms),
+    estimatedRemainingMs: row.estimated_remaining_ms === null || row.estimated_remaining_ms === undefined ? null : Number(row.estimated_remaining_ms),
+    cpuUtilizationPercent: row.cpu_utilization_percent === null || row.cpu_utilization_percent === undefined ? null : Number(row.cpu_utilization_percent),
+    memoryRssMb: row.memory_rss_mb === null || row.memory_rss_mb === undefined ? null : Number(row.memory_rss_mb),
+    memoryLimitMb: row.memory_limit_mb === null || row.memory_limit_mb === undefined ? null : Number(row.memory_limit_mb),
+    r2UploadStatus: (row.r2_upload_status ?? 'idle') as WorkerHeartbeatRecord['r2UploadStatus'],
+    checkpointStatus: (row.checkpoint_status ?? 'idle') as WorkerHeartbeatRecord['checkpointStatus'],
+    encodingStatus: (row.encoding_status ?? 'idle') as WorkerHeartbeatRecord['encodingStatus'],
+    finalArtifactStatus: (row.final_artifact_status ?? 'pending') as WorkerHeartbeatRecord['finalArtifactStatus'],
+    hardwareProfile: parsePgJson<WorkerHardwareProfile>(row.hardware_profile),
+    lastError: row.last_error ? String(row.last_error) : null,
+    heartbeatAtMs: Number(row.heartbeat_at_ms),
+  }));
+}
+

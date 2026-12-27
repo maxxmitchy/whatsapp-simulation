@@ -504,13 +504,18 @@ export interface RenderHostedBlenderSceneShotInput {
   ir: ProductionIr;
   sceneId: string;
   isCancelled: () => boolean;
+  /** Distinguishes graceful worker drain (SIGTERM/SIGINT) from explicit owner cancellation. */
+  isShuttingDown?: () => boolean;
   onProgress: (percent: number) => void;
+  onPhaseChange?: (phase: 'reconciling' | 'rendering' | 'uploading' | 'encoding', detail?: string) => void;
   runId?: string;
   userId?: string;
   revisionHash?: string;
   workerId?: string;
   attempt?: number;
   renderProfile?: RenderProfileId;
+  /** Optional disjoint sub-range for distributed multi-worker frame partitioning. */
+  frameRangeOverride?: { startFrame: number; endFrame: number };
   onTelemetry?: (snapshot: SceneRenderTelemetrySnapshot, manifest: ShotRenderManifest) => void | Promise<void>;
   frameCheckpointManager?: FrameCheckpointManager;
   persistentCacheDir?: string;
@@ -601,7 +606,13 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
   const revisionHash = input.revisionHash?.trim() || shot.hostedSceneSha256;
   const workerId = input.workerId?.trim() || 'blender-worker';
   const attempt = Math.max(1, input.attempt ?? 1);
-  const expectedFrameCount = shot.endFrame - shot.startFrame + 1;
+  const effectiveStartFrame = input.frameRangeOverride
+    ? Math.max(shot.startFrame, Math.min(shot.endFrame, Math.trunc(input.frameRangeOverride.startFrame)))
+    : shot.startFrame;
+  const effectiveEndFrame = input.frameRangeOverride
+    ? Math.max(effectiveStartFrame, Math.min(shot.endFrame, Math.trunc(input.frameRangeOverride.endFrame)))
+    : shot.endFrame;
+  const expectedFrameCount = effectiveEndFrame - effectiveStartFrame + 1;
 
   // Deterministic resumable workspace keyed by run, revision, profile config hash, and shot.
   // Verified frames in this workspace survive timeouts and crashes instead of being wiped!
@@ -636,8 +647,8 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
     width: profile.width,
     height: profile.height,
     fps: shot.fps,
-    startFrame: shot.startFrame,
-    endFrame: shot.endFrame,
+    startFrame: effectiveStartFrame,
+    endFrame: effectiveEndFrame,
     workerId,
     attempt,
     localFramesDir: framesDir,
@@ -659,9 +670,14 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
   const observedFrameWallDurationsMs: number[] = [];
 
   try {
+    if (input.isShuttingDown?.()) {
+      throw withRenderFailureMetadata('PRODUCTION_WORKER_SHUTTING_DOWN', { framesCompletedInAttempt: 0, totalVerifiedFrames: 0 });
+    }
     if (input.isCancelled()) {
       throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt: 0, totalVerifiedFrames: 0 });
     }
+
+    input.onPhaseChange?.('reconciling', `Reconciling frames ${effectiveStartFrame}-${effectiveEndFrame}`);
 
     // 1. Ensure pinned scene.blend exists locally and matches exact Revision 10 SHA-256 + byte length.
     let needBlendDownload = !existsSync(sharedBlendPath);
@@ -738,9 +754,13 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
 
     // 3. Render only missing frames with profiled per-frame Blender script & adaptive stall watchdog.
     if (reconciliation.missingFrames.length > 0) {
+      if (input.isShuttingDown?.()) {
+        throw withRenderFailureMetadata('PRODUCTION_WORKER_SHUTTING_DOWN', { framesCompletedInAttempt, totalVerifiedFrames });
+      }
       if (input.isCancelled()) {
         throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt, totalVerifiedFrames });
       }
+      input.onPhaseChange?.('rendering', `Rendering ${reconciliation.missingFrames.length} missing frame(s) [${effectiveStartFrame}-${effectiveEndFrame}]`);
 
       const skipFramesPath = join(shotWorkspaceDir, `skip-frames-attempt-${attempt}.json`);
       await writeFile(skipFramesPath, JSON.stringify([...verifiedFrameNumbers].sort((a, b) => a - b)), 'utf8');
@@ -756,9 +776,9 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
         '--camera',
         shot.camera,
         '--start-frame',
-        String(shot.startFrame),
+        String(effectiveStartFrame),
         '--end-frame',
-        String(shot.endFrame),
+        String(effectiveEndFrame),
         '--output-dir',
         framesDir,
         '--frame-prefix',
@@ -835,6 +855,7 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
           commitChain = commitChain.then(async () => {
             if (commitError) return;
             try {
+              input.onPhaseChange?.('uploading', `Verifying & uploading frame ${payload.frame}`);
               const framePath = join(framesDir, payload.fileName);
               await checkpointManager.commitRenderedFrame(scope, {
                 frameNumber: payload.frame,
@@ -880,6 +901,7 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
               });
               input.onProgress(latestTelemetry.progressPercent);
               await input.onTelemetry?.(latestTelemetry, latestManifest);
+              input.onPhaseChange?.('rendering', `Frame ${payload.frame} checkpointed (${totalVerifiedFrames}/${expectedFrameCount})`);
             } catch (err) {
               commitError = err instanceof Error ? err : new Error(String(err));
               sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
@@ -903,16 +925,24 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
       child.stderr?.on('data', consume);
 
       let cancellationSent = false;
+      let shutdownSent = false;
       cancelTimer = setInterval(() => {
-        if (!input.isCancelled() || cancellationSent) return;
-        cancellationSent = true;
-        sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
+        if (cancellationSent || shutdownSent) return;
+        if (input.isShuttingDown?.()) {
+          shutdownSent = true;
+          sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
+          return;
+        }
+        if (input.isCancelled()) {
+          cancellationSent = true;
+          sendGracefulStop(child, profile.timeouts.gracefulTerminationMs);
+        }
       }, 750);
       cancelTimer.unref?.();
 
       // Adaptive per-frame stall detector with safety margin so legitimate slow frames are never cut off.
       stallWatchdog = setInterval(() => {
-        if (frameStalled || renderTimedOut || cancellationSent) return;
+        if (frameStalled || renderTimedOut || cancellationSent || shutdownSent) return;
         const elapsedMs = Date.now() - currentFrameStartedAtMs;
         const thresholdMs = computeAdaptivePerFrameStallThresholdMs({
           profile,
@@ -958,6 +988,13 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
           exitSignal: exit.signal,
         });
       }
+      if (shutdownSent || input.isShuttingDown?.()) {
+        throw withRenderFailureMetadata('PRODUCTION_WORKER_SHUTTING_DOWN', {
+          framesCompletedInAttempt,
+          totalVerifiedFrames,
+          exitSignal: exit.signal,
+        });
+      }
       if (cancellationSent || input.isCancelled()) {
         throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', {
           framesCompletedInAttempt,
@@ -987,7 +1024,7 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
     }
 
     // 4. Verify complete contiguous PNG frame sequence before H.264 encode.
-    for (let frameNum = shot.startFrame; frameNum <= shot.endFrame; frameNum += 1) {
+    for (let frameNum = effectiveStartFrame; frameNum <= effectiveEndFrame; frameNum += 1) {
       const framePath = join(framesDir, `frame_${String(frameNum).padStart(4, '0')}.png`);
       if (!existsSync(framePath)) {
         throw withRenderFailureMetadata(`CORRUPT_FRAME: Missing frame ${frameNum} before FFmpeg encode`, {
@@ -998,11 +1035,15 @@ export async function renderHostedBlenderSceneShot(input: RenderHostedBlenderSce
       await validatePngFile(framePath, profile.width, profile.height);
     }
 
+    if (input.isShuttingDown?.()) {
+      throw withRenderFailureMetadata('PRODUCTION_WORKER_SHUTTING_DOWN', { framesCompletedInAttempt, totalVerifiedFrames });
+    }
     if (input.isCancelled()) {
       throw withRenderFailureMetadata('PRODUCTION_RUN_CANCELLED', { framesCompletedInAttempt, totalVerifiedFrames });
     }
 
     // 5. Encode verified frames into H.264 MP4 with monotonic progress (95%).
+    input.onPhaseChange?.('encoding', `Encoding ${expectedFrameCount} verified frames to H.264 MP4`);
     input.onProgress(95);
     const ffmpegBinary = input.ffmpegBinary || process.env.FFMPEG_BINARY || 'ffmpeg';
     child = spawn(

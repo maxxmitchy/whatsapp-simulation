@@ -3,15 +3,18 @@ Profiled, resumable, frame-by-frame Blender 5.2.5 LTS render driver for
 Motion Studio ("The Last Broadcast").
 
 Key guarantees:
-1. Never assumes a static frame-time baseline; measures wall-clock time,
-   process CPU time (user + sys), and RSS memory for every rendered frame.
+1. Never assumes a static frame-time baseline; measures cold-start session init,
+   per-frame wall-clock time, process CPU time (user + sys), and RSS memory.
 2. Atomic frame writes: renders to frame_XXXX.png.part, validates non-empty
    PNG signature + IHDR dimensions + IEND trailer, then atomically renames to
    frame_XXXX.png so a crash or SIGTERM never leaves a corrupt completed frame.
 3. Skips frames already marked verified in --skip-frames-file (or renders only
-   explicit --frames for isolated benchmarks).
-4. Graceful SIGTERM handling: cleans up any partial .part file and exits cleanly
-   without touching previously verified frames.
+   explicit --frames for isolated benchmarks or distributed frame partitions).
+4. Inspects and reports Eevee bottleneck metadata (samples, shadows, ray/step
+   counts, volumetrics, textures, shaders, transparent materials, compositor
+   nodes, thread allocation, and verified GPU vs Mesa llvmpipe rasterizer).
+5. Graceful SIGTERM/SIGINT handling: cleans up any partial .part file and exits
+   cleanly (code 143) without touching previously verified frames.
 """
 
 import argparse
@@ -25,7 +28,6 @@ import sys
 import time
 
 import bpy
-
 
 STOP_REQUESTED = False
 
@@ -63,7 +65,6 @@ def parse_args():
 
 def get_rss_mb():
     try:
-        # On Linux ru_maxrss is in KiB; read current VmRSS from /proc/self/status when available.
         with open("/proc/self/status", "r", encoding="utf-8") as handle:
             for line in handle:
                 if line.startswith("VmRSS:"):
@@ -101,11 +102,44 @@ def validate_png(path, expected_width, expected_height):
         raise RuntimeError(
             f"PNG_VALIDATION_FAILED: dimension mismatch expected {expected_width}x{expected_height}, got {width}x{height}"
         )
-    # Verify complete IEND chunk near trailer.
     if b"IEND" not in data[-16:]:
         raise RuntimeError("PNG_VALIDATION_FAILED: truncated PNG (missing IEND)")
     sha256 = hashlib.sha256(data).hexdigest()
     return size, sha256
+
+
+def probe_gpu_backend():
+    """Verify whether Blender is actually using hardware GPU or CPU software rasterization."""
+    info = {
+        "renderer": "unknown",
+        "vendor": "unknown",
+        "version": "unknown",
+        "softwareRasterizer": True,
+        "hardwareGpuVerified": False,
+    }
+    try:
+        import gpu
+        renderer = str(gpu.platform.renderer_get() or "")
+        vendor = str(gpu.platform.vendor_get() or "")
+        version = str(gpu.platform.version_get() or "")
+        info["renderer"] = renderer
+        info["vendor"] = vendor
+        info["version"] = version
+        lowered = f"{renderer} {vendor}".lower()
+        is_software = (
+            not renderer
+            or "llvmpipe" in lowered
+            or "softpipe" in lowered
+            or "swrast" in lowered
+            or "swiftshader" in lowered
+            or "lavapipe" in lowered
+            or "mesa offscreen" in lowered
+        )
+        info["softwareRasterizer"] = is_software
+        info["hardwareGpuVerified"] = not is_software
+    except Exception as exc:
+        info["probeError"] = str(exc)[:200]
+    return info
 
 
 def inspect_eevee_and_scene_profile(scene):
@@ -114,6 +148,9 @@ def inspect_eevee_and_scene_profile(scene):
     total_polys = 0
     hidden_render_count = 0
     subsurf_render_levels = 0
+    light_types = {}
+    shadow_casting_lights = 0
+
     for obj in bpy.data.objects:
         if obj.hide_render:
             hidden_render_count += 1
@@ -123,33 +160,73 @@ def inspect_eevee_and_scene_profile(scene):
             for mod in obj.modifiers:
                 if mod.type == "SUBSURF" and getattr(mod, "show_render", True):
                     subsurf_render_levels += int(getattr(mod, "render_levels", 0))
+        elif obj.type == "LIGHT" and obj.data is not None:
+            ltype = str(getattr(obj.data, "type", "UNKNOWN"))
+            light_types[ltype] = light_types.get(ltype, 0) + 1
+            if getattr(obj.data, "use_shadow", True):
+                shadow_casting_lights += 1
+
+    texture_count = 0
+    texture_pixels = 0
+    for img in bpy.data.images:
+        w, h = getattr(img, "size", (0, 0))
+        if w > 0 and h > 0:
+            texture_count += 1
+            texture_pixels += int(w) * int(h)
+
+    shader_node_count = 0
+    transparent_materials = 0
+    for mat in bpy.data.materials:
+        if getattr(mat, "use_nodes", False) and getattr(mat, "node_tree", None):
+            shader_node_count += len(mat.node_tree.nodes)
+        blend_method = str(getattr(mat, "blend_method", "")).upper()
+        surface_render_method = str(getattr(mat, "surface_render_method", "")).upper()
+        if blend_method in ("BLEND", "HASHED", "CLIP") or surface_render_method == "BLENDED":
+            transparent_materials += 1
 
     compositor_nodes = 0
+    compositor_node_types = []
     if scene.use_nodes and getattr(scene, "node_tree", None):
         compositor_nodes = len(scene.node_tree.nodes)
+        compositor_node_types = sorted({str(node.type) for node in scene.node_tree.nodes})
 
     return {
         "blenderVersion": bpy.app.version_string,
         "engine": str(scene.render.engine),
+        "gpuBackend": probe_gpu_backend(),
         "resolutionX": int(scene.render.resolution_x),
         "resolutionY": int(scene.render.resolution_y),
         "resolutionPercentage": int(scene.render.resolution_percentage),
         "fps": int(scene.render.fps),
+        "threadsMode": str(scene.render.threads_mode),
+        "threads": int(scene.render.threads),
+        "usePersistentData": bool(getattr(scene.render, "use_persistent_data", False)),
         "objectCount": len(bpy.data.objects),
         "meshCount": mesh_count,
         "polygonCount": total_polys,
         "hiddenRenderObjects": hidden_render_count,
         "subsurfRenderLevelsSum": subsurf_render_levels,
-        "lightCount": sum(1 for obj in bpy.data.objects if obj.type == "LIGHT"),
+        "lightCount": sum(light_types.values()),
+        "lightTypes": light_types,
+        "shadowCastingLights": shadow_casting_lights,
+        "materialCount": len(bpy.data.materials),
+        "shaderNodeCount": shader_node_count,
+        "transparentMaterials": transparent_materials,
+        "textureCount": texture_count,
+        "textureEstimatedRgbaMb": round((texture_pixels * 4) / (1024.0 * 1024.0), 2),
         "compositingEnabled": bool(scene.render.use_compositing),
         "compositorNodeCount": compositor_nodes,
+        "compositorNodeTypes": compositor_node_types,
         "useMotionBlur": bool(scene.render.use_motion_blur),
         "eeveeSamples": int(getattr(eevee, "taa_render_samples", 0)) if eevee else None,
         "eeveeUseRaytracing": bool(getattr(eevee, "use_raytracing", False)) if eevee else None,
         "eeveeShadowPoolSize": str(getattr(eevee, "shadow_pool_size", "")) if eevee else None,
         "eeveeShadowResolutionScale": float(getattr(eevee, "shadow_resolution_scale", 1.0)) if eevee else None,
+        "eeveeShadowRayCount": int(getattr(eevee, "shadow_ray_count", 0)) if (eevee and hasattr(eevee, "shadow_ray_count")) else None,
+        "eeveeShadowStepCount": int(getattr(eevee, "shadow_step_count", 0)) if (eevee and hasattr(eevee, "shadow_step_count")) else None,
         "eeveeVolumetricTileSize": str(getattr(eevee, "volumetric_tile_size", "")) if eevee else None,
         "eeveeVolumetricSamples": int(getattr(eevee, "volumetric_samples", 0)) if eevee else None,
+        "eeveeUseVolumetricShadows": bool(getattr(eevee, "use_volumetric_shadows", False)) if (eevee and hasattr(eevee, "use_volumetric_shadows")) else None,
         "pngCompression": int(scene.render.image_settings.compression),
     }
 
@@ -163,10 +240,18 @@ def apply_render_profile(scene, profile):
     scene.render.image_settings.color_mode = "RGB"
     scene.render.use_file_extension = False
 
+    env_threads = os.environ.get("OMP_NUM_THREADS", "").strip()
+    if env_threads.isdigit() and int(env_threads) >= 1:
+        scene.render.threads_mode = "FIXED"
+        scene.render.threads = int(env_threads)
+
     eevee_policy = profile.get("eevee", {})
     png_compression = eevee_policy.get("pngCompression")
     if isinstance(png_compression, int) and 0 <= png_compression <= 100:
         scene.render.image_settings.compression = png_compression
+
+    if eevee_policy.get("usePersistentData", False) and hasattr(scene.render, "use_persistent_data"):
+        scene.render.use_persistent_data = True
 
     if eevee_policy.get("preserveCompositing", True):
         # Preserve scene compositing & color grading as authored.
@@ -184,9 +269,22 @@ def apply_render_profile(scene, profile):
 
         shadow_pool_mb = eevee_policy.get("shadowPoolSizeMb")
         if isinstance(shadow_pool_mb, int) and hasattr(eevee, "shadow_pool_size"):
-            target_enum = str(shadow_pool_mb)
             try:
-                eevee.shadow_pool_size = target_enum
+                eevee.shadow_pool_size = str(shadow_pool_mb)
+            except Exception:
+                pass
+
+        shadow_rays = eevee_policy.get("shadowRayCount")
+        if isinstance(shadow_rays, int) and shadow_rays >= 1 and hasattr(eevee, "shadow_ray_count"):
+            try:
+                eevee.shadow_ray_count = shadow_rays
+            except Exception:
+                pass
+
+        shadow_steps = eevee_policy.get("shadowStepCount")
+        if isinstance(shadow_steps, int) and shadow_steps >= 1 and hasattr(eevee, "shadow_step_count"):
+            try:
+                eevee.shadow_step_count = shadow_steps
             except Exception:
                 pass
 
@@ -200,6 +298,13 @@ def apply_render_profile(scene, profile):
         vol_samples = eevee_policy.get("volumetricSamples")
         if isinstance(vol_samples, int) and vol_samples > 0 and hasattr(eevee, "volumetric_samples"):
             eevee.volumetric_samples = vol_samples
+
+        vol_shadows = eevee_policy.get("useVolumetricShadows")
+        if isinstance(vol_shadows, bool) and hasattr(eevee, "use_volumetric_shadows"):
+            try:
+                eevee.use_volumetric_shadows = vol_shadows
+            except Exception:
+                pass
 
         use_rt = eevee_policy.get("useRaytracing")
         if isinstance(use_rt, bool) and hasattr(eevee, "use_raytracing"):
@@ -215,6 +320,7 @@ def apply_render_profile(scene, profile):
 
 
 def main():
+    session_start_mono = time.monotonic()
     args = parse_args()
     profile = json.loads(args.profile_json)
     os.makedirs(args.output_dir, exist_ok=True)
@@ -230,11 +336,13 @@ def main():
     before_profile = inspect_eevee_and_scene_profile(scene)
     apply_render_profile(scene, profile)
     after_profile = inspect_eevee_and_scene_profile(scene)
+    session_init_ms = max(0, int(round((time.monotonic() - session_start_mono) * 1000.0)))
 
     print(
         "MOTION_STUDIO_SCENE_PROFILE:" + json.dumps({
             "profileId": profile["id"],
             "profileHash": profile.get("configHash", ""),
+            "sessionInitMs": session_init_ms,
             "before": before_profile,
             "after": after_profile,
         }),
@@ -255,6 +363,7 @@ def main():
 
     expected_w = int(profile["width"])
     expected_h = int(profile["height"])
+    rendered_in_session = 0
 
     for frame_num in target_frames:
         if STOP_REQUESTED:
@@ -286,6 +395,7 @@ def main():
                 "frame": frame_num,
                 "startedAtMs": started_ms,
                 "rssMb": get_rss_mb(),
+                "isColdStartFrame": rendered_in_session == 0,
             }),
             flush=True,
         )
@@ -294,8 +404,10 @@ def main():
         scene.render.filepath = part_path
         try:
             bpy.ops.render.render(write_still=True)
+            validate_t0 = time.monotonic()
             byte_length, sha256 = validate_png(part_path, expected_w, expected_h)
             os.replace(part_path, final_path)
+            validate_ms = max(0, int(round((time.monotonic() - validate_t0) * 1000.0)))
         except Exception as exc:
             if os.path.exists(part_path):
                 try:
@@ -308,6 +420,8 @@ def main():
         cpu_ms = max(0, int(round(get_cpu_time_ms() - cpu_t0)))
         cpu_util = round((cpu_ms / float(wall_ms)) * 100.0, 2) if wall_ms > 0 else 0.0
         finished_ms = int(time.time() * 1000)
+        is_cold_start = rendered_in_session == 0
+        rendered_in_session += 1
 
         print(
             "MOTION_STUDIO_FRAME_DONE:" + json.dumps({
@@ -321,8 +435,10 @@ def main():
                 "finishedAtMs": finished_ms,
                 "wallDurationMs": wall_ms,
                 "cpuDurationMs": cpu_ms,
+                "validateDurationMs": validate_ms,
                 "cpuUtilizationPercent": cpu_util,
                 "rssMb": get_rss_mb(),
+                "isColdStartFrame": is_cold_start,
                 "engine": str(scene.render.engine),
                 "eeveeSamples": after_profile.get("eeveeSamples"),
                 "compositingEnabled": bool(scene.render.use_compositing),

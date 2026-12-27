@@ -27,11 +27,13 @@ export type DistributedTaskStatus =
 export interface SceneWorkerAttempt {
   attempt: number;
   workerId: string;
-  status: 'running' | 'completed' | 'failed' | 'lease-expired' | 'cancelled';
+  status: 'running' | 'completed' | 'failed' | 'lease-expired' | 'interrupted' | 'cancelled';
   startedAtMs: number;
   finishedAtMs?: number;
   progressPercent: number;
   errorMessage?: string;
+  failureClass?: string;
+  failureCategory?: 'infrastructure' | 'render' | 'configuration' | 'cancelled';
 }
 
 export interface SceneWorkerTask {
@@ -46,6 +48,15 @@ export interface SceneWorkerTask {
   leaseExpiresAtMs: number | null;
   attempt: number;
   maxAttempts: number;
+  /** Number of genuine render failures counted against maxAttempts. */
+  renderFailureCount?: number;
+  /** Number of infrastructure interruptions (shutdown, lease expiry, DB/network outage). */
+  infraInterruptionCount?: number;
+  /** Bounded cap on infrastructure interruptions to prevent infinite retry loops. */
+  maxInfraInterruptions?: number;
+  /** Optional backoff timestamp; workers skip queued tasks until now >= nextEligibleAtMs. */
+  nextEligibleAtMs?: number | null;
+  lastFailureClass?: string;
   progressPercent: number;
   outputArtifactUri?: string;
   outputSha256?: string;
@@ -318,6 +329,7 @@ export class DistributedProductionCoordinator {
     ir: ProductionIr;
     idempotencyKey: string;
     maxAttemptsPerScene?: number;
+    maxInfraInterruptionsPerScene?: number;
   }): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; deduplicated: boolean }> {
     if (!params.userId.trim() || !params.idempotencyKey.trim()) throw new Error('PRODUCTION_JOB_IDENTITY_REQUIRED');
     if (params.ir.scenes.length === 0 || params.ir.scenes.length > 25) throw new Error('PRODUCTION_SCENE_COUNT_INVALID');
@@ -336,6 +348,9 @@ export class DistributedProductionCoordinator {
 
     const now = this.clock();
     const maxAttempts = Math.max(1, Math.min(5, params.maxAttemptsPerScene ?? 3));
+    const maxInfraInterruptions = typeof params.maxInfraInterruptionsPerScene === 'number'
+      ? Math.max(0, Math.min(50, Math.trunc(params.maxInfraInterruptionsPerScene)))
+      : (maxAttempts === 1 ? 0 : 12);
     const taskIds = params.ir.scenes.map((scene, index) => `${jobId}-sc-${index}-${scene.id}`);
     const parent: DistributedParentJob = {
       jobId, userId: params.userId, projectId: params.ir.projectId,
@@ -361,7 +376,9 @@ export class DistributedProductionCoordinator {
           taskId: taskIds[i], parentJobId: jobId, userId: params.userId,
           projectId: params.ir.projectId, sceneId: scene.id, sceneIndex: i,
           status: 'queued', workerId: null, leaseExpiresAtMs: null,
-          attempt: 0, maxAttempts, progressPercent: 0, version: 0,
+          attempt: 0, maxAttempts, renderFailureCount: 0,
+          infraInterruptionCount: 0, maxInfraInterruptions, nextEligibleAtMs: null,
+          progressPercent: 0, version: 0,
           createdAtMs: now, updatedAtMs: now,
         };
         const saved = await this.store.saveTask(task, null);
@@ -398,6 +415,7 @@ export class DistributedProductionCoordinator {
         candidate.leaseExpiresAtMs <= now;
 
       if (!isQueued && !isStaleLease) continue;
+      if (isQueued && typeof candidate.nextEligibleAtMs === 'number' && candidate.nextEligibleAtMs > now) continue;
 
       // Respect parent cancellation before claiming
       const parent = await this.store.getParentJob(candidate.parentJobId);
@@ -420,12 +438,32 @@ export class DistributedProductionCoordinator {
         continue;
       }
 
-      if (candidate.attempt >= candidate.maxAttempts) {
-        const message = `Exceeded maxAttempts (${candidate.maxAttempts}) after stale worker lease expirations.`;
+      const renderFailureCount = candidate.renderFailureCount ?? 0;
+      const currentInfraCount = candidate.infraInterruptionCount ?? 0;
+      const maxInfraInterruptions = candidate.maxInfraInterruptions ?? (candidate.maxAttempts === 1 ? 0 : 12);
+      const nextInfraCount = isStaleLease ? currentInfraCount + 1 : currentInfraCount;
+
+      const renderBudgetExhausted = renderFailureCount >= candidate.maxAttempts;
+      const infraBudgetExhausted = isStaleLease && nextInfraCount > maxInfraInterruptions;
+      const legacySingleAttemptLeaseExhausted = isStaleLease && candidate.maxAttempts === 1 && maxInfraInterruptions === 0 && candidate.attempt >= candidate.maxAttempts;
+
+      if (renderBudgetExhausted || infraBudgetExhausted || legacySingleAttemptLeaseExhausted) {
+        const message = legacySingleAttemptLeaseExhausted
+          ? `Exceeded maxAttempts (${candidate.maxAttempts}) after stale worker lease expirations.`
+          : infraBudgetExhausted
+            ? `Exceeded maxInfraInterruptions (${maxInfraInterruptions}) after repeated worker lease expirations.`
+            : `Exceeded maxAttempts (${candidate.maxAttempts}) after render failures.`;
         const attemptHistory = [...(candidate.attemptHistory ?? [])];
         const latestAttempt = attemptHistory.at(-1);
         if (isStaleLease && latestAttempt?.attempt === candidate.attempt && latestAttempt.status === 'running') {
-          attemptHistory[attemptHistory.length - 1] = { ...latestAttempt, status: 'lease-expired', finishedAtMs: now, errorMessage: 'Worker lease expired before completion.' };
+          attemptHistory[attemptHistory.length - 1] = {
+            ...latestAttempt,
+            status: 'lease-expired',
+            finishedAtMs: now,
+            errorMessage: 'Worker lease expired before completion.',
+            failureClass: 'LEASE_EXPIRED',
+            failureCategory: 'infrastructure',
+          };
         }
         const failed = await this.store.saveTask(
           {
@@ -433,6 +471,8 @@ export class DistributedProductionCoordinator {
             status: 'failed',
             workerId: null,
             leaseExpiresAtMs: null,
+            infraInterruptionCount: nextInfraCount,
+            lastFailureClass: isStaleLease ? 'LEASE_EXPIRED' : candidate.lastFailureClass,
             errorMessage: message,
             attemptHistory: attemptHistory.slice(-20),
             updatedAtMs: now,
@@ -446,7 +486,14 @@ export class DistributedProductionCoordinator {
       const attemptHistory = [...(candidate.attemptHistory ?? [])];
       const previousAttempt = attemptHistory.at(-1);
       if (isStaleLease && previousAttempt?.attempt === candidate.attempt && previousAttempt.status === 'running') {
-        attemptHistory[attemptHistory.length - 1] = { ...previousAttempt, status: 'lease-expired', finishedAtMs: now, errorMessage: 'Worker lease expired before completion.' };
+        attemptHistory[attemptHistory.length - 1] = {
+          ...previousAttempt,
+          status: 'lease-expired',
+          finishedAtMs: now,
+          errorMessage: 'Worker lease expired before completion (infrastructure interruption; verified frame checkpoints preserved).',
+          failureClass: 'LEASE_EXPIRED',
+          failureCategory: 'infrastructure',
+        };
       }
       const nextAttempt = candidate.attempt + 1;
       const claimed: SceneWorkerTask = {
@@ -455,7 +502,15 @@ export class DistributedProductionCoordinator {
         workerId,
         leaseExpiresAtMs: now + Math.max(1000, leaseDurationMs),
         attempt: nextAttempt,
-        attemptHistory: [...attemptHistory, { attempt: nextAttempt, workerId, status: 'running' as const, startedAtMs: now, progressPercent: 0 }].slice(-20),
+        renderFailureCount,
+        infraInterruptionCount: nextInfraCount,
+        maxInfraInterruptions,
+        nextEligibleAtMs: null,
+        lastFailureClass: isStaleLease ? 'LEASE_EXPIRED' : candidate.lastFailureClass,
+        attemptHistory: [
+          ...attemptHistory,
+          { attempt: nextAttempt, workerId, status: 'running' as const, startedAtMs: now, progressPercent: candidate.progressPercent },
+        ].slice(-20),
         updatedAtMs: now,
       };
       const won = await this.store.saveTask(claimed, candidate.version);
@@ -466,7 +521,9 @@ export class DistributedProductionCoordinator {
         if (materialized.length !== parent.taskIds.length) {
           await this.store.saveTask({
             ...claimed, status: 'queued', workerId: null, leaseExpiresAtMs: null,
-            attempt: Math.max(0, claimed.attempt - 1), attemptHistory: candidate.attemptHistory, updatedAtMs: this.clock(),
+            attempt: Math.max(0, claimed.attempt - 1),
+            infraInterruptionCount: currentInfraCount,
+            attemptHistory: candidate.attemptHistory, updatedAtMs: this.clock(),
           }, claimed.version);
           continue;
         }
@@ -484,12 +541,78 @@ export class DistributedProductionCoordinator {
     return this.store.listTasksByParent(jobId);
   }
 
-  /** Releases a failed worker lease for bounded retry; only the current lease owner may fail it. */
+  /**
+   * Gracefully releases an active worker lease on host/container shutdown (SIGTERM/SIGINT)
+   * without consuming genuine render failure attempts and while preserving verified progress.
+   */
+  async releaseTaskForShutdown(
+    taskId: string,
+    workerId: string,
+    reason = 'Worker gracefully released lease during shutdown; verified frames preserved.',
+  ): Promise<boolean> {
+    const task = await this.store.getTask(taskId);
+    if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
+    const parent = await this.store.getParentJob(task.parentJobId);
+    if (!parent || parent.status === 'cancelled' || parent.cancelRequestedAtMs !== null) return false;
+    const now = this.clock();
+    if (task.leaseExpiresAtMs !== null && task.leaseExpiresAtMs <= now) return false;
+
+    const maxInfra = task.maxInfraInterruptions ?? (task.maxAttempts === 1 ? 0 : 12);
+    const nextInfra = (task.infraInterruptionCount ?? 0) + 1;
+    const terminal = maxInfra > 0 ? nextInfra > maxInfra : false;
+    const safeReason = sanitizeProductionFailureMessage(reason);
+    const attemptHistory = [...(task.attemptHistory ?? [])];
+    const latestAttempt = attemptHistory.at(-1);
+    if (latestAttempt?.attempt === task.attempt && latestAttempt.workerId === workerId && latestAttempt.status === 'running') {
+      attemptHistory[attemptHistory.length - 1] = {
+        ...latestAttempt,
+        status: 'interrupted',
+        finishedAtMs: now,
+        progressPercent: task.progressPercent,
+        errorMessage: safeReason,
+        failureClass: 'WORKER_SHUTDOWN',
+        failureCategory: 'infrastructure',
+      };
+    }
+
+    const saved = await this.store.saveTask(
+      {
+        ...task,
+        status: terminal ? 'failed' : 'queued',
+        workerId: null,
+        leaseExpiresAtMs: null,
+        infraInterruptionCount: nextInfra,
+        maxInfraInterruptions: maxInfra,
+        nextEligibleAtMs: null,
+        lastFailureClass: 'WORKER_SHUTDOWN',
+        progressPercent: task.progressPercent,
+        errorMessage: terminal ? `Exceeded maxInfraInterruptions (${maxInfra}) after repeated worker shutdowns.` : safeReason,
+        attemptHistory: attemptHistory.slice(-20),
+        updatedAtMs: now,
+      },
+      task.version,
+    );
+    if (saved && terminal) await this.reconcileParentJob(task.parentJobId);
+    return saved;
+  }
+
+  /**
+   * Releases a failed worker lease for bounded retry; only the current lease owner may fail it.
+   * Separates infrastructure interruptions (bounded infra budget + exponential backoff) from
+   * genuine render failures (bounded maxAttempts render budget).
+   */
   async failTask(
     taskId: string,
     workerId: string,
     errorMessage: string,
-    options?: { forceTerminal?: boolean },
+    options?: {
+      forceTerminal?: boolean;
+      consumesRenderAttemptBudget?: boolean;
+      backoffMs?: number;
+      failureClass?: string;
+      failureCategory?: 'infrastructure' | 'render' | 'configuration' | 'cancelled';
+      preserveProgress?: boolean;
+    },
   ): Promise<boolean> {
     const task = await this.store.getTask(taskId);
     if (!task || task.status !== 'leased' || task.workerId !== workerId) return false;
@@ -499,19 +622,53 @@ export class DistributedProductionCoordinator {
     // An expired worker no longer owns the task, even if no replacement has claimed it yet.
     // Let claimNextTask perform the lease-expired transition so stale workers cannot reset it.
     if (task.leaseExpiresAtMs !== null && task.leaseExpiresAtMs <= now) return false;
-    const terminal = Boolean(options?.forceTerminal) || task.attempt >= task.maxAttempts;
+
+    const consumesRender = options?.consumesRenderAttemptBudget ?? true;
+    const nextRenderFailures = consumesRender
+      ? (task.renderFailureCount ?? 0) + 1
+      : (task.renderFailureCount ?? 0);
+    const maxInfra = task.maxInfraInterruptions ?? (task.maxAttempts === 1 ? 0 : 12);
+    const nextInfra = consumesRender
+      ? (task.infraInterruptionCount ?? 0)
+      : (task.infraInterruptionCount ?? 0) + 1;
+
+    const terminal =
+      Boolean(options?.forceTerminal) ||
+      nextRenderFailures >= task.maxAttempts ||
+      (!consumesRender && nextInfra > maxInfra);
+
     const safeError = sanitizeProductionFailureMessage(errorMessage);
+    const backoffBase = Math.max(0, Math.round(options?.backoffMs ?? 0));
+    const exponentialFactor = Math.min(16, Math.pow(2, Math.max(0, nextInfra - 1)));
+    const appliedBackoffMs = !terminal && backoffBase > 0
+      ? Math.min(5 * 60_000, backoffBase * (consumesRender ? 1 : exponentialFactor))
+      : 0;
+
     const attemptHistory = [...(task.attemptHistory ?? [])];
     const latestAttempt = attemptHistory.at(-1);
     if (latestAttempt?.attempt === task.attempt && latestAttempt.workerId === workerId && latestAttempt.status === 'running') {
-      attemptHistory[attemptHistory.length - 1] = { ...latestAttempt, status: 'failed', finishedAtMs: now, progressPercent: task.progressPercent, errorMessage: safeError };
+      attemptHistory[attemptHistory.length - 1] = {
+        ...latestAttempt,
+        status: consumesRender ? 'failed' : 'interrupted',
+        finishedAtMs: now,
+        progressPercent: task.progressPercent,
+        errorMessage: safeError,
+        ...(options?.failureClass ? { failureClass: options.failureClass } : {}),
+        ...(options?.failureCategory ? { failureCategory: options.failureCategory } : {}),
+      };
     }
+
     const saved = await this.store.saveTask({
       ...task,
       status: terminal ? 'failed' : 'queued',
       workerId: null,
       leaseExpiresAtMs: null,
-      progressPercent: terminal ? task.progressPercent : 0,
+      renderFailureCount: nextRenderFailures,
+      infraInterruptionCount: nextInfra,
+      maxInfraInterruptions: maxInfra,
+      nextEligibleAtMs: appliedBackoffMs > 0 ? now + appliedBackoffMs : null,
+      ...(options?.failureClass ? { lastFailureClass: options.failureClass } : {}),
+      progressPercent: (terminal || options?.preserveProgress || !consumesRender) ? task.progressPercent : 0,
       errorMessage: safeError,
       attemptHistory: attemptHistory.slice(-20),
       updatedAtMs: now,

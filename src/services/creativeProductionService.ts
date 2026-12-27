@@ -79,7 +79,9 @@ export interface DistributedProductionJob {
   version: number;
 }
 
-export type RenderProfileId = 'production' | 'balanced' | 'preview' | 'benchmark';
+export type RenderProfileId = 'production' | 'balanced' | 'accelerated' | 'preview' | 'benchmark';
+
+export type BenchmarkSamplingMode = 'representative' | 'temporal-sequence' | 'full-shot';
 
 export interface RenderProfileDescriptor {
   id: RenderProfileId;
@@ -97,12 +99,17 @@ export interface RenderProfileDescriptor {
     preserveCameraAndGrading: true;
     shadowPoolSizeMb: number | null;
     shadowResolutionScale: number;
+    shadowRayCount?: number | null;
+    shadowStepCount?: number | null;
     volumetricTileSize: number | null;
     volumetricSamples: number | null;
+    useVolumetricShadows?: boolean | null;
+    usePersistentData?: boolean;
     useRaytracing: boolean | null;
     pngCompression: number;
     pruneHiddenRenderOverhead: boolean;
   };
+  gpuBackendPolicy?: 'cpu-only' | 'auto-verified';
   configHash: string;
 }
 
@@ -131,6 +138,40 @@ export interface SceneRenderTelemetrySnapshot {
   updatedAt: string;
 }
 
+export interface FilmThroughputProjection {
+  totalFrames: number;
+  targetBudgetMs: number;
+  requiredGrossFramesPerMinute: number;
+  requiredNetRenderFramesPerMinute: number;
+  measuredAvgFrameWallMs: number;
+  measuredUploadOverheadMsPerFrame: number;
+  estimatedEncodingAndQaOverheadMs: number;
+  singleWorkerFramesPerMinute: number;
+  singleWorkerProjectedTotalMs: number;
+  uncertaintyRangeMs: {
+    optimisticMs: number;
+    expectedMs: number;
+    p95WorstCaseMs: number;
+  };
+  targetAchievableOnSingleWorker: boolean;
+  throughputGapFactor: number;
+  minimumEquivalentWorkersForTarget: number;
+}
+
+export interface TemporalFlickerComparison {
+  pairCount: number;
+  maxTemporalDrift: number | null;
+  avgTemporalDrift: number | null;
+  flickerWarning: boolean;
+}
+
+export interface QualityScreeningAssessment {
+  provisionalThresholds: { minPsnrDb: number; minSsim: number; maxTemporalDrift: number };
+  initialScreenPassed: boolean;
+  humanReviewRequired: true;
+  reasons: string[];
+}
+
 export interface BenchmarkProfileSummary {
   profileId: RenderProfileId;
   profileHash: string;
@@ -140,21 +181,27 @@ export interface BenchmarkProfileSummary {
   compositingEnabled: boolean;
   avgWallMs: number;
   avgCpuMs: number;
+  p95WallMs?: number;
   framesPerMinute: number;
   peakRssMb: number | null;
   avgCpuUtilizationPercent: number;
   estimatedFullShotWallMs: number;
   avgPsnrDb: number | null;
   avgSsim: number | null;
+  avgEdgeSsim?: number | null;
+  temporalConsistency?: TemporalFlickerComparison | null;
+  qualityScreening?: QualityScreeningAssessment | null;
   speedupFactorVsBaseline: number | null;
+  filmProjection?: FilmThroughputProjection;
 }
 
 export interface IsolatedRenderBenchmarkReport {
-  schemaVersion: '1.0.0';
+  schemaVersion: '1.0.0' | '1.1.0';
   benchmarkId: string;
   createdAt: string;
   shotId: string;
   camera: string;
+  samplingMode?: BenchmarkSamplingMode;
   shotFrameCount: number;
   sampledFrames: number[];
   sourceRevision: number;
@@ -164,6 +211,7 @@ export interface IsolatedRenderBenchmarkReport {
     effectiveCpuCores: number;
     effectiveMemoryMb: number;
     executionMode: 'cpu-only' | 'gpu-assisted';
+    gpuVerifiedByBlender?: boolean;
     recommendedBlenderThreads: number;
     recommendedLlvmpipeThreads: number;
     maxSafeConcurrency: number;
@@ -186,7 +234,7 @@ export async function submitCreativeProductionJob(
 export interface CreativeProductionAttempt {
   attempt: number;
   workerId: string;
-  status: 'running' | 'completed' | 'failed' | 'lease-expired' | 'cancelled';
+  status: 'running' | 'completed' | 'failed' | 'lease-expired' | 'interrupted' | 'cancelled';
   startedAtMs: number;
   finishedAtMs?: number;
   progressPercent: number;
@@ -200,6 +248,11 @@ export interface CreativeProductionTask {
   status: 'queued' | 'leased' | 'completed' | 'failed' | 'cancelled';
   attempt: number;
   maxAttempts: number;
+  renderFailureCount?: number;
+  infraInterruptionCount?: number;
+  maxInfraInterruptions?: number;
+  nextEligibleAtMs?: number | null;
+  lastFailureClass?: string | null;
   progressPercent: number;
   errorMessage?: string;
   attemptHistory?: CreativeProductionAttempt[];
@@ -286,16 +339,182 @@ export async function listLastBroadcastBenchmarks(
   }));
 }
 
-/** Triggers an isolated multi-frame benchmark on opening/middle/late frames without touching production jobs. */
+/** Triggers an isolated multi-frame benchmark without touching active production jobs. */
 export async function runLastBroadcastBenchmark(
   token: string,
-  payload: { shotId?: string; profiles?: Array<'production' | 'balanced' | 'preview'>; uploadToR2?: boolean } = {},
+  payload: {
+    shotId?: string;
+    profiles?: Array<'production' | 'balanced' | 'accelerated' | 'preview'>;
+    samplingMode?: BenchmarkSamplingMode;
+    uploadToR2?: boolean;
+  } = {},
 ): Promise<{ report: IsolatedRenderBenchmarkReport }> {
   return parse(await fetch(apiUrl('/api/creative/production/last-broadcast/benchmarks'), {
     method: 'POST',
     headers: authHeaders(token),
     body: JSON.stringify(payload),
   }));
+}
+
+export interface VerifiedShotFrameSummary {
+  frameNumber: number;
+  sha256: string;
+  byteLength: number;
+  width: number;
+  height: number;
+  wallDurationMs: number;
+  cpuDurationMs: number;
+  rssMb: number | null;
+  workerId: string;
+  attempt: number;
+  verifiedAt: string;
+  imageUrl: string;
+}
+
+export interface VerifiedShotFramesListResponse {
+  jobId: string;
+  runId: string;
+  sceneId: string;
+  revisionHash: string;
+  profileId: RenderProfileId | null;
+  profileHash: string | null;
+  recoveredLegacyScope: boolean;
+  recoveryReason?: string;
+  totalVerifiedFrames: number;
+  frames: VerifiedShotFrameSummary[];
+}
+
+export async function listVerifiedShotFrames(
+  jobId: string,
+  sceneId: string,
+  token: string,
+): Promise<VerifiedShotFramesListResponse> {
+  return parse(await fetch(
+    apiUrl(`/api/creative/production/jobs/${encodeURIComponent(jobId)}/scenes/${encodeURIComponent(sceneId)}/frames`),
+    { headers: authHeaders(token) },
+  ));
+}
+
+/**
+ * Fetches an authenticated, SHA-256 and PNG-verified frame binary as an object URL.
+ * Callers MUST revoke `objectUrl` via `URL.revokeObjectURL` when switching frames or unmounting.
+ */
+export async function fetchVerifiedShotFrameBlobUrl(
+  imageUrl: string,
+  token: string,
+): Promise<{ objectUrl: string; sha256: string | null; profileId: string | null }> {
+  const endpoint = apiUrl(imageUrl);
+  const headers: Record<string, string> = { 'X-Firebase-Id-Token': token };
+  if (!endpoint.startsWith('/') && !/^https?:\/\/[^/]*\.run\.app(\/|$)/i.test(endpoint)) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const response = await fetch(endpoint, { headers });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({})) as { error?: string; message?: string };
+    const err = new Error(payload.message ?? payload.error ?? `Unable to load verified frame (${response.status}).`) as CreativeProductionApiError;
+    err.status = response.status;
+    err.code = payload.error;
+    throw err;
+  }
+  const blob = await response.blob();
+  return {
+    objectUrl: URL.createObjectURL(blob),
+    sha256: response.headers.get('X-Frame-Sha256'),
+    profileId: response.headers.get('X-Frame-Profile'),
+  };
+}
+
+export type WorkerOperationalPhase =
+  | 'waiting'
+  | 'reconciling'
+  | 'rendering'
+  | 'uploading'
+  | 'encoding'
+  | 'recovering'
+  | 'draining'
+  | 'failed'
+  | 'offline';
+
+export type WorkerHealthStatus = 'healthy' | 'degraded' | 'stalled' | 'offline' | 'draining';
+
+export interface WorkerHeartbeatRecord {
+  workerId: string;
+  hostName: string;
+  phase: WorkerOperationalPhase;
+  detail?: string | null;
+  currentJobId: string | null;
+  currentTaskId: string | null;
+  currentSceneId: string | null;
+  currentAttempt: number | null;
+  leaseExpiresAtMs: number | null;
+  renderProfile: RenderProfileId | null;
+  completedFrames: number;
+  expectedFrames: number;
+  failedFrames: number;
+  recoveredFrames: number;
+  avgFrameWallMs: number | null;
+  avgFrameCpuMs: number | null;
+  estimatedRemainingMs: number | null;
+  cpuUtilizationPercent: number | null;
+  memoryRssMb: number | null;
+  memoryLimitMb: number | null;
+  r2UploadStatus: 'idle' | 'ok' | 'error';
+  checkpointStatus: 'idle' | 'ok' | 'error';
+  encodingStatus: 'idle' | 'running' | 'ok' | 'error';
+  finalArtifactStatus: 'pending' | 'verified' | 'error';
+  lastError: string | null;
+  heartbeatAtMs: number;
+}
+
+export interface EvaluatedWorkerHealth {
+  worker: WorkerHeartbeatRecord;
+  healthStatus: WorkerHealthStatus;
+  healthy: boolean;
+  reasons: string[];
+  heartbeatAgeMs: number;
+  leaseRemainingMs: number | null;
+  memoryUsagePercent: number | null;
+}
+
+export interface ProductionJobObservabilitySnapshot {
+  observedAt: string;
+  jobId: string;
+  jobStatus: DistributedProductionJob['status'];
+  runStage: string;
+  renderProfile: RenderProfileId | null;
+  renderProfileHash: string | null;
+  lastFailureClass: string | null;
+  overallHealth: 'healthy' | 'degraded' | 'stalled' | 'offline' | 'idle';
+  healthReasons: string[];
+  workers: EvaluatedWorkerHealth[];
+  tasks: Array<{
+    taskId: string;
+    sceneId: string;
+    status: CreativeProductionTask['status'];
+    workerId: string | null;
+    attempt: number;
+    maxAttempts: number;
+    renderFailureCount: number;
+    infraInterruptionCount: number;
+    maxInfraInterruptions: number;
+    leaseExpiresAtMs: number | null;
+    leaseRemainingMs: number | null;
+    nextEligibleAtMs: number | null;
+    progressPercent: number;
+    lastFailureClass: string | null;
+    errorMessage: string | null;
+    telemetry: SceneRenderTelemetrySnapshot | null;
+  }>;
+}
+
+export async function getProductionJobObservability(
+  jobId: string,
+  token: string,
+): Promise<ProductionJobObservabilitySnapshot> {
+  return parse(await fetch(
+    apiUrl(`/api/creative/production/jobs/${encodeURIComponent(jobId)}/observability`),
+    { headers: authHeaders(token) },
+  ));
 }
 
 export interface FirestoreDiagnosticsSnapshot {

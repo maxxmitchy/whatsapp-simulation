@@ -9,7 +9,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { createGeminiClient, generateConversationDraftFromPrompt } from './gemini';
-import { createR2PresignedUrl, deleteR2Object, inspectR2Object, readR2Object, uploadR2Object } from './r2';
+import { createR2PresignedUrl, deleteR2Object, inspectR2Object, uploadR2Object } from './r2';
 import { sanitizeSvg } from './svgSanitizer';
 import { withAssetRegistryLock, createAssetId, createAssetReferenceClaim, createAssetReservation, deleteAssetRecord, deleteAssetReferenceClaim, deletePendingAssetReservation, getAsset, listAllAssets, listAssetReferenceClaims, listAssets, listProjectPayloads, saveAsset, type AssetRecord } from './firestore';
 import { isValidMediaSignature } from './mediaValidation';
@@ -75,7 +75,6 @@ import { DistributedProductionCoordinator } from './scalability/distributedJobCo
 import { createProductionOrchestrator, startProductionWorkerLoop, type ProductionOrchestrator } from './autonomous/productionOrchestrator';
 import { sanitizeProductionFailureMessage } from './autonomous/productionObservability';
 import { resolveFirestoreProjectId, shouldUsePostgresProductionStore } from './productionReadiness';
-import { PostgresFrameCheckpointDb } from './postgresStore';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
 type FirebaseCerts = { keys: Record<string, string>; expiresAt: number };
@@ -425,7 +424,7 @@ const productionJobSchema = z.object({
   ir: z.unknown(),
   idempotencyKey: z.string().trim().min(8).max(120),
   maxAttemptsPerScene: z.number().int().min(1).max(5).optional(),
-  renderProfile: z.enum(['production', 'balanced', 'preview', 'benchmark']).optional(),
+  renderProfile: z.enum(['production', 'balanced', 'accelerated', 'preview', 'benchmark']).optional(),
 });
 
 app.post('/api/creative/production/jobs', requireFirebaseUser, express.json({ limit: '4mb', strict: true }), async (req: AuthenticatedRequest, res: Response): Promise<void> => {
@@ -543,82 +542,168 @@ app.get('/api/creative/production/jobs/:jobId', requireFirebaseUser, async (req:
   }
 });
 
-
-/**
- * Read-only access to verified shot frames. Job ownership is checked before any
- * checkpoint metadata or R2 object is exposed. Frames are served through this
- * authenticated endpoint rather than exposing bucket keys or public URLs.
- */
-app.get('/api/creative/production/jobs/:jobId/shots/:sceneId/frames', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+// Verified Shot Frame Viewer (Workstream 3): authenticated, owner-scoped, revision+profile verified,
+// with safe read-only legacy recovery when production_runs.render_profile(_hash) is NULL.
+app.get('/api/creative/production/jobs/:jobId/scenes/:sceneId/frames', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const jobId = String(req.params.jobId ?? '').trim();
+  const sceneId = String(req.params.sceneId ?? '').trim();
+  if (!jobId || !/^[a-zA-Z0-9_-]{2,80}$/.test(sceneId)) {
+    res.status(400).json({ error: 'INVALID_FRAME_VIEWER_REQUEST', message: 'Invalid jobId or sceneId.' });
+    return;
+  }
+  const orchestrator = getProductionOrchestrator();
+  if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
   try {
-    if (!shouldUsePostgresProductionStore()) { res.status(503).json({ error: 'FRAME_VIEWER_REQUIRES_POSTGRES' }); return; }
-    const orchestrator = getProductionOrchestrator();
-    if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
-    const job = await orchestrator.getJobStatus(String(req.params.jobId), req.userId!);
-    if (!job) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
-    const sceneId = String(req.params.sceneId);
-    const task = job.tasks.find(item => item.sceneId === sceneId);
-    if (!task) { res.status(404).json({ error: 'PRODUCTION_SHOT_NOT_FOUND' }); return; }
-    const revisionHash = job.run.revisionHash;
-    const profileHash = job.run.renderProfileHash;
-    if (!revisionHash || !profileHash) {
-      res.setHeader('Cache-Control', 'no-store');
-      res.status(200).json({ frames: [], expectedFrames: job.run.frameTelemetry?.[sceneId]?.expectedFrames ?? 0, status: task.status });
+    const status = await orchestrator.getJobStatus(jobId, req.userId!);
+    if (!status) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
+    if (!status.job.sceneIds.includes(sceneId)) {
+      res.status(404).json({ error: 'PRODUCTION_SCENE_NOT_FOUND', message: `Scene "${sceneId}" does not belong to job "${jobId}".` });
       return;
     }
-    const frames = await new PostgresFrameCheckpointDb().listVerifiedFrames({
-      runId: String(req.params.jobId), sceneId, revisionHash, profileHash,
-    });
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(200).json({
-      frames: frames.map(frame => ({
-        frameNumber: frame.frameNumber, sha256: frame.sha256, byteLength: frame.byteLength,
-        width: frame.width, height: frame.height, verifiedAt: frame.verifiedAt,
-      })),
-      expectedFrames: job.run.frameTelemetry?.[sceneId]?.expectedFrames ?? frames.length,
-      status: task.status,
-    });
+    const { isPostgresDatabaseConfigured } = await import('./productionReadiness');
+    if (!isPostgresDatabaseConfigured()) {
+      res.status(503).json({ error: 'POSTGRES_FRAME_CHECKPOINTS_REQUIRED', message: 'Verified frame viewer requires PostgreSQL frame checkpoint storage.' });
+      return;
+    }
+    const [{ PostgresFrameCheckpointDb }, { listVerifiedShotFrames, FrameViewerError }] = await Promise.all([
+      import('./postgresStore'),
+      import('./autonomous/frameViewerService'),
+    ]);
+    try {
+      const result = await listVerifiedShotFrames({
+        jobId: status.job.jobId,
+        runId: status.run.runId,
+        ownerUserId: status.run.ownerUserId ?? req.userId!,
+        sceneId,
+        revisionHash: status.run.revisionHash,
+        runRenderProfile: status.run.renderProfile ?? null,
+        runRenderProfileHash: status.run.renderProfileHash ?? null,
+        db: new PostgresFrameCheckpointDb(),
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(result);
+    } catch (err) {
+      if (err instanceof FrameViewerError) {
+        res.status(err.httpStatus).json({ error: err.code, message: err.message });
+        return;
+      }
+      throw err;
+    }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to load verified shot frames.';
-    res.status(503).json({ error: 'PRODUCTION_FRAME_LIST_FAILED', message: sanitizeProductionFailureMessage(message) });
+    const err = error as Error;
+    res.status(503).json({ error: 'VERIFIED_FRAMES_LOOKUP_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
 });
 
-app.get('/api/creative/production/jobs/:jobId/shots/:sceneId/frames/:frameNumber', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+app.get('/api/creative/production/jobs/:jobId/scenes/:sceneId/frames/:frameNumber', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const jobId = String(req.params.jobId ?? '').trim();
+  const sceneId = String(req.params.sceneId ?? '').trim();
+  const frameNumber = Number(req.params.frameNumber);
+  if (!jobId || !/^[a-zA-Z0-9_-]{2,80}$/.test(sceneId) || !Number.isInteger(frameNumber) || frameNumber < 1) {
+    res.status(400).json({ error: 'INVALID_FRAME_VIEWER_REQUEST', message: 'Invalid jobId, sceneId, or frameNumber.' });
+    return;
+  }
+  const orchestrator = getProductionOrchestrator();
+  if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
   try {
-    if (!shouldUsePostgresProductionStore()) { res.status(503).json({ error: 'FRAME_VIEWER_REQUIRES_POSTGRES' }); return; }
-    const frameNumber = Number(req.params.frameNumber);
-    if (!Number.isSafeInteger(frameNumber) || frameNumber < 1) { res.status(400).json({ error: 'INVALID_FRAME_NUMBER' }); return; }
-    const orchestrator = getProductionOrchestrator();
-    if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
-    const job = await orchestrator.getJobStatus(String(req.params.jobId), req.userId!);
-    if (!job) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
-    const sceneId = String(req.params.sceneId);
-    if (!job.tasks.some(item => item.sceneId === sceneId)) { res.status(404).json({ error: 'PRODUCTION_SHOT_NOT_FOUND' }); return; }
-    const revisionHash = job.run.revisionHash;
-    const profileHash = job.run.renderProfileHash;
-    if (!revisionHash || !profileHash) { res.status(404).json({ error: 'VERIFIED_FRAME_NOT_FOUND' }); return; }
-    const frames = await new PostgresFrameCheckpointDb().listVerifiedFrames({
-      runId: String(req.params.jobId), sceneId, revisionHash, profileHash,
-    });
-    const checkpoint = frames.find(frame => frame.frameNumber === frameNumber);
-    if (!checkpoint) { res.status(404).json({ error: 'VERIFIED_FRAME_NOT_FOUND' }); return; }
-    const object = await readR2Object(checkpoint.r2ObjectKey, 32 * 1024 * 1024);
-    const digest = createHash('sha256').update(object.body).digest('hex');
-    if (object.body.byteLength !== checkpoint.byteLength || digest !== checkpoint.sha256 ||
-        object.body.length < 24 || object.body.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
-        object.body.readUInt32BE(16) !== checkpoint.width || object.body.readUInt32BE(20) !== checkpoint.height) {
-      res.status(409).json({ error: 'FRAME_CHECKPOINT_INTEGRITY_FAILED' });
+    const status = await orchestrator.getJobStatus(jobId, req.userId!);
+    if (!status) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
+    if (!status.job.sceneIds.includes(sceneId)) {
+      res.status(404).json({ error: 'PRODUCTION_SCENE_NOT_FOUND', message: `Scene "${sceneId}" does not belong to job "${jobId}".` });
       return;
     }
-    res.setHeader('Content-Type', 'image/png');
-    res.setHeader('Content-Length', String(object.body.byteLength));
-    res.setHeader('Cache-Control', 'private, max-age=60, immutable');
-    res.setHeader('ETag', '"' + checkpoint.sha256 + '"');
-    res.status(200).send(object.body);
+    const [{ isPostgresDatabaseConfigured }, { isR2Configured }] = await Promise.all([
+      import('./productionReadiness'),
+      import('./exportJobs'),
+    ]);
+    if (!isPostgresDatabaseConfigured() || !isR2Configured()) {
+      res.status(503).json({ error: 'FRAME_VIEWER_STORAGE_UNAVAILABLE', message: 'Verified frame viewer requires PostgreSQL and Cloudflare R2.' });
+      return;
+    }
+    const [{ PostgresFrameCheckpointDb }, { readR2Object }, { fetchVerifiedShotFramePng, FrameViewerError }] = await Promise.all([
+      import('./postgresStore'),
+      import('./r2'),
+      import('./autonomous/frameViewerService'),
+    ]);
+    try {
+      const verified = await fetchVerifiedShotFramePng({
+        jobId: status.job.jobId,
+        runId: status.run.runId,
+        ownerUserId: status.run.ownerUserId ?? req.userId!,
+        sceneId,
+        revisionHash: status.run.revisionHash,
+        frameNumber,
+        runRenderProfile: status.run.renderProfile ?? null,
+        runRenderProfileHash: status.run.renderProfileHash ?? null,
+        db: new PostgresFrameCheckpointDb(),
+        readR2Object,
+      });
+      res.setHeader('Content-Type', verified.mimeType);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Sha256', verified.checkpoint.sha256);
+      res.setHeader('X-Frame-Profile', verified.profileId);
+      res.status(200).send(verified.buffer);
+    } catch (err) {
+      if (err instanceof FrameViewerError) {
+        res.status(err.httpStatus).json({ error: err.code, message: err.message });
+        return;
+      }
+      throw err;
+    }
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Unable to read verified frame.';
-    res.status(503).json({ error: 'PRODUCTION_FRAME_READ_FAILED', message: sanitizeProductionFailureMessage(message) });
+    const err = error as Error;
+    res.status(503).json({ error: 'VERIFIED_FRAME_FETCH_FAILED', message: sanitizeProductionFailureMessage(err.message) });
+  }
+});
+
+// Production Observability (Workstream 4): real worker heartbeats, operational phase, lease/memory health.
+app.get('/api/creative/production/jobs/:jobId/observability', requireFirebaseUser, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+  const jobId = String(req.params.jobId ?? '').trim();
+  const orchestrator = getProductionOrchestrator();
+  if (!orchestrator) { res.status(503).json({ error: 'PRODUCTION_ORCHESTRATOR_NOT_CONFIGURED' }); return; }
+  try {
+    const status = await orchestrator.getJobStatus(jobId, req.userId!);
+    if (!status) { res.status(404).json({ error: 'PRODUCTION_JOB_NOT_FOUND' }); return; }
+    const { isPostgresDatabaseConfigured } = await import('./productionReadiness');
+    const { buildJobObservabilitySnapshot } = await import('./autonomous/productionObservability');
+    let workerHeartbeats: Awaited<ReturnType<typeof import('./postgresStore')['listPostgresWorkerHeartbeats']>> = [];
+    if (isPostgresDatabaseConfigured()) {
+      const { listPostgresWorkerHeartbeats } = await import('./postgresStore');
+      workerHeartbeats = await listPostgresWorkerHeartbeats({ jobId, limit: 25 }).catch(() => []);
+    }
+    const snapshot = buildJobObservabilitySnapshot({
+      job: status.job,
+      run: status.run,
+      tasks: status.tasks,
+      workerHeartbeats,
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json(snapshot);
+  } catch (error) {
+    const err = error as Error;
+    res.status(503).json({ error: 'PRODUCTION_OBSERVABILITY_FAILED', message: sanitizeProductionFailureMessage(err.message) });
+  }
+});
+
+app.get('/api/creative/production/workers/observability', requireFirebaseUser, async (_req: AuthenticatedRequest, res: Response): Promise<void> => {
+  try {
+    const { isPostgresDatabaseConfigured } = await import('./productionReadiness');
+    const { evaluateWorkerHealth } = await import('./autonomous/productionObservability');
+    if (!isPostgresDatabaseConfigured()) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({ observedAt: new Date().toISOString(), postgresConfigured: false, workers: [] });
+      return;
+    }
+    const { listPostgresWorkerHeartbeats } = await import('./postgresStore');
+    const heartbeats = await listPostgresWorkerHeartbeats({ limit: 25 });
+    const nowMs = Date.now();
+    const workers = heartbeats.map(hb => evaluateWorkerHealth(hb, nowMs));
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(200).json({ observedAt: new Date(nowMs).toISOString(), postgresConfigured: true, workers });
+  } catch (error) {
+    const err = error as Error;
+    res.status(503).json({ error: 'WORKER_OBSERVABILITY_FAILED', message: sanitizeProductionFailureMessage(err.message) });
   }
 });
 
@@ -761,7 +846,8 @@ app.get('/api/creative/production/last-broadcast/benchmarks', requireFirebaseUse
 
 const lastBroadcastBenchmarkRequestSchema = z.object({
   shotId: z.string().trim().regex(/^[0-9]{2}_[A-Z0-9_]{3,40}$/).optional(),
-  profiles: z.array(z.enum(['production', 'balanced', 'preview'])).min(1).max(3).optional(),
+  profiles: z.array(z.enum(['production', 'balanced', 'accelerated', 'preview'])).min(1).max(4).optional(),
+  samplingMode: z.enum(['representative', 'temporal-sequence', 'full-shot']).optional(),
   uploadToR2: z.boolean().optional(),
 });
 
@@ -783,6 +869,7 @@ app.post('/api/creative/production/last-broadcast/benchmarks', requireFirebaseUs
     ]);
     const runtime = await getLastBroadcastRuntimeCapabilities();
     const shotId = parsed.data.shotId ?? '01_CITY_DAWN';
+    const samplingMode = parsed.data.samplingMode ?? 'representative';
     const missing: string[] = [];
     if (!runtime.r2Configured) missing.push('Cloudflare R2 credentials');
     if (!runtime.blenderAvailable) missing.push('Blender 5.2.5 LTS binary (BLENDER_BINARY)');
@@ -791,14 +878,15 @@ app.post('/api/creative/production/last-broadcast/benchmarks', requireFirebaseUs
         error: 'BLENDER_BENCHMARK_PREREQUISITES_MISSING',
         missing,
         runtime,
-        operatorCommand: `npm run benchmark:last-broadcast -- --shot ${shotId} --profiles production,balanced --upload-r2`,
-        message: `Isolated multi-frame benchmark requires ${missing.join(' and ')}. Run "npm run benchmark:last-broadcast -- --shot ${shotId} --profiles production,balanced --upload-r2" on the Blender 5.2.5 worker host so active production tasks remain untouched.`,
+        operatorCommand: `npm run benchmark:last-broadcast -- --shot ${shotId} --profiles production,balanced,accelerated --mode ${samplingMode} --upload-r2`,
+        message: `Isolated multi-frame benchmark requires ${missing.join(' and ')}. Run "npm run benchmark:last-broadcast -- --shot ${shotId} --profiles production,balanced,accelerated --mode ${samplingMode} --upload-r2" on the Blender 5.2.5 worker host so active production tasks remain untouched.`,
       });
       return;
     }
     const report = await runIsolatedBlenderRenderBenchmark({
       shotId,
-      profiles: parsed.data.profiles ?? ['production', 'balanced'],
+      profiles: parsed.data.profiles ?? ['production', 'balanced', 'accelerated'],
+      samplingMode,
       uploadReportToR2: parsed.data.uploadToR2 ?? true,
     });
     const { isPostgresDatabaseConfigured } = await import('./productionReadiness');

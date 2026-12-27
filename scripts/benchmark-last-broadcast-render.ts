@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import {
   formatBenchmarkComparisonMarkdown,
   runIsolatedBlenderRenderBenchmark,
+  type BenchmarkSamplingMode,
 } from '../server/autonomous/blenderRenderBenchmark';
 import type { RenderProfileId } from '../server/autonomous/renderProfiles';
 
@@ -18,17 +19,19 @@ async function main() {
   const localBlendPath = readArg('--blend');
   const outPath = readArg('--out');
   const profilesArg = readArg('--profiles');
+  const modeArg = (readArg('--mode') ?? 'representative') as BenchmarkSamplingMode;
   const uploadToR2 = process.argv.includes('--upload-r2');
   const profiles = profilesArg
     ? profilesArg.split(',').map(s => s.trim()).filter(Boolean) as RenderProfileId[]
-    : (['production', 'balanced'] as RenderProfileId[]);
+    : (['production', 'balanced', 'accelerated'] as RenderProfileId[]);
 
-  console.log(`[benchmark] Starting strictly isolated render benchmark for ${shotId} (profiles: ${profiles.join(', ')})`);
+  console.log(`[benchmark] Starting strictly isolated render benchmark for ${shotId} (mode: ${modeArg}, profiles: ${profiles.join(', ')})`);
   console.log('[benchmark] Active production jobs, tasks, leases, and final R2 prefixes will NOT be touched.');
 
   const report = await runIsolatedBlenderRenderBenchmark({
     shotId,
     profiles,
+    samplingMode: modeArg,
     localBlendPath,
     uploadReportToR2: uploadToR2,
   });

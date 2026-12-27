@@ -139,6 +139,12 @@ export interface ShotRenderManifest {
   updatedAt: string;
 }
 
+export interface DistinctCheckpointProfileScope {
+  profileId: string;
+  profileHash: string;
+  frameCount: number;
+}
+
 export interface FrameCheckpointDbAdapter {
   listVerifiedFrames(scope: {
     runId: string;
@@ -146,6 +152,18 @@ export interface FrameCheckpointDbAdapter {
     revisionHash: string;
     profileHash: string;
   }): Promise<DurableFrameCheckpoint[]>;
+  getVerifiedFrame?(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+    profileHash: string;
+    frameNumber: number;
+  }): Promise<DurableFrameCheckpoint | null>;
+  listDistinctProfileScopes?(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+  }): Promise<DistinctCheckpointProfileScope[]>;
   upsertVerifiedFrame(
     frame: DurableFrameCheckpoint,
     policy?: 'immutable' | 'allow-replace',
@@ -192,6 +210,40 @@ export class InMemoryFrameCheckpointDb implements FrameCheckpointDbAdapter {
       }
     }
     return out.sort((a, b) => a.frameNumber - b.frameNumber);
+  }
+
+  async getVerifiedFrame(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+    profileHash: string;
+    frameNumber: number;
+  }): Promise<DurableFrameCheckpoint | null> {
+    const found = this.frames.get(
+      this.frameKey(scope.runId, scope.sceneId, scope.revisionHash, scope.profileHash, scope.frameNumber),
+    );
+    return found ? { ...found } : null;
+  }
+
+  async listDistinctProfileScopes(scope: {
+    runId: string;
+    sceneId: string;
+    revisionHash: string;
+  }): Promise<DistinctCheckpointProfileScope[]> {
+    const grouped = new Map<string, DistinctCheckpointProfileScope>();
+    for (const item of this.frames.values()) {
+      if (
+        item.runId === scope.runId &&
+        item.sceneId === scope.sceneId &&
+        item.revisionHash === scope.revisionHash
+      ) {
+        const key = `${item.profileId}::${item.profileHash}`;
+        const prev = grouped.get(key);
+        if (prev) prev.frameCount += 1;
+        else grouped.set(key, { profileId: item.profileId, profileHash: item.profileHash, frameCount: 1 });
+      }
+    }
+    return [...grouped.values()];
   }
 
   async upsertVerifiedFrame(

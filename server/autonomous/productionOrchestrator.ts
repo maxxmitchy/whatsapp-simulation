@@ -47,7 +47,13 @@ import type { Mp4BitrateMbps } from '../videoExport';
 export type Awaitable<T> = T | Promise<T>;
 export interface ProductionCheckpointRepository {
   getRun(runId: string): Awaitable<ProductionRunRecord | null>;
-  createRun(runId: string, ir: ProductionIr, actor?: string, ownerUserId?: string): Awaitable<ProductionRunRecord>;
+  createRun(
+    runId: string,
+    ir: ProductionIr,
+    actor?: string,
+    ownerUserId?: string,
+    options?: { renderProfile?: RenderProfileId; renderProfileHash?: string },
+  ): Awaitable<ProductionRunRecord>;
   saveStageCheckpoint(runId: string, stage: 'brief-compiled' | 'assets-resolved' | 'scenes-rendered' | 'audio-mixed' | 'qa-reviewed' | 'awaiting-approval' | 'failed', updatedIr: ProductionIr, actor?: string, notes?: string): Awaitable<ProductionRunRecord>;
   markSceneCompleted(runId: string, sceneId: string, artifactHash: string, actor?: string, artifactUri?: string, artifactByteLength?: number): Awaitable<ProductionRunRecord>;
   saveQaReport(runId: string, report: QaReviewReport, actor?: string): Awaitable<ProductionRunRecord>;
@@ -100,7 +106,9 @@ export interface ProductionOrchestratorDependencies {
     attempt?: number;
     renderProfile?: RenderProfileId;
     isCancelled: () => boolean;
+    isShuttingDown?: () => boolean;
     onProgress: (percent: number) => void;
+    onPhaseChange?: (phase: 'reconciling' | 'rendering' | 'uploading' | 'encoding', detail?: string) => void;
     onTelemetry?: (snapshot: SceneRenderTelemetrySnapshot, manifest: ShotRenderManifest) => void | Promise<void>;
   }) => Promise<RenderedSceneArtifact>;
   reviewScene?: (filePath: string, ir: ProductionIr, sceneId: string) => Promise<QaReviewReport>;
@@ -244,7 +252,9 @@ async function defaultRenderScene(input: {
   attempt?: number;
   renderProfile?: RenderProfileId;
   isCancelled: () => boolean;
+  isShuttingDown?: () => boolean;
   onProgress: (percent: number) => void;
+  onPhaseChange?: (phase: 'reconciling' | 'rendering' | 'uploading' | 'encoding', detail?: string) => void;
   onTelemetry?: (snapshot: SceneRenderTelemetrySnapshot, manifest: ShotRenderManifest) => void | Promise<void>;
 }): Promise<RenderedSceneArtifact> {
   const fullProject = productionIrToMotionProject(input.ir);
@@ -261,7 +271,9 @@ async function defaultRenderScene(input: {
       attempt: input.attempt,
       renderProfile: input.renderProfile,
       isCancelled: input.isCancelled,
+      isShuttingDown: input.isShuttingDown,
       onProgress: input.onProgress,
+      onPhaseChange: input.onPhaseChange,
       onTelemetry: input.onTelemetry,
     });
   }
@@ -402,7 +414,10 @@ export class ProductionOrchestrator {
     let run = await this.checkpoints.getRun(queued.job.jobId);
     if (!run) {
       try {
-        run = await this.checkpoints.createRun(queued.job.jobId, ir, input.userId, input.userId);
+        run = await this.checkpoints.createRun(queued.job.jobId, ir, input.userId, input.userId, {
+          renderProfile: profile.id,
+          renderProfileHash: profile.configHash,
+        });
       } catch (error) {
         run = await this.checkpoints.getRun(queued.job.jobId);
         if (!run) {
@@ -517,13 +532,31 @@ export class ProductionOrchestrator {
     return await this.coordinator.cancelParentJob(jobId);
   }
 
-  async processNextScene(workerId = `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`): Promise<boolean> {
+  async processNextScene(
+    workerId = `${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`,
+    options?: {
+      isShuttingDown?: () => boolean;
+      onWorkerState?: (state: {
+        phase: 'reconciling' | 'rendering' | 'uploading' | 'encoding' | 'recovering' | 'failed' | 'waiting';
+        task?: SceneWorkerTask | null;
+        renderProfile?: RenderProfileId | null;
+        telemetry?: SceneRenderTelemetrySnapshot | null;
+        r2UploadStatus?: 'idle' | 'ok' | 'error';
+        checkpointStatus?: 'idle' | 'ok' | 'error';
+        encodingStatus?: 'idle' | 'running' | 'ok' | 'error';
+        finalArtifactStatus?: 'pending' | 'verified' | 'error';
+        detail?: string;
+        error?: string | null;
+      }) => void;
+    },
+  ): Promise<boolean> {
+    if (options?.isShuttingDown?.()) return false;
     const task = await this.coordinator.claimNextTask(workerId, 120_000);
     if (!task) return false;
     let leaseOwned = true;
     let runCancelled = false;
     let cancelCheckBusy = false;
-    let progressPercent = 0;
+    let progressPercent = task.progressPercent ?? 0;
     let renewalBusy = false;
     const cancelCheckTimer = setInterval(() => {
       if (cancelCheckBusy || runCancelled) return;
@@ -532,7 +565,7 @@ export class ProductionOrchestrator {
     }, 8_000);
     cancelCheckTimer.unref?.();
     const renewTimer = setInterval(() => {
-      if (renewalBusy || !leaseOwned) return;
+      if (renewalBusy || !leaseOwned || options?.isShuttingDown?.()) return;
       renewalBusy = true;
       void this.coordinator.renewTaskLease(task.taskId, workerId, 120_000, progressPercent)
         .then(ok => { if (!ok) leaseOwned = false; })
@@ -543,6 +576,8 @@ export class ProductionOrchestrator {
     let rendered: RenderedSceneArtifact | null = null;
     let lastVerifiedFrames = 0;
     let lastRenderedInAttempt = 0;
+    let activeProfileId: RenderProfileId = 'production';
+    let lastTelemetry: SceneRenderTelemetrySnapshot | null = null;
     try {
       const run = await this.checkpoints.getRun(task.parentJobId);
       if (!run) throw new Error(`PRODUCTION_RUN_NOT_RENDERABLE: checkpoint_run_missing (${task.parentJobId})`);
@@ -562,6 +597,23 @@ export class ProductionOrchestrator {
       }
 
       const profile = resolveRenderProfile(run.renderProfile);
+      activeProfileId = profile.id;
+      // Ensure profile metadata is durably recorded on the run before any frame checkpoints are written.
+      if ((!run.renderProfile || !run.renderProfileHash) && this.checkpoints.saveRenderProfile) {
+        await Promise.resolve(this.checkpoints.saveRenderProfile(run.runId, profile.id, profile.configHash, workerId)).catch(() => undefined);
+      }
+
+      options?.onWorkerState?.({
+        phase: (task.infraInterruptionCount ?? 0) > 0 ? 'recovering' : 'reconciling',
+        task,
+        renderProfile: profile.id,
+        r2UploadStatus: 'idle',
+        checkpointStatus: 'ok',
+        encodingStatus: 'idle',
+        finalArtifactStatus: 'pending',
+        error: null,
+      });
+
       let lastTelemetryPersistAt = 0;
 
       const render = this.dependencies.renderScene ?? defaultRenderScene;
@@ -575,10 +627,32 @@ export class ProductionOrchestrator {
         attempt: task.attempt,
         renderProfile: profile.id,
         isCancelled: () => !leaseOwned || runCancelled,
+        isShuttingDown: options?.isShuttingDown,
         onProgress: percent => { progressPercent = Math.max(0, Math.min(95, Math.round(percent))); },
+        onPhaseChange: (phase, detail) => {
+          options?.onWorkerState?.({
+            phase,
+            task,
+            renderProfile: profile.id,
+            telemetry: lastTelemetry,
+            r2UploadStatus: phase === 'uploading' ? 'ok' : undefined,
+            checkpointStatus: 'ok',
+            encodingStatus: phase === 'encoding' ? 'running' : undefined,
+            detail,
+          });
+        },
         onTelemetry: async (snapshot, manifest) => {
+          lastTelemetry = snapshot;
           lastVerifiedFrames = snapshot.verifiedFrames;
           lastRenderedInAttempt = snapshot.renderedInCurrentAttempt;
+          options?.onWorkerState?.({
+            phase: 'rendering',
+            task,
+            renderProfile: profile.id,
+            telemetry: snapshot,
+            r2UploadStatus: 'ok',
+            checkpointStatus: 'ok',
+          });
           const nowMs = this.now();
           const shouldPersist =
             lastTelemetryPersistAt === 0 ||
@@ -597,15 +671,32 @@ export class ProductionOrchestrator {
       });
       if (!leaseOwned) throw new Error('PRODUCTION_WORKER_LEASE_LOST');
       if (rendered.telemetry && this.checkpoints.saveSceneTelemetry) {
+        lastTelemetry = rendered.telemetry;
         await Promise.resolve().then(() => this.checkpoints.saveSceneTelemetry!(run.runId, scene.id, rendered!.telemetry!, rendered!.manifest)).catch(() => undefined);
       }
 
+      options?.onWorkerState?.({
+        phase: 'encoding',
+        task,
+        renderProfile: profile.id,
+        telemetry: lastTelemetry,
+        encodingStatus: 'ok',
+        detail: 'Running independent scene media QA',
+      });
       const review = this.dependencies.reviewScene
         ? await this.dependencies.reviewScene(rendered.filePath, run.ir, scene.id)
         : await defaultReviewScene(rendered.filePath, run.ir, scene.id, profile.id);
       await this.checkpoints.saveSceneQaReport(run.runId, scene.id, review, workerId);
       if (!review.passed) throw new Error(`SCENE_MEDIA_QA_FAILED: ${review.issues.map(issue => issue.code).join(', ')}`);
 
+      options?.onWorkerState?.({
+        phase: 'uploading',
+        task,
+        renderProfile: profile.id,
+        telemetry: lastTelemetry,
+        encodingStatus: 'ok',
+        detail: 'Uploading final scene MP4 to R2',
+      });
       const persisted = this.dependencies.persistSceneArtifact
         ? await this.dependencies.persistSceneArtifact({ runId: run.runId, userId: task.userId, sceneId: scene.id, revisionHash: run.revisionHash, filePath: rendered.filePath })
         : await defaultPersistSceneArtifact({ runId: run.runId, userId: task.userId, sceneId: scene.id, revisionHash: run.revisionHash, filePath: rendered.filePath });
@@ -617,6 +708,17 @@ export class ProductionOrchestrator {
       await this.checkpoints.markSceneCompleted(run.runId, scene.id, persisted.sha256, workerId, persisted.artifactUri, persisted.byteLength);
       const completed = await this.coordinator.completeTask(task.taskId, workerId, { artifactUri: persisted.artifactUri, sha256: persisted.sha256 });
       if (!completed) throw new Error('PRODUCTION_TASK_COMPLETION_LEASE_LOST');
+      options?.onWorkerState?.({
+        phase: 'waiting',
+        task: null,
+        renderProfile: profile.id,
+        telemetry: lastTelemetry,
+        r2UploadStatus: 'ok',
+        checkpointStatus: 'ok',
+        encodingStatus: 'ok',
+        finalArtifactStatus: 'verified',
+        error: null,
+      });
       return true;
     } catch (error) {
       const err = error as Error & {
@@ -636,12 +738,37 @@ export class ProductionOrchestrator {
           .then(() => this.checkpoints.recordFailureClass!(task.parentJobId, classified.failureClass, classified.summary, workerId))
           .catch(() => undefined);
       }
-      await this.coordinator.failTask(
-        task.taskId,
-        workerId,
-        message,
-        { forceTerminal: !classified.retryable },
-      ).catch(() => false);
+
+      const isGracefulShutdown = Boolean(options?.isShuttingDown?.()) || classified.failureClass === 'WORKER_SHUTDOWN';
+      if (isGracefulShutdown) {
+        await this.coordinator.releaseTaskForShutdown(task.taskId, workerId, message).catch(() => false);
+      } else {
+        await this.coordinator.failTask(
+          task.taskId,
+          workerId,
+          message,
+          {
+            forceTerminal: !classified.retryable,
+            consumesRenderAttemptBudget: classified.consumesRenderAttemptBudget,
+            backoffMs: classified.category === 'infrastructure' ? classified.backoffBaseMs : 0,
+            failureClass: classified.failureClass,
+            failureCategory: classified.category,
+            preserveProgress: lastVerifiedFrames > 0,
+          },
+        ).catch(() => false);
+      }
+
+      options?.onWorkerState?.({
+        phase: isGracefulShutdown ? 'waiting' : 'failed',
+        task: null,
+        renderProfile: activeProfileId,
+        telemetry: lastTelemetry,
+        r2UploadStatus: classified.failureClass === 'TRANSIENT_STORAGE' || /R2_/i.test(message) ? 'error' : undefined,
+        checkpointStatus: classified.failureClass === 'POSTGRES_UNAVAILABLE' || classified.failureClass === 'CHECKPOINT_INTEGRITY_FAILURE' ? 'error' : undefined,
+        encodingStatus: /FFMPEG|ENCODE/i.test(message) ? 'error' : undefined,
+        error: message,
+      });
+
       const progress = await this.coordinator.reconcileParentJob(task.parentJobId).catch(() => null);
       if (progress?.status === 'failed') await Promise.resolve().then(() => this.checkpoints.failRun(task.parentJobId, message)).catch(() => undefined);
       return true;
@@ -946,8 +1073,13 @@ export function createProductionOrchestrator(coordinator: DistributedProductionC
 
 export function startProductionWorkerLoop(
   orchestrator: ProductionOrchestrator,
-  options: { intervalMs?: number; concurrency?: number; workerId?: string } = {},
-): { stop: () => void; tick: () => Promise<void> } {
+  options: {
+    intervalMs?: number;
+    concurrency?: number;
+    workerId?: string;
+    onWorkerState?: Parameters<ProductionOrchestrator['processNextScene']>[1] extends { onWorkerState?: infer F } ? F : never;
+  } = {},
+): { stop: () => void; drain: (timeoutMs?: number) => Promise<void>; tick: () => Promise<void> } {
   const intervalMs = Math.max(2_000, options.intervalMs ?? Number(process.env.PRODUCTION_WORKER_POLL_MS ?? 5_000));
   const maxIdleIntervalMs = Math.max(intervalMs * 6, 60_000);
   const concurrency = Math.max(1, Math.min(8, options.concurrency ?? Number(process.env.PRODUCTION_SCENE_WORKER_CONCURRENCY ?? 2)));
@@ -957,6 +1089,7 @@ export function startProductionWorkerLoop(
   let idleStreak = 0;
   let timer: NodeJS.Timeout | null = null;
   let lastJournalReconcileAt = 0;
+  let activeTickPromise: Promise<void> | null = null;
 
   const scheduleNext = (delayMs: number) => {
     if (stopped) return;
@@ -969,50 +1102,62 @@ export function startProductionWorkerLoop(
   };
 
   const tick = async () => {
-    if (active) return;
+    if (active || stopped) return;
     const cooldownMs = getSubsystemCooldownRemainingMs('production-worker');
     if (cooldownMs > 0) return;
     active = true;
-    try {
-      const results = await Promise.all(
-        Array.from({ length: concurrency }, (_, index) => orchestrator.processNextScene(`${workerId}-${index}`)),
-      );
-      const processedAny = results.some(Boolean);
-      await orchestrator.finalizeReadyRuns(`${workerId}-finalize`);
-      recordFirestoreSuccess('production-worker');
-      if (processedAny) {
-        idleStreak = 0;
-      } else {
-        idleStreak = Math.min(idleStreak + 1, 5);
-      }
-      const now = Date.now();
-      if (now - lastJournalReconcileAt >= 15 * 60 * 1000) {
-        lastJournalReconcileAt = now;
-        try {
-          const report = await orchestrator.reconcileSceneArtifactJournal();
-          if (report.orphanCandidates || report.missing) {
-            console.info('Production scene artifact journal reconciled.', report);
-          }
-        } catch (error) {
-          recordFirestoreFailure('production-checkpoints', error);
-          console.warn('Production scene artifact journal reconciliation deferred.', {
-            subsystem: 'production-checkpoints',
-            error: error instanceof Error ? error.message.slice(0, 300) : String(error),
-          });
+    const run = (async () => {
+      try {
+        const results = await Promise.all(
+          Array.from({ length: concurrency }, (_, index) =>
+            orchestrator.processNextScene(`${workerId}-${index}`, {
+              isShuttingDown: () => stopped,
+              onWorkerState: options.onWorkerState,
+            }),
+          ),
+        );
+        const processedAny = results.some(Boolean);
+        if (!stopped) {
+          await orchestrator.finalizeReadyRuns(`${workerId}-finalize`);
         }
+        recordFirestoreSuccess('production-worker');
+        if (processedAny) {
+          idleStreak = 0;
+        } else {
+          idleStreak = Math.min(idleStreak + 1, 5);
+        }
+        const now = Date.now();
+        if (!stopped && now - lastJournalReconcileAt >= 15 * 60 * 1000) {
+          lastJournalReconcileAt = now;
+          try {
+            const report = await orchestrator.reconcileSceneArtifactJournal();
+            if (report.orphanCandidates || report.missing) {
+              console.info('Production scene artifact journal reconciled.', report);
+            }
+          } catch (error) {
+            recordFirestoreFailure('production-checkpoints', error);
+            console.warn('Production scene artifact journal reconciliation deferred.', {
+              subsystem: 'production-checkpoints',
+              error: error instanceof Error ? error.message.slice(0, 300) : String(error),
+            });
+          }
+        }
+      } catch (error) {
+        const failure = recordFirestoreFailure('production-worker', error);
+        console.warn('Production worker poll failed; backing off.', {
+          subsystem: 'production-worker',
+          isQuota: failure.isQuota,
+          attempt: failure.attempt,
+          backoffMs: failure.backoffMs,
+          error: error instanceof Error ? error.message.slice(0, 400) : String(error),
+        });
+      } finally {
+        active = false;
+        activeTickPromise = null;
       }
-    } catch (error) {
-      const failure = recordFirestoreFailure('production-worker', error);
-      console.warn('Production worker poll failed; backing off.', {
-        subsystem: 'production-worker',
-        isQuota: failure.isQuota,
-        attempt: failure.attempt,
-        backoffMs: failure.backoffMs,
-        error: error instanceof Error ? error.message.slice(0, 400) : String(error),
-      });
-    } finally {
-      active = false;
-    }
+    })();
+    activeTickPromise = run;
+    await run;
   };
 
   const runScheduledTick = async () => {
@@ -1023,6 +1168,7 @@ export function startProductionWorkerLoop(
       return;
     }
     await tick();
+    if (stopped) return;
     const afterCooldownMs = getSubsystemCooldownRemainingMs('production-worker');
     if (afterCooldownMs > 0) {
       scheduleNext(afterCooldownMs + 1_000);
@@ -1035,12 +1181,21 @@ export function startProductionWorkerLoop(
   };
 
   scheduleNext(2_000);
-  return {
-    stop: () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
-      timer = null;
-    },
-    tick,
+  const stop = () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+    timer = null;
   };
+  const drain = async (timeoutMs = 15_000) => {
+    stop();
+    if (!activeTickPromise) return;
+    await Promise.race([
+      activeTickPromise.catch(() => undefined),
+      new Promise<void>(resolve => {
+        const t = setTimeout(resolve, Math.max(500, timeoutMs));
+        t.unref?.();
+      }),
+    ]);
+  };
+  return { stop, drain, tick };
 }

@@ -176,4 +176,89 @@ CREATE TABLE IF NOT EXISTS production_benchmarks (
 CREATE INDEX IF NOT EXISTS production_benchmarks_created_idx
   ON production_benchmarks (shot_id, created_at DESC);
 
+-- Additive shutdown resilience, distributed frame partitioning, and worker observability.
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS render_failure_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS infra_interruption_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS max_infra_interruptions INTEGER NOT NULL DEFAULT 12;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS next_eligible_at_ms BIGINT;
+ALTER TABLE production_tasks ADD COLUMN IF NOT EXISTS last_failure_class TEXT;
+
+CREATE TABLE IF NOT EXISTS production_frame_partitions (
+  partition_id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_id TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  partition_index INTEGER NOT NULL CHECK (partition_index >= 0),
+  start_frame INTEGER NOT NULL CHECK (start_frame >= 1),
+  end_frame INTEGER NOT NULL CHECK (end_frame >= start_frame),
+  expected_frame_count INTEGER NOT NULL CHECK (expected_frame_count > 0),
+  verified_frame_count INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('queued','leased','completed','failed','cancelled')),
+  worker_id TEXT,
+  lease_expires_at_ms BIGINT,
+  attempt INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 3,
+  render_failure_count INTEGER NOT NULL DEFAULT 0,
+  infra_interruption_count INTEGER NOT NULL DEFAULT 0,
+  max_infra_interruptions INTEGER NOT NULL DEFAULT 12,
+  next_eligible_at_ms BIGINT,
+  last_error TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  created_at_ms BIGINT NOT NULL,
+  updated_at_ms BIGINT NOT NULL,
+  UNIQUE (run_id, scene_id, revision_hash, profile_hash, partition_index)
+);
+CREATE INDEX IF NOT EXISTS production_frame_partitions_claim_idx
+  ON production_frame_partitions (status, lease_expires_at_ms, created_at_ms, partition_index);
+
+CREATE TABLE IF NOT EXISTS production_shot_assembly_leases (
+  assembly_key TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES production_runs(run_id) ON DELETE CASCADE,
+  scene_id TEXT NOT NULL,
+  revision_hash TEXT NOT NULL,
+  profile_hash TEXT NOT NULL,
+  owner_worker_id TEXT,
+  lease_expires_at_ms BIGINT,
+  status TEXT NOT NULL CHECK (status IN ('idle','assembling','completed')),
+  artifact_sha256 TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_at_ms BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS production_worker_heartbeats (
+  worker_id TEXT PRIMARY KEY,
+  host_name TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  detail TEXT,
+  current_job_id TEXT,
+  current_task_id TEXT,
+  current_scene_id TEXT,
+  current_attempt INTEGER,
+  lease_expires_at_ms BIGINT,
+  render_profile TEXT,
+  completed_frames INTEGER NOT NULL DEFAULT 0,
+  expected_frames INTEGER NOT NULL DEFAULT 0,
+  failed_frames INTEGER NOT NULL DEFAULT 0,
+  recovered_frames INTEGER NOT NULL DEFAULT 0,
+  avg_frame_wall_ms DOUBLE PRECISION,
+  avg_frame_cpu_ms DOUBLE PRECISION,
+  estimated_remaining_ms BIGINT,
+  cpu_utilization_percent DOUBLE PRECISION,
+  memory_rss_mb DOUBLE PRECISION,
+  memory_limit_mb DOUBLE PRECISION,
+  r2_upload_status TEXT NOT NULL DEFAULT 'idle',
+  checkpoint_status TEXT NOT NULL DEFAULT 'idle',
+  encoding_status TEXT NOT NULL DEFAULT 'idle',
+  final_artifact_status TEXT NOT NULL DEFAULT 'pending',
+  hardware_profile JSONB,
+  last_error TEXT,
+  heartbeat_at_ms BIGINT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS production_worker_heartbeats_job_idx
+  ON production_worker_heartbeats (current_job_id, heartbeat_at_ms DESC);
+
+
 

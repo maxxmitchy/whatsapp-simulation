@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { cpus, freemem, totalmem } from 'node:os';
 import { z } from 'zod';
 
-export const RENDER_PROFILE_IDS = ['production', 'balanced', 'preview', 'benchmark'] as const;
+export const RENDER_PROFILE_IDS = ['production', 'balanced', 'accelerated', 'preview', 'benchmark'] as const;
 export type RenderProfileId = (typeof RENDER_PROFILE_IDS)[number];
 
 export const RenderProfileIdSchema = z.enum(RENDER_PROFILE_IDS);
@@ -29,6 +29,16 @@ export interface EeveeOptimizationPolicy {
   pngCompression: number;
   /** Skip render-hidden objects and viewport-only modifiers cleanly without altering visible output. */
   pruneHiddenRenderOverhead: boolean;
+  /** Optional Eevee Next shadow ray count per sample (undefined preserves scene default & legacy profile hashes). */
+  shadowRayCount?: number | null;
+  /** Optional Eevee Next shadow step count per ray (undefined preserves scene default & legacy profile hashes). */
+  shadowStepCount?: number | null;
+  /** Optional volumetric shadows toggle (undefined preserves scene default & legacy profile hashes). */
+  useVolumetricShadows?: boolean | null;
+  /** Keep compiled shaders, textures, and depsgraph resident across frames in one Blender process. */
+  usePersistentData?: boolean;
+  /** Only enable GPU rendering if Blender explicitly initializes a verified non-llvmpipe hardware GPU backend. */
+  gpuBackendPolicy?: 'cpu-only' | 'auto-verified';
 }
 
 export interface RenderProfileTimeoutPolicy {
@@ -63,6 +73,8 @@ export interface RenderProfileSpec {
 interface RawRenderProfileSpec extends Omit<RenderProfileSpec, 'configHash'> {}
 
 function computeProfileConfigHash(spec: RawRenderProfileSpec): string {
+  // Keep canonical serialization 100% backwards-compatible for production & balanced:
+  // optional extended fields are only present on profiles that explicitly define them.
   const canonical = {
     schemaVersion: 1,
     id: spec.id,
@@ -120,7 +132,7 @@ export const RENDER_PROFILES: Readonly<Record<RenderProfileId, RenderProfileSpec
   balanced: defineProfile({
     id: 'balanced',
     label: 'Balanced CPU (Opt-In)',
-    description: 'Retains 1920x1080 @ 24 FPS, camera framing, lighting intent, and compositing/grading while tuning Eevee temporal samples, shadow resolution, and volumetric density for CPU workers.',
+    description: 'Retains 1920x1080 @ 24 FPS, camera framing, lighting intent, and compositing/grading while tuning Eevee temporal samples (16), shadow resolution (0.5x), and volumetric density for CPU workers.',
     width: 1920,
     height: 1080,
     resolutionPercentage: 100,
@@ -144,6 +156,41 @@ export const RENDER_PROFILES: Readonly<Record<RenderProfileId, RenderProfileSpec
       minPerFrameStallTimeoutMs: 20 * 60 * 1000,
       adaptiveStallMultiplier: 3.5,
       maxPerFrameStallTimeoutMs: 60 * 60 * 1000,
+      gracefulTerminationMs: 12_000,
+    },
+  }),
+  accelerated: defineProfile({
+    id: 'accelerated',
+    label: 'Accelerated (1080p Candidate)',
+    description: 'High-throughput 1920x1080 @ 24 FPS profile preserving camera framing, animation, lighting direction, and compositing/grading while reducing Eevee temporal samples (8), shadow rays/steps, volumetric shadows, and enabling persistent scene data caching. Requires full-sequence temporal and human QA before final production use.',
+    width: 1920,
+    height: 1080,
+    resolutionPercentage: 100,
+    fps: 24,
+    eligibleForFinalProduction: true,
+    eligibleForProductionTaskCompletion: true,
+    eevee: {
+      eeveeSamples: 8,
+      preserveCompositing: true,
+      preserveCameraAndGrading: true,
+      shadowPoolSizeMb: 128,
+      shadowResolutionScale: 0.35,
+      volumetricTileSize: 16,
+      volumetricSamples: 16,
+      useRaytracing: false,
+      pngCompression: 1,
+      pruneHiddenRenderOverhead: true,
+      shadowRayCount: 1,
+      shadowStepCount: 4,
+      useVolumetricShadows: false,
+      usePersistentData: true,
+      gpuBackendPolicy: 'auto-verified',
+    },
+    timeouts: {
+      defaultShotTimeoutMs: 2 * 60 * 60 * 1000,
+      minPerFrameStallTimeoutMs: 15 * 60 * 1000,
+      adaptiveStallMultiplier: 3.5,
+      maxPerFrameStallTimeoutMs: 45 * 60 * 1000,
       gracefulTerminationMs: 12_000,
     },
   }),
@@ -211,6 +258,10 @@ export const RENDER_PROFILES: Readonly<Record<RenderProfileId, RenderProfileSpec
 
 export const DEFAULT_PRODUCTION_RENDER_PROFILE: RenderProfileId = 'production';
 
+export function isValidRenderProfileId(value: unknown): value is RenderProfileId {
+  return typeof value === 'string' && RenderProfileIdSchema.safeParse(value.trim().toLowerCase()).success;
+}
+
 export function resolveRenderProfile(input?: string | null): RenderProfileSpec {
   if (input === undefined || input === null || input === '') {
     return RENDER_PROFILES[DEFAULT_PRODUCTION_RENDER_PROFILE];
@@ -276,12 +327,29 @@ export type RenderFailureClass =
   | 'CORRUPT_FRAME'
   | 'CANCELLED'
   | 'CONFIG_INCOMPATIBLE'
+  | 'INVALID_SCENE'
+  | 'CHECKPOINT_INTEGRITY_FAILURE'
+  | 'WORKER_SHUTDOWN'
+  | 'LEASE_EXPIRED'
+  | 'NETWORK_INTERRUPTION'
+  | 'POSTGRES_UNAVAILABLE'
   | 'TRANSIENT_STORAGE'
   | 'RENDER_PROCESS_ERROR';
 
+export type FailureLifecycleCategory = 'infrastructure' | 'render' | 'configuration' | 'cancelled';
+
 export interface ClassifiedRenderFailure {
   failureClass: RenderFailureClass;
+  category: FailureLifecycleCategory;
   retryable: boolean;
+  /**
+   * True when this failure should decrement the bounded render-attempt budget (default 3).
+   * False for infrastructure interruptions (host shutdown, lease expiry, transient PG/network)
+   * which use a separate bounded infrastructure-recovery budget with exponential backoff.
+   */
+  consumesRenderAttemptBudget: boolean;
+  /** Recommended bounded retry delay in ms (0 for immediate or non-retryable). */
+  backoffBaseMs: number;
   preserveCheckpoints: boolean;
   summary: string;
 }
@@ -293,26 +361,112 @@ export function classifyRenderFailure(input: {
   exitSignal?: NodeJS.Signals | null;
 }): ClassifiedRenderFailure {
   const msg = input.errorMessage;
-  if (/PRODUCTION_RUN_CANCELLED|PRODUCTION_WORKER_LEASE_LOST/i.test(msg)) {
+  if (/PRODUCTION_WORKER_SHUTTING_DOWN|WORKER_GRACEFUL_SHUTDOWN|SIGINT|SIGTERM_SHUTDOWN/i.test(msg)) {
     return {
-      failureClass: 'CANCELLED',
-      retryable: false,
+      failureClass: 'WORKER_SHUTDOWN',
+      category: 'infrastructure',
+      retryable: true,
+      consumesRenderAttemptBudget: false,
+      backoffBaseMs: 5_000,
       preserveCheckpoints: true,
-      summary: 'Render stopped due to cancellation or lease loss; verified frame checkpoints preserved.',
+      summary: 'Worker shut down gracefully; verified frame checkpoints preserved and task released for seamless resume.',
     };
   }
-  if (/BLENDER_CAMERA_NOT_FOUND|BLENDER_SHOT_METADATA|BLENDER_SHOT_RENDER_CONTRACT_MISMATCH|BLENDER_SOURCE_CHECKSUM_MISMATCH|INVALID_RENDER_PROFILE|PRODUCTION_RUN_NOT_RENDERABLE/i.test(msg)) {
+  if (/PRODUCTION_WORKER_LEASE_LOST|PRODUCTION_TASK_COMPLETION_LEASE_LOST|LEASE_EXPIRED/i.test(msg)) {
+    return {
+      failureClass: 'LEASE_EXPIRED',
+      category: 'infrastructure',
+      retryable: true,
+      consumesRenderAttemptBudget: false,
+      backoffBaseMs: 10_000,
+      preserveCheckpoints: true,
+      summary: 'Worker lease expired (host interruption or network partition); verified checkpoints preserved for bounded infrastructure recovery.',
+    };
+  }
+  if (/PRODUCTION_RUN_CANCELLED/i.test(msg)) {
+    return {
+      failureClass: 'CANCELLED',
+      category: 'cancelled',
+      retryable: false,
+      consumesRenderAttemptBudget: false,
+      backoffBaseMs: 0,
+      preserveCheckpoints: true,
+      summary: 'Render stopped due to owner cancellation; verified frame checkpoints preserved.',
+    };
+  }
+  if (/BLENDER_CAMERA_NOT_FOUND|BLENDER_SHOT_METADATA|BLENDER_SHOT_RENDER_CONTRACT_MISMATCH|PRODUCTION_SCENE_NOT_FOUND/i.test(msg)) {
+    return {
+      failureClass: 'INVALID_SCENE',
+      category: 'configuration',
+      retryable: false,
+      consumesRenderAttemptBudget: true,
+      backoffBaseMs: 0,
+      preserveCheckpoints: true,
+      summary: 'Non-retryable scene or camera contract error; halts blind retry loops.',
+    };
+  }
+  if (/FRAME_CHECKPOINT_IMMUTABLE_CONFLICT|PRODUCTION_IR_CHECKPOINT_INTEGRITY_FAILED|BLENDER_SOURCE_CHECKSUM_MISMATCH/i.test(msg)) {
+    return {
+      failureClass: 'CHECKPOINT_INTEGRITY_FAILURE',
+      category: 'configuration',
+      retryable: false,
+      consumesRenderAttemptBudget: true,
+      backoffBaseMs: 0,
+      preserveCheckpoints: true,
+      summary: 'Integrity or checksum conflict detected; halted immediately to protect existing verified artifacts.',
+    };
+  }
+  if (/INVALID_RENDER_PROFILE|PRODUCTION_RUN_NOT_RENDERABLE|RENDER_PROFILE_IMMUTABLE_CONFLICT/i.test(msg)) {
     return {
       failureClass: 'CONFIG_INCOMPATIBLE',
+      category: 'configuration',
       retryable: false,
+      consumesRenderAttemptBudget: true,
+      backoffBaseMs: 0,
       preserveCheckpoints: true,
-      summary: 'Non-retryable configuration or source contract error; halts blind retry loops.',
+      summary: 'Non-retryable configuration or run-state contract error; halts blind retry loops.',
+    };
+  }
+  if (/ECONNREFUSED|57P01|57P02|57P03|POSTGRES_.*UNAVAILABLE|Connection terminated unexpectedly|remaining connection slots/i.test(msg)) {
+    return {
+      failureClass: 'POSTGRES_UNAVAILABLE',
+      category: 'infrastructure',
+      retryable: true,
+      consumesRenderAttemptBudget: false,
+      backoffBaseMs: 15_000,
+      preserveCheckpoints: true,
+      summary: 'PostgreSQL temporarily unavailable; verified frame checkpoints preserved for bounded backoff recovery.',
+    };
+  }
+  if (/ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|fetch failed/i.test(msg)) {
+    return {
+      failureClass: 'NETWORK_INTERRUPTION',
+      category: 'infrastructure',
+      retryable: true,
+      consumesRenderAttemptBudget: false,
+      backoffBaseMs: 12_000,
+      preserveCheckpoints: true,
+      summary: 'Transient network interruption; verified checkpoints preserved for bounded recovery.',
+    };
+  }
+  if (/R2_|503|502|504/i.test(msg)) {
+    return {
+      failureClass: 'TRANSIENT_STORAGE',
+      category: 'infrastructure',
+      retryable: true,
+      consumesRenderAttemptBudget: false,
+      backoffBaseMs: 10_000,
+      preserveCheckpoints: true,
+      summary: 'Transient R2 storage error; verified checkpoints retained for bounded retry.',
     };
   }
   if (/BLENDER_FRAME_STALLED/i.test(msg)) {
     return {
       failureClass: 'FRAME_STALLED',
+      category: 'render',
       retryable: input.framesCompletedInAttempt > 0,
+      consumesRenderAttemptBudget: true,
+      backoffBaseMs: 15_000,
       preserveCheckpoints: true,
       summary: input.framesCompletedInAttempt > 0
         ? `Frame stall detected after ${input.framesCompletedInAttempt} completed frame(s); resumable from verified checkpoints.`
@@ -323,14 +477,20 @@ export function classifyRenderFailure(input: {
     if (input.framesCompletedInAttempt > 0) {
       return {
         failureClass: 'TIMEOUT_PROGRESS_MADE',
+        category: 'infrastructure',
         retryable: true,
+        consumesRenderAttemptBudget: false,
+        backoffBaseMs: 0,
         preserveCheckpoints: true,
-        summary: `Shot budget reached after completing ${input.framesCompletedInAttempt} frame(s) (${input.totalVerifiedFrames} total verified). Next attempt resumes from verified checkpoints.`,
+        summary: `Shot budget reached after completing ${input.framesCompletedInAttempt} frame(s) (${input.totalVerifiedFrames} total verified). Next attempt resumes cleanly from verified checkpoints.`,
       };
     }
     return {
       failureClass: 'TIMEOUT_NO_PROGRESS',
+      category: 'render',
       retryable: false,
+      consumesRenderAttemptBudget: true,
+      backoffBaseMs: 0,
       preserveCheckpoints: true,
       summary: 'Shot budget expired with zero frames completed in this attempt; refusing blind identical retry.',
     };
@@ -338,7 +498,10 @@ export function classifyRenderFailure(input: {
   if (/SIGKILL|ENOMEM|Cannot allocate memory|OOM|137/i.test(msg) || input.exitSignal === 'SIGKILL') {
     return {
       failureClass: 'OOM_PRESSURE',
+      category: 'render',
       retryable: input.framesCompletedInAttempt > 0,
+      consumesRenderAttemptBudget: true,
+      backoffBaseMs: 20_000,
       preserveCheckpoints: true,
       summary: 'Worker process terminated under memory pressure; verify memory ceiling and concurrency=1.',
     };
@@ -346,22 +509,20 @@ export function classifyRenderFailure(input: {
   if (/CORRUPT_FRAME|PNG_VALIDATION_FAILED|FRAME_CHECKSUM_MISMATCH/i.test(msg)) {
     return {
       failureClass: 'CORRUPT_FRAME',
+      category: 'render',
       retryable: true,
+      consumesRenderAttemptBudget: true,
+      backoffBaseMs: 5_000,
       preserveCheckpoints: true,
       summary: 'Corrupt or truncated frame output was rejected before checkpoint commit; frame will be re-rendered cleanly.',
     };
   }
-  if (/R2_|ECONNRESET|ETIMEDOUT|503|502|504/i.test(msg)) {
-    return {
-      failureClass: 'TRANSIENT_STORAGE',
-      retryable: true,
-      preserveCheckpoints: true,
-      summary: 'Transient storage or network error; verified checkpoints retained for retry.',
-    };
-  }
   return {
     failureClass: 'RENDER_PROCESS_ERROR',
+    category: 'render',
     retryable: true,
+    consumesRenderAttemptBudget: true,
+    backoffBaseMs: 10_000,
     preserveCheckpoints: true,
     summary: 'Blender render process exited unexpectedly; verified checkpoints retained.',
   };
@@ -391,6 +552,7 @@ export interface SceneRenderTelemetrySnapshot {
   verifiedFrames: number;
   renderedInCurrentAttempt: number;
   resumedFrames: number;
+  failedFrames?: number;
   progressPercent: number;
   lastFrameNumber: number | null;
   lastFrameWallMs: number | null;
@@ -415,6 +577,7 @@ export function buildSceneTelemetrySnapshot(input: {
   expectedFrames: number;
   verifiedFrames: number;
   resumedFrames: number;
+  failedFrames?: number;
   samples: FrameTelemetrySample[];
   sceneProfile?: Record<string, unknown> | null;
   now?: () => number;
@@ -450,6 +613,7 @@ export function buildSceneTelemetrySnapshot(input: {
     verifiedFrames: clampedVerified,
     renderedInCurrentAttempt: renderedSamples.length,
     resumedFrames: input.resumedFrames,
+    ...(typeof input.failedFrames === 'number' ? { failedFrames: input.failedFrames } : {}),
     progressPercent,
     lastFrameNumber: last?.frame ?? null,
     lastFrameWallMs: last?.wallDurationMs ?? null,
@@ -478,6 +642,8 @@ export interface WorkerHardwareProfile {
   effectiveMemoryMb: number;
   freeMemoryMb: number;
   gpuDevicesDetected: string[];
+  /** Never true until Blender itself confirms a real non-llvmpipe hardware GPU backend. */
+  gpuVerifiedByBlender: boolean;
   executionMode: 'cpu-only' | 'gpu-assisted';
   recommendedBlenderThreads: number;
   recommendedLlvmpipeThreads: number;
@@ -554,6 +720,7 @@ export function probeWorkerHardwareProfile(
     cgroupMemoryLimitMb: number | null;
     freeMemoryMb: number;
     gpuDevices: string[];
+    gpuVerifiedByBlender: boolean;
   }>,
   env: NodeJS.ProcessEnv = process.env,
 ): WorkerHardwareProfile {
@@ -574,7 +741,12 @@ export function probeWorkerHardwareProfile(
   );
 
   const gpuDevicesDetected = overrides?.gpuDevices ?? detectGpuDevices(env);
-  const executionMode = gpuDevicesDetected.length > 0 ? 'gpu-assisted' : 'cpu-only';
+  // GPU acceleration is only declared when Blender has verified an actual hardware GPU backend,
+  // or when explicitly attested in test hardware overrides. Environment variables alone remain cpu-only until verified.
+  const gpuVerifiedByBlender = overrides?.gpuVerifiedByBlender !== undefined
+    ? overrides.gpuVerifiedByBlender === true && gpuDevicesDetected.length > 0
+    : Boolean(overrides?.gpuDevices && overrides.gpuDevices.length > 0);
+  const executionMode = gpuVerifiedByBlender ? 'gpu-assisted' : 'cpu-only';
 
   // Each Blender + Mesa llvmpipe process needs ~1.8-2.4 GiB headroom for a 726-object 1080p Eevee scene.
   // On 3.8 GiB / 4-core CPU containers, concurrency MUST remain 1 to avoid OOM kills and LLC/thread thrash.
@@ -603,6 +775,7 @@ export function probeWorkerHardwareProfile(
     effectiveMemoryMb,
     freeMemoryMb,
     gpuDevicesDetected,
+    gpuVerifiedByBlender,
     executionMode,
     recommendedBlenderThreads,
     recommendedLlvmpipeThreads,
@@ -626,3 +799,126 @@ export function resolveSafeWorkerConcurrency(
   }
   return { concurrency: normalized, clamped: false };
 }
+
+export const LAST_BROADCAST_TOTAL_FRAMES = 4_320;
+export const LAST_BROADCAST_TARGET_BUDGET_MS = (13 * 60 + 20) * 60_000; // 13h 20m = 800 min
+
+export interface FilmThroughputProjection {
+  totalFrames: number;
+  targetBudgetMs: number;
+  requiredGrossFramesPerMinute: number;
+  requiredNetRenderFramesPerMinute: number;
+  measuredAvgFrameWallMs: number;
+  measuredUploadOverheadMsPerFrame: number;
+  estimatedEncodingAndQaOverheadMs: number;
+  singleWorkerFramesPerMinute: number;
+  singleWorkerProjectedTotalMs: number;
+  uncertaintyRangeMs: {
+    optimisticMs: number;
+    expectedMs: number;
+    p95WorstCaseMs: number;
+  };
+  targetAchievableOnSingleWorker: boolean;
+  throughputGapFactor: number;
+  minimumEquivalentWorkersForTarget: number;
+  recommendedDeploymentOptions: Array<{
+    option: string;
+    workersOrHardware: string;
+    projectedTotalMs: number;
+    meetsTarget: boolean;
+    notes: string;
+  }>;
+}
+
+/**
+ * Quantifies the exact film production budget across all 4,320 frames (12 shots, 180s @ 24fps),
+ * accounting for per-frame checkpoint upload overhead, 12-shot FFmpeg H.264 encoding, QA,
+ * and orchestration overhead. Never fabricates speedup; derives strictly from measured timings.
+ */
+export function computeFilmThroughputProjection(input: {
+  measuredAvgFrameWallMs: number;
+  measuredP95FrameWallMs?: number;
+  measuredMinFrameWallMs?: number;
+  uploadOverheadMsPerFrame?: number;
+  encodingAndQaOverheadMsTotal?: number;
+  totalFrames?: number;
+  targetBudgetMs?: number;
+  parallelEfficiency?: number;
+}): FilmThroughputProjection {
+  const totalFrames = Math.max(1, input.totalFrames ?? LAST_BROADCAST_TOTAL_FRAMES);
+  const targetBudgetMs = Math.max(60_000, input.targetBudgetMs ?? LAST_BROADCAST_TARGET_BUDGET_MS);
+  const avgWallMs = Math.max(100, input.measuredAvgFrameWallMs);
+  const minWallMs = Math.max(100, input.measuredMinFrameWallMs ?? Math.round(avgWallMs * 0.85));
+  const p95WallMs = Math.max(avgWallMs, input.measuredP95FrameWallMs ?? Math.round(avgWallMs * 1.35));
+  const uploadOverheadMs = Math.max(0, input.uploadOverheadMsPerFrame ?? 650);
+  // 12 shots × (~60s encode + ~15s QA + ~20s final reconciliation/export) ≈ 20 min baseline overhead.
+  const fixedOverheadMs = Math.max(0, input.encodingAndQaOverheadMsTotal ?? 20 * 60_000);
+  const parallelEfficiency = Math.min(0.98, Math.max(0.7, input.parallelEfficiency ?? 0.92));
+
+  const effectivePerFrameMs = avgWallMs + uploadOverheadMs;
+  const singleWorkerFramesPerMinute = Number((60_000 / effectivePerFrameMs).toFixed(3));
+  const requiredGrossFramesPerMinute = Number((totalFrames / (targetBudgetMs / 60_000)).toFixed(3));
+  const availableRenderBudgetMs = Math.max(60_000, targetBudgetMs - fixedOverheadMs);
+  const requiredNetRenderFramesPerMinute = Number((totalFrames / (availableRenderBudgetMs / 60_000)).toFixed(3));
+
+  const singleWorkerExpectedMs = Math.round(totalFrames * effectivePerFrameMs + fixedOverheadMs);
+  const optimisticMs = Math.round(totalFrames * (minWallMs + uploadOverheadMs) + fixedOverheadMs);
+  const p95WorstCaseMs = Math.round(totalFrames * (p95WallMs + uploadOverheadMs) + fixedOverheadMs);
+
+  const throughputGapFactor = Number((requiredNetRenderFramesPerMinute / Math.max(0.001, singleWorkerFramesPerMinute)).toFixed(2));
+  const minimumEquivalentWorkersForTarget = Math.max(
+    1,
+    Math.ceil(throughputGapFactor / parallelEfficiency),
+  );
+  const targetAchievableOnSingleWorker = singleWorkerExpectedMs <= targetBudgetMs;
+
+  const distributedProjectedMs = Math.round(
+    (totalFrames * effectivePerFrameMs) / (minimumEquivalentWorkersForTarget * parallelEfficiency) + fixedOverheadMs,
+  );
+  // Conservative hardware-GPU Eevee reference band (4s/frame wall including upload) — must be verified on target GPU host.
+  const gpuReferenceProjectedMs = Math.round(totalFrames * (4_000 + uploadOverheadMs) + fixedOverheadMs);
+
+  return {
+    totalFrames,
+    targetBudgetMs,
+    requiredGrossFramesPerMinute,
+    requiredNetRenderFramesPerMinute,
+    measuredAvgFrameWallMs: Math.round(avgWallMs),
+    measuredUploadOverheadMsPerFrame: Math.round(uploadOverheadMs),
+    estimatedEncodingAndQaOverheadMs: fixedOverheadMs,
+    singleWorkerFramesPerMinute,
+    singleWorkerProjectedTotalMs: singleWorkerExpectedMs,
+    uncertaintyRangeMs: {
+      optimisticMs,
+      expectedMs: singleWorkerExpectedMs,
+      p95WorstCaseMs,
+    },
+    targetAchievableOnSingleWorker,
+    throughputGapFactor,
+    minimumEquivalentWorkersForTarget,
+    recommendedDeploymentOptions: [
+      {
+        option: 'horizontal-cpu-frame-partitioning',
+        workersOrHardware: `${minimumEquivalentWorkersForTarget}x isolated 4-core / 4 GiB CPU workers (concurrency=1 each)`,
+        projectedTotalMs: distributedProjectedMs,
+        meetsTarget: distributedProjectedMs <= targetBudgetMs,
+        notes: 'Uses disjoint PostgreSQL frame-range partitions so workers never collide on identical frames.',
+      },
+      {
+        option: 'single-gpu-eevee-worker',
+        workersOrHardware: '1x Linux worker with verified OpenGL/Vulkan GPU (e.g. NVIDIA L4/T4/RTX, >=8 GiB RAM)',
+        projectedTotalMs: gpuReferenceProjectedMs,
+        meetsTarget: gpuReferenceProjectedMs <= targetBudgetMs,
+        notes: 'Hardware rasterization eliminates Mesa llvmpipe bottleneck; verify real GPU backend via Blender probe before claiming speedup.',
+      },
+      {
+        option: 'high-core-multi-container-host',
+        workersOrHardware: `1x ${minimumEquivalentWorkersForTarget * 4}-core / ${minimumEquivalentWorkersForTarget * 4} GiB host running ${minimumEquivalentWorkersForTarget} pinned containers`,
+        projectedTotalMs: distributedProjectedMs,
+        meetsTarget: distributedProjectedMs <= targetBudgetMs,
+        notes: 'Pin each container to 4 dedicated cores & 4 GiB RAM with concurrency=1 to prevent LLC/OOM thrash.',
+      },
+    ],
+  };
+}
+
