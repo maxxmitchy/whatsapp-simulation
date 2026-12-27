@@ -522,6 +522,35 @@ export default function LastBroadcastProductionPanel({
     }
   };
 
+  const resumeVerifiedFrames = async () => {
+    const id = selected?.job?.jobId;
+    const failedTask = selected?.tasks?.find(task => task.status === 'failed');
+    const sceneId = failedTask?.sceneId;
+    if (!id || !sceneId || busy || !session || selected?.run?.lastFailureClass !== 'FRAME_STALLED') return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await request<{
+        recovery?: { mode?: string; verifiedFrameCount?: number; expectedFrameCount?: number; firstFrameToRender?: number; profileId?: string };
+      }>(session, `/api/creative/production/jobs/${encodeURIComponent(id)}/retry`, {
+        method: 'POST',
+        body: JSON.stringify({ sceneId }),
+      });
+      const recovery = result.recovery;
+      if (recovery?.mode !== 'verified-frame-resume' || !Number.isInteger(recovery.firstFrameToRender)) {
+        throw new Error('The server accepted a retry but did not confirm verified-frame recovery. Refresh history before taking any further action.');
+      }
+      setNotice(`Verified-frame recovery queued: ${recovery.verifiedFrameCount}/${recovery.expectedFrameCount} frames preserved. Rendering resumes at frame ${recovery.firstFrameToRender} (${recovery.profileId ?? 'original profile'}).`);
+      await refresh(true);
+      setSelectedId(id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to resume from verified frames.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const approve = async () => {
     const id = selected?.job?.jobId;
     if (!id || busy || !session) return;
@@ -676,6 +705,11 @@ export default function LastBroadcastProductionPanel({
                 <button type="button" className="motion-btn" onClick={() => void refresh(true)} disabled={loading || busy || (readiness !== null && !readiness.firestore.configured)}>
                   {loading ? 'Loading…' : historyChecked ? 'Refresh history' : 'Load production history'}
                 </button>
+                {selected?.job?.status === 'failed' && selected.run?.lastFailureClass === 'FRAME_STALLED' && selected.tasks?.some(task => task.status === 'failed' && Boolean(task.sceneId)) && (
+                  <button type="button" className="motion-btn primary" onClick={() => void resumeVerifiedFrames()} disabled={busy || loading || !session}>
+                    {busy ? 'Verifying…' : 'Resume from verified frames'}
+                  </button>
+                )}
                 <button type="button" className="motion-btn primary" onClick={() => void submit('first-shot')} disabled={!eligible || busy || loading || (readiness !== null && !readiness.ready)}>
                   {busy ? 'Working…' : selectedProfile === 'preview' ? 'Run Shot 01 Preview' : 'Run Shot 01 Acceptance'}
                 </button>
