@@ -20,6 +20,7 @@ import {
   persistPostgresIrArtifactMetadata,
   recordPostgresRenderTelemetry,
   recordPostgresSceneArtifactIntent,
+  PostgresFrameCheckpointDb,
 } from '../postgresStore';
 import { downloadR2ObjectToFile, inspectR2Object, uploadR2File, uploadR2Object } from '../r2';
 import { renderMotionProjectOnServer } from '../motionServerRenderer';
@@ -35,6 +36,7 @@ import {
   type SceneRenderTelemetrySnapshot,
 } from './renderProfiles';
 import type { ShotRenderManifest } from './frameCheckpointStore';
+import { resolveAuthorizedShotFrameScope } from './frameViewerService';
 import {
   createProductionCheckpointStore,
   type ProductionRunRecord,
@@ -510,16 +512,71 @@ export class ProductionOrchestrator {
     return { runId: approved.runId, stage: approved.stage, approved: approved.approved, approvedBy: approved.approvedBy, approvedAt: approved.approvedAt, finalArtifact: approved.finalArtifact };
   }
 
-  async retryFailedSingleSceneJob(jobId: string, userId: string, sceneId: string): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; run: Pick<ProductionRunRecord, 'runId' | 'stage' | 'revisionHash'> } | null> {
+  async retryFailedSingleSceneJob(jobId: string, userId: string, sceneId: string): Promise<{ job: DistributedParentJob; tasks: SceneWorkerTask[]; run: Pick<ProductionRunRecord, 'runId' | 'stage' | 'revisionHash'>; recovery?: { mode: 'verified-frame-resume'; verifiedFrameCount: number; expectedFrameCount: number; firstFrameToRender: number; profileId: RenderProfileId } } | null> {
     const job = await this.coordinator.getAuthorizedParentJob(jobId, userId);
     if (!job || job.status !== 'failed' || job.sceneIds.length !== 1 || job.sceneIds[0] !== sceneId) return null;
     const run = await this.checkpoints.getRun(jobId);
-    if (!run || run.cancelled || run.approved || run.stage !== 'assets-resolved' || (run.ownerUserId && run.ownerUserId !== userId) || run.projectId !== job.projectId || !Array.isArray(run.ir?.scenes) || !run.ir.scenes.some(scene => scene.id === sceneId)) return null;
-    if (!(await this.coordinator.retryFailedSingleSceneJob(jobId, userId, sceneId))) return null;
+    if (!run || run.cancelled || run.approved || !['assets-resolved', 'failed'].includes(run.stage) || (run.ownerUserId && run.ownerUserId !== userId) || run.projectId !== job.projectId || !Array.isArray(run.ir?.scenes)) return null;
+    const scene = run.ir.scenes.find(item => item.id === sceneId);
+    if (!scene) return null;
+
+    let recovery: { revisionHash: string; profileId: string; profileHash: string; expectedFrameCount: number; verifiedFrameCount: number } | undefined;
+    if (run.stage === 'failed') {
+      // A failed run is recoverable only for this explicit stalled-render case.
+      // Verify the exact revision/profile/frame sequence and every R2 object before
+      // atomically reopening the original run and task.
+      if (run.lastFailureClass !== 'FRAME_STALLED' || !isPostgresDatabaseConfigured() || !this.r2Configured()) return null;
+      const scope = await resolveAuthorizedShotFrameScope({
+        runId: run.runId,
+        sceneId,
+        revisionHash: run.revisionHash,
+        runRenderProfile: run.renderProfile,
+        runRenderProfileHash: run.renderProfileHash,
+        db: new PostgresFrameCheckpointDb(),
+      });
+      if (scope.profileId !== 'production' || !scope.profileHash) return null;
+      const expectedFrameCount = Math.round((scene.durationMs / 1000) * run.ir.renderSettings.fps);
+      if (!Number.isSafeInteger(expectedFrameCount) || expectedFrameCount < 1) return null;
+      const checkpoints = await new PostgresFrameCheckpointDb().listVerifiedFrames({
+        runId: run.runId, sceneId, revisionHash: run.revisionHash, profileHash: scope.profileHash,
+      });
+      if (checkpoints.length === 0 || checkpoints.length >= expectedFrameCount) return null;
+      for (let index = 0; index < checkpoints.length; index += 1) {
+        const checkpoint = checkpoints[index];
+        if (checkpoint.frameNumber !== index + 1 || checkpoint.profileId !== scope.profileId ||
+            checkpoint.profileHash !== scope.profileHash || !/^[a-f0-9]{64}$/i.test(checkpoint.sha256) ||
+            !checkpoint.r2ObjectKey || !Number.isSafeInteger(checkpoint.byteLength) || checkpoint.byteLength <= 0) return null;
+        const head = await inspectR2Object(checkpoint.r2ObjectKey);
+        if (!head.ok || Number(head.headers.get('content-length') ?? 0) !== checkpoint.byteLength) {
+          throw new Error(`PRODUCTION_RECOVERY_R2_CHECK_FAILED: frame ${checkpoint.frameNumber}`);
+        }
+      }
+      recovery = {
+        revisionHash: run.revisionHash,
+        profileId: scope.profileId,
+        profileHash: scope.profileHash,
+        expectedFrameCount,
+        verifiedFrameCount: checkpoints.length,
+      };
+    }
+
+    if (!(await this.coordinator.retryFailedSingleSceneJob(jobId, userId, sceneId, recovery))) return null;
     const refreshed = await this.coordinator.getAuthorizedParentJob(jobId, userId);
     const tasks = await this.coordinator.getTasksForParent(jobId);
-    if (!refreshed || tasks.length !== 1 || tasks[0].sceneId !== sceneId || tasks[0].status !== 'queued') throw new Error('PRODUCTION_RETRY_POSTCONDITION_FAILED');
-    return { job: refreshed, tasks, run: { runId: run.runId, stage: run.stage, revisionHash: run.revisionHash } };
+    const refreshedRun = await this.checkpoints.getRun(jobId);
+    if (!refreshed || tasks.length !== 1 || tasks[0].sceneId !== sceneId || tasks[0].status !== 'queued' ||
+        !refreshedRun || refreshedRun.stage !== 'assets-resolved') throw new Error('PRODUCTION_RETRY_POSTCONDITION_FAILED');
+    return {
+      job: refreshed, tasks,
+      run: { runId: refreshedRun.runId, stage: refreshedRun.stage, revisionHash: refreshedRun.revisionHash },
+      ...(recovery ? { recovery: {
+        mode: 'verified-frame-resume' as const,
+        verifiedFrameCount: recovery.verifiedFrameCount,
+        expectedFrameCount: recovery.expectedFrameCount,
+        firstFrameToRender: recovery.verifiedFrameCount + 1,
+        profileId: recovery.profileId as RenderProfileId,
+      } } : {}),
+    };
   }
 
   async cancelProductionJob(jobId: string, userId: string): Promise<DistributedParentJob | null> {
