@@ -632,7 +632,13 @@ export class PostgresCasStore implements CasBackingStore {
     return jobs.filter((job): job is DistributedParentJob => job !== null);
   }
 
-  async retryFailedSingleSceneJob(jobId: string, userId: string, sceneId: string, nowMs: number): Promise<boolean> {
+  async retryFailedSingleSceneJob(
+    jobId: string,
+    userId: string,
+    sceneId: string,
+    nowMs: number,
+    recovery?: { revisionHash: string; profileId: string; profileHash: string; expectedFrameCount: number; verifiedFrameCount: number },
+  ): Promise<boolean> {
     return withTransactionOnPool(this.injectedPool, async client => {
       const j = await client.query<any>('SELECT * FROM production_jobs WHERE job_id=$1 FOR UPDATE', [jobId]);
       const job = j.rows[0];
@@ -642,14 +648,62 @@ export class PostgresCasStore implements CasBackingStore {
       if (!task || task.user_id !== userId || task.project_id !== job.project_id || task.scene_id !== sceneId || task.status !== 'failed' || task.output_artifact_uri || task.output_sha256 || Number(task.attempt) < 1 || Number(task.attempt) >= 5) return false;
       const r = await client.query<any>('SELECT * FROM production_runs WHERE run_id=$1 FOR UPDATE', [jobId]);
       const run = r.rows[0];
-      if (!run || (run.owner_user_id && run.owner_user_id !== userId) || run.project_id !== job.project_id || run.stage !== 'assets-resolved' || run.cancelled !== false || run.approved !== false || !run.ir || !Array.isArray(run.ir.scenes) || !run.ir.scenes.some((s: {id?: string}) => s.id === sceneId)) return false;
+      if (!run || (run.owner_user_id && run.owner_user_id !== userId) || run.project_id !== job.project_id || !['assets-resolved','failed'].includes(String(run.stage)) || run.cancelled !== false || run.approved !== false || !run.ir || !Array.isArray(run.ir.scenes) || !run.ir.scenes.some((s: {id?: string}) => s.id === sceneId)) return false;
       const artifacts = await client.query("SELECT 1 FROM production_artifacts WHERE run_id=$1 AND artifact_kind <> 'ir' LIMIT 1", [jobId]);
       if (artifacts.rows.length) return false;
+
+      if (recovery) {
+        if (run.stage !== 'failed' || run.last_failure_class !== 'FRAME_STALLED' ||
+            run.revision_hash !== recovery.revisionHash || !Number.isInteger(recovery.expectedFrameCount) ||
+            recovery.expectedFrameCount < 1 || !Number.isInteger(recovery.verifiedFrameCount) ||
+            recovery.verifiedFrameCount < 1 || recovery.verifiedFrameCount >= recovery.expectedFrameCount ||
+            !/^[a-f0-9]{64}$/.test(recovery.profileHash)) return false;
+        const frames = await client.query<any>(
+          `SELECT COUNT(*)::int AS frame_count, MIN(frame_number)::int AS min_frame,
+                  MAX(frame_number)::int AS max_frame,
+                  COUNT(DISTINCT profile_id)::int AS profile_count,
+                  COUNT(DISTINCT profile_hash)::int AS hash_count
+           FROM production_frame_checkpoints
+           WHERE run_id=$1 AND scene_id=$2 AND revision_hash=$3 AND profile_id=$4 AND profile_hash=$5`,
+          [jobId, sceneId, recovery.revisionHash, recovery.profileId, recovery.profileHash],
+        );
+        const f = frames.rows[0];
+        if (Number(f?.frame_count) !== recovery.verifiedFrameCount || Number(f?.min_frame) !== 1 ||
+            Number(f?.max_frame) !== recovery.verifiedFrameCount || Number(f?.profile_count) !== 1 ||
+            Number(f?.hash_count) !== 1) return false;
+        const history = Array.isArray(run.history) ? run.history : [];
+        history.push({
+          seq: history.length + 1, timestamp: new Date(nowMs).toISOString(),
+          actor: userId, event: 'stalled-frame-recovery-queued', stage: 'assets-resolved',
+          revisionHash: recovery.revisionHash,
+          notes: `Preserved ${recovery.verifiedFrameCount}/${recovery.expectedFrameCount} verified frames; profile=${recovery.profileId}; R2 preflight passed.`,
+        });
+        const ru = await client.query(
+          `UPDATE production_runs SET stage='assets-resolved', error_message=NULL,
+             render_profile=$1, render_profile_hash=$2, history=$3::jsonb,
+             updated_at=NOW(), version=version+1
+           WHERE run_id=$4 AND stage='failed' AND last_failure_class='FRAME_STALLED'
+             AND revision_hash=$5 AND cancelled=FALSE AND approved=FALSE`,
+          [recovery.profileId, recovery.profileHash, JSON.stringify(history), jobId, recovery.revisionHash],
+        );
+        if (ru.rowCount !== 1) throw new Error('PRODUCTION_RECOVERY_RUN_CAS_CONFLICT');
+      } else if (run.stage !== 'assets-resolved') {
+        return false;
+      }
+
       const ju = await client.query("UPDATE production_jobs SET status='queued',error_message=NULL,cancel_requested_at_ms=NULL,updated_at_ms=$1,version=version+1 WHERE job_id=$2 AND status='failed'", [nowMs,jobId]);
       if (ju.rowCount !== 1) throw new Error('PRODUCTION_RETRY_JOB_CAS_CONFLICT');
-      const tu = await client.query("UPDATE production_tasks SET status='queued',worker_id=NULL,lease_expires_at_ms=NULL,max_attempts=attempt+1,progress_percent=0,error_message=NULL,updated_at_ms=$1,version=version+1 WHERE task_id=$2 AND status='failed' AND output_artifact_uri IS NULL AND output_sha256 IS NULL", [nowMs,task.task_id]);
+      const nextMaxAttempts = Math.max(Number(task.attempt) + 1, Number(task.render_failure_count ?? 0) + 1);
+      const progress = recovery ? Math.min(99, Math.floor((recovery.verifiedFrameCount / recovery.expectedFrameCount) * 100)) : Number(task.progress_percent ?? 0);
+      const tu = await client.query(
+        `UPDATE production_tasks SET status='queued',worker_id=NULL,lease_expires_at_ms=NULL,
+           max_attempts=$1,progress_percent=$2,error_message=NULL,next_eligible_at_ms=NULL,
+           updated_at_ms=$3,version=version+1
+         WHERE task_id=$4 AND status='failed' AND output_artifact_uri IS NULL AND output_sha256 IS NULL`,
+        [nextMaxAttempts, progress, nowMs, task.task_id],
+      );
       if (tu.rowCount !== 1) throw new Error('PRODUCTION_RETRY_TASK_CAS_CONFLICT');
-      await client.query("INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload,created_at) VALUES ('production_job',$1,'production.job.retry_requested',$2,$3::jsonb,now())", [jobId,userId,JSON.stringify({sceneId,attempt:Number(task.attempt)+1,previousAttempts:Number(task.attempt),recovery:'single-scene-retry'})]);
+      await client.query("INSERT INTO production_events (aggregate_type,aggregate_id,event_type,actor,payload,created_at) VALUES ('production_job',$1,'production.job.retry_requested',$2,$3::jsonb,now())", [jobId,userId,JSON.stringify({sceneId,attempt:Number(task.attempt)+1,previousAttempts:Number(task.attempt),recovery:recovery ? 'verified-frame-resume' : 'single-scene-retry', ...(recovery ? {verifiedFrameCount:recovery.verifiedFrameCount,expectedFrameCount:recovery.expectedFrameCount,profileId:recovery.profileId,profileHash:recovery.profileHash} : {})})]);
       return true;
     });
   }
