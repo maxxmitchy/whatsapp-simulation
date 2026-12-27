@@ -468,7 +468,7 @@ app.post('/api/creative/production/jobs/:jobId/retry', requireFirebaseUser, expr
   try {
     const result = await orchestrator.retryFailedSingleSceneJob(req.params.jobId, req.userId!, parsed.data.sceneId);
     if (!result) { res.status(409).json({ error: 'PRODUCTION_RETRY_NOT_ELIGIBLE' }); return; }
-    res.status(202).json({ ...result, recovery: 'single-scene-retry' });
+    res.status(202).json({ ...result, recovery: result.recovery ?? { mode: 'single-scene-retry' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(message === 'PRODUCTION_RETRY_REQUIRES_POSTGRES' ? 503 : 409).json({ error: message });
