@@ -59,6 +59,7 @@ import { createPressSendExplainerTemplate } from '../../lib/motion/motionStoryTe
 import { buildCuratedStoryStoryboard, getCuratedStoryById } from '../../lib/motion/motionStoryCatalog';
 import { compileStoryboardToMotionProject } from '../../lib/motion/motionProductionCompiler';
 import LastBroadcastProductionPanel from './LastBroadcastProductionPanel';
+import QuizareCampaignModal from './QuizareCampaignModal';
 import {
   applyBlenderInspectionToLastBroadcastProject,
   isLastBroadcastProject,
@@ -434,6 +435,7 @@ export default function MotionStudio({
   const [assetReviewOpen, setAssetReviewOpen] = useState(false);
   const [reviseDrawerOpen, setReviseDrawerOpen] = useState(false);
   const [productionPanelOpen, setProductionPanelOpen] = useState(false);
+  const [quizareCampaignOpen, setQuizareCampaignOpen] = useState(false);
   const [voiceoverModalOpen, setVoiceoverModalOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [showDock, setShowDock] = useState(true);
@@ -2074,6 +2076,15 @@ export default function MotionStudio({
 
           <button
             type="button"
+            className={`motion-btn ${quizareCampaignOpen ? 'primary' : ''}`}
+            onClick={() => setQuizareCampaignOpen(true)}
+            title="Open QUIZARE Three-Film Global Campaign Screening Room"
+          >
+            <Sparkles size={13} /> QUIZARE Campaign
+          </button>
+
+          <button
+            type="button"
             className="motion-btn accent"
             disabled={isThisProjectExporting}
             onClick={() => void handleExportMp4Click()}
@@ -2094,6 +2105,10 @@ export default function MotionStudio({
           onRequireSignIn={onRequireSignIn}
           onClose={() => setProductionPanelOpen(false)}
         />
+      )}
+
+      {quizareCampaignOpen && (
+        <QuizareCampaignModal onClose={() => setQuizareCampaignOpen(false)} />
       )}
 
       {/* Mobile Panel Switcher (visible <= 860px) */}

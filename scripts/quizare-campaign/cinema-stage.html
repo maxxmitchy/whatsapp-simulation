@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, initial-scale=1.0" />
+<title>QUIZARE Global Campaign Cinema Stage</title>
+<link rel="stylesheet" href="./fonts/local-fonts.css" />
+<style>
+  :root {
+    --q-ink: #0b100e;
+    --q-deepest: #0d1b17;
+    --q-deep: #10211c;
+    --q-brand: #172d29;
+    --q-mid: #203c33;
+    --q-soft: #29483f;
+    --q-gold: #f3b76b;
+    --q-gold-hi: #f8c987;
+    --q-gold-mid: #d99b4d;
+    --q-gold-strong: #b7834b;
+    --q-ivory: #f4f1e9;
+    --q-muted: rgba(244, 241, 233, 0.68);
+    --q-hairline: rgba(244, 241, 233, 0.13);
+    --q-warm-bg: #f7f7f3;
+    --q-warm-surface: #edefe7;
+    --q-emerald: #34d399;
+    --font-display: 'Plus Jakarta Sans', 'Noto Sans', sans-serif;
+    --font-sans: 'DM Sans', 'Noto Sans', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: var(--q-ink);
+    color: var(--q-ivory);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  #stage {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    background: var(--q-ink);
+  }
+
+  #scene-root {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+  }
+
+  #ambient-fx {
+    position: absolute;
+    inset: 0;
+    width: 1920px;
+    height: 1080px;
+    pointer-events: none;
+    z-index: 40;
+  }
+
+  /* Subtle cinema vignette + editorial framing grade */
+  #cinema-grade {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    background: radial-gradient(ellipse 86% 84% at 50% 50%, rgba(0,0,0,0) 58%, rgba(5,10,8,0.46) 100%);
+  }
+
+  /* Consistent subtle corner brand watermark during middle acts */
+  #corner-mark {
+    position: absolute;
+    top: 46px;
+    left: 64px;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  #corner-mark .cm-text {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    color: rgba(244, 241, 233, 0.72);
+  }
+
+  /* Shared Scene Layers */
+  .scene-layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+
+  .bg-photo {
+    position: absolute;
+    inset: -4%;
+    width: 108%;
+    height: 108%;
+    object-fit: cover;
+    transform-origin: center center;
+    will-change: transform, opacity;
+  }
+
+  .scrim-dark {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(11,16,14,0.34) 0%, rgba(11,16,14,0.42) 45%, rgba(11,16,14,0.84) 100%);
+  }
+
+  .scrim-left {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgba(11,16,14,0.88) 0%, rgba(11,16,14,0.62) 48%, rgba(11,16,14,0.22) 100%);
+  }
+
+  .scrim-center {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 68% 68% at 50% 50%, rgba(11,16,14,0.72) 0%, rgba(11,16,14,0.44) 65%, rgba(11,16,14,0.78) 100%);
+  }
+
+  .scrim-cinema {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(11,16,14,0.45) 0%, rgba(11,16,14,0.18) 38%, rgba(11,16,14,0.78) 100%),
+      radial-gradient(ellipse 75% 75% at 50% 45%, rgba(243,183,107,0.06) 0%, transparent 65%);
+  }
+
+  /* Editorial Typography System */
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--q-gold);
+  }
+
+  .display-xl {
+    font-family: var(--font-display);
+    font-size: 86px;
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.03em;
+    color: var(--q-ivory);
+  }
+
+  .display-lg {
+    font-family: var(--font-display);
+    font-size: 64px;
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.028em;
+    color: var(--q-ivory);
+  }
+
+  .display-md {
+    font-family: var(--font-display);
+    font-size: 46px;
+    font-weight: 600;
+    line-height: 1.18;
+    letter-spacing: -0.022em;
+    color: var(--q-ivory);
+  }
+
+  .lead-copy {
+    font-family: var(--font-sans);
+    font-size: 25px;
+    font-weight: 400;
+    line-height: 1.55;
+    color: rgba(244, 241, 233, 0.84);
+  }
+
+  .gold { color: var(--q-gold); }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  .hairline-rule {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(243,183,107,0.65), transparent);
+  }
+
+  /* Center-safe framing helper (9:16 friendly center corridor) */
+  .center-stage {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 0 180px;
+  }
+
+  /* Glass Editorial Card (hardware-free crisp architectural translucency) */
+  .glass-card {
+    background: linear-gradient(155deg, rgba(18, 38, 32, 0.92) 0%, rgba(11, 22, 18, 0.90) 100%);
+    border: 1px solid rgba(244, 241, 233, 0.16);
+    border-radius: 24px;
+    box-shadow: 0 36px 90px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  /* Realistic Matte Aluminum Desktop Browser Frame for Authentic QUIZARE UI */
+  .device-desktop {
+    width: 1320px;
+    height: 760px;
+    border-radius: 22px;
+    background: var(--q-deepest);
+    border: 1.5px solid rgba(244, 241, 233, 0.18);
+    box-shadow:
+      0 50px 130px rgba(0, 0, 0, 0.72),
+      0 0 0 1px rgba(243, 183, 107, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .device-chrome {
+    height: 44px;
+    background: #0a1411;
+    border-bottom: 1px solid rgba(244, 241, 233, 0.09);
+    display: flex;
+    align-items: center;
+    padding: 0 20px;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .chrome-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(244, 241, 233, 0.22);
+  }
+
+  .chrome-url {
+    margin: 0 auto;
+    padding: 5px 24px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: rgba(244, 241, 233, 0.76);
+    letter-spacing: 0.02em;
+  }
+
+  /* Authentic QUIZARE Top Navigation Bar */
+  .q-navbar {
+    height: 62px;
+    padding: 0 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid rgba(244, 241, 233, 0.10);
+    background: rgba(13, 27, 23, 0.96);
+    flex-shrink: 0;
+  }
+  .q-navbar.light {
+    background: rgba(247, 247, 243, 0.98);
+    border-bottom-color: rgba(23, 45, 41, 0.12);
+    color: var(--q-brand);
+  }
+
+  .q-nav-brand {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+  }
+
+  .q-nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    font-size: 14px;
+    font-weight: 500;
+    color: rgba(244, 241, 233, 0.65);
+  }
+  .q-navbar.light .q-nav-links { color: rgba(23, 45, 41, 0.62); }
+  .q-nav-link-active {
+    color: var(--q-ivory);
+    border-bottom: 2px solid var(--q-gold);
+    padding-bottom: 4px;
+  }
+  .q-navbar.light .q-nav-link-active {
+    color: var(--q-brand);
+    border-bottom-color: var(--q-brand);
+  }
+
+  .q-nav-cta {
+    padding: 8px 18px;
+    border-radius: 9px;
+    background: var(--q-gold);
+    color: var(--q-brand);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .q-navbar.light .q-nav-cta {
+    background: var(--q-brand);
+    color: #fff;
+  }
+
+  /* Realistic Phone Chassis */
+  .device-phone {
+    width: 344px;
+    height: 700px;
+    border-radius: 46px;
+    padding: 12px;
+    background: linear-gradient(155deg, #273430 0%, #0d1512 52%, #1d2824 100%);
+    border: 1.5px solid rgba(244, 241, 233, 0.22);
+    box-shadow: 0 46px 110px rgba(0, 0, 0, 0.72), inset 0 1px 1px rgba(255,255,255,0.2);
+  }
+  .device-phone-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 35px;
+    overflow: hidden;
+    background: #0d1b17;
+    position: relative;
+  }
+
+  /* Subtle floating UI stage caption pill (unboxed editorial strip) */
+  .stage-caption {
+    position: absolute;
+    bottom: 48px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 15px;
+    font-weight: 500;
+    color: rgba(244, 241, 233, 0.72);
+    letter-spacing: 0.04em;
+    z-index: 35;
+  }
+  .stage-caption .sep { color: var(--q-gold); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="scene-root"></div>
+  <canvas id="ambient-fx" width="1920" height="1080"></canvas>
+  <div id="cinema-grade"></div>
+  <div id="corner-mark">
+    <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
+      <circle cx="32" cy="32" r="24" stroke="#f3b76b" stroke-width="3.2" stroke-opacity="0.9"/>
+      <circle cx="32" cy="32" r="14" stroke="#f4f1e9" stroke-width="1.8" stroke-opacity="0.45"/>
+      <line x1="40" y1="40" x2="54" y2="54" stroke="#f3b76b" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <span class="cm-text">QUIZARE</span>
+  </div>
+</div>
+
+<script>
+const ASSETS = {
+  f1Curiosity: '../../public/campaigns/quizare/assets/quizare_f1_focused_curiosity_1798543305959.jpg',
+  f1Community: '../../public/campaigns/quizare/assets/quizare_f1_community_learning_1798543307048.jpg',
+  f2Studio: '../../public/campaigns/quizare/assets/quizare_f2_creator_review_studio_1798543307013.jpg',
+  f3Prep: '../../public/campaigns/quizare/assets/quizare_f3_student_preparation_1798543308589.jpg',
+  f3Friends: '../../public/campaigns/quizare/assets/quizare_f3_friends_discussing_1798543310258.jpg',
+  finaleAtrium: '../../public/campaigns/quizare/assets/quizare_campaign_architectural_finale_1798543309531.jpg',
+  qMobileShot: '../../public/campaigns/quizare/quizare-repo-assets/Screenshot_20261228_234754_Chrome_acda3d19.jpg',
+  qPillars: '../../public/campaigns/quizare/quizare-repo-assets/image_c57366f9.png',
+  qHeroPrism: '../../public/campaigns/quizare/quizare-repo-assets/hero_quiz_arena_1795386449040.jpg',
+  qMedical: '../../public/campaigns/quizare/quizare-repo-assets/cover_medical_sciences_1795386447934.jpg',
+  qTech: '../../public/campaigns/quizare/quizare-repo-assets/cover_tech_computing_1795386448750.jpg',
+  qEcon: '../../public/campaigns/quizare/quizare-repo-assets/cover_economics_policy_1795386448920.jpg',
+};
+
+// Preload all images so zero frame ever shows an unloaded image
+window.preloadAssets = async () => {
+  await document.fonts.ready;
+  await Promise.all(
+    Object.values(ASSETS).map(
+      (src) =>
+        new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(true);
+          img.onerror = (e) => reject(new Error('Failed to load asset: ' + src));
+          img.src = src;
+        })
+    )
+  );
+  return true;
+};
+
+// Math & Cinematic Easing Helpers
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const norm = (t, t0, t1) => clamp((t - t0) / Math.max(0.0001, t1 - t0), 0, 1);
+const easeOutCubic = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const easeOutQuart = (x) => 1 - Math.pow(1 - clamp(x), 4);
+const easeInOutCubic = (x) => {
+  const c = clamp(x);
+  return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+};
+const fadeWindow = (t, start, end, fadeIn = 0.9, fadeOut = 0.9) => {
+  if (t < start || t > end) return 0;
+  const fi = fadeIn > 0 ? easeOutCubic(norm(t, start, start + fadeIn)) : 1;
+  const fo = fadeOut > 0 ? 1 - easeInOutCubic(norm(t, end - fadeOut, end)) : 1;
+  return clamp(Math.min(fi, fo));
+};
+
+// Signature Architectural QUIZARE Emblem SVG (animated via progress 0..1)
+function emblemSvg(size, p = 1) {
+  const ep = easeOutQuart(p);
+  const outerCirc = 2 * Math.PI * 52;
+  const innerCirc = 2 * Math.PI * 33;
+  const outerOffset = outerCirc * (1 - ep);
+  const innerOffset = innerCirc * (1 - clamp((p - 0.15) / 0.85));
+  const needleP = easeOutCubic(clamp((p - 0.45) / 0.55));
+  const nx2 = lerp(78, 108, needleP);
+  const ny2 = lerp(78, 108, needleP);
+  return `
+    <svg width="${size}" height="${size}" viewBox="0 0 128 128" fill="none">
+      <circle cx="64" cy="64" r="52" stroke="rgba(243,183,107,0.18)" stroke-width="1.5" />
+      <circle cx="64" cy="64" r="52" stroke="#f3b76b" stroke-width="4.2"
+        stroke-dasharray="${outerCirc}" stroke-dashoffset="${outerOffset}"
+        transform="rotate(-90 64 64)" stroke-linecap="round" />
+      <circle cx="64" cy="64" r="33" stroke="#f4f1e9" stroke-width="2" stroke-opacity="0.58"
+        stroke-dasharray="${innerCirc}" stroke-dashoffset="${innerOffset}"
+        transform="rotate(90 64 64)" stroke-linecap="round" />
+      <circle cx="64" cy="64" r="5.5" fill="#f3b76b" opacity="${needleP}" />
+      <line x1="78" y1="78" x2="${nx2.toFixed(1)}" y2="${ny2.toFixed(1)}"
+        stroke="#f3b76b" stroke-width="5.5" stroke-linecap="round" opacity="${needleP}" />
+    </svg>
+  `;
+}
+
+// Deterministic ambient atmospheric particles & subtle architectural arcs
+const fxCanvas = document.getElementById('ambient-fx');
+const fxCtx = fxCanvas.getContext('2d');
+const PARTICLES = Array.from({ length: 42 }, (_, i) => ({
+  x: ((i * 197.3) % 1920),
+  y: ((i * 131.7) % 1080),
+  r: 1.0 + (i % 4) * 0.55,
+  vx: ((i % 7) - 3) * 4.5,
+  vy: -6 - (i % 5) * 3.2,
+  phase: i * 1.13,
+}));
+
+function drawAmbientFx(t, mode = 'subtle', intensity = 0.55) {
+  fxCtx.clearRect(0, 0, 1920, 1080);
+  if (intensity <= 0.01) return;
+
+  // Subtle architectural orbital ring accent
+  if (mode === 'reveal' || mode === 'pulse') {
+    fxCtx.save();
+    fxCtx.translate(960, 540);
+    fxCtx.strokeStyle = `rgba(243, 183, 107, ${(0.08 * intensity).toFixed(3)})`;
+    fxCtx.lineWidth = 1.2;
+    fxCtx.beginPath();
+    fxCtx.arc(0, 0, 340 + Math.sin(t * 0.6) * 10, t * 0.12, t * 0.12 + Math.PI * 1.45);
+    fxCtx.stroke();
+    fxCtx.strokeStyle = `rgba(244, 241, 233, ${(0.05 * intensity).toFixed(3)})`;
+    fxCtx.beginPath();
+    fxCtx.arc(0, 0, 440 - Math.cos(t * 0.5) * 8, -t * 0.09, -t * 0.09 + Math.PI * 1.2);
+    fxCtx.stroke();
+    fxCtx.restore();
+  }
+
+  // Whisper-subtle floating dust motes caught in golden dawn light
+  for (let i = 0; i < PARTICLES.length; i++) {
+    const p = PARTICLES[i];
+    const x = ((p.x + p.vx * t) % 1920 + 1920) % 1920;
+    const y = ((p.y + p.vy * t) % 1080 + 1080) % 1080;
+    const twinkle = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.2 + p.phase));
+    const alpha = 0.18 * intensity * twinkle;
+    fxCtx.fillStyle = i % 3 === 0 ? `rgba(243,183,107,${alpha.toFixed(3)})` : `rgba(244,241,233,${(alpha * 0.65).toFixed(3)})`;
+    fxCtx.beginPath();
+    fxCtx.arc(x, y, p.r, 0, Math.PI * 2);
+    fxCtx.fill();
+  }
+}
+
+// ============================================================================
+// FILM 01 — A NEW ERA OF KNOWLEDGE (120 seconds)
+// ============================================================================
+function renderFilm01(t) {
+  const layers = [];
+  const cornerEl = document.getElementById('corner-mark');
+  const showCorner = t >= 15.5 && t <= 79.5 ? fadeWindow(t, 15.5, 79.5, 1.0, 1.0) : 0;
+  cornerEl.style.opacity = showCorner.toFixed(3);
+
+  // ACT 1 (0 - 16.5s): Arresting Opening — Quiet Focused Curiosity & The First Question
+  const a1 = fadeWindow(t, 0, 16.5, 1.2, 1.2);
+  if (a1 > 0.001) {
+    const scale = lerp(1.03, 1.11, norm(t, 0, 16.5));
+    const tx = lerp(0, -24, norm(t, 0, 16.5));
+    const qCardP = easeOutQuart(norm(t, 3.0, 4.6));
+    const subP = easeOutCubic(norm(t, 8.0, 9.6));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a1}">
+        <img class="bg-photo" src="${ASSETS.f1Curiosity}" style="transform:scale(${scale.toFixed(4)}) translate3d(${tx.toFixed(1)}px, 0, 0);" />
+        <div class="scrim-left"></div>
+        <div style="position:absolute;left:130px;top:50%;transform:translateY(-50%);width:740px;">
+          <div class="eyebrow" style="opacity:${qCardP};transform:translateY(${lerp(18,0,qCardP)}px);">Act I · The First Question</div>
+          <div class="display-lg" style="margin-top:24px;opacity:${qCardP};transform:translateY(${lerp(28,0,qCardP)}px);">
+            Every great discovery begins with a <span class="gold">question.</span>
+          </div>
+          <div class="hairline-rule" style="margin:34px 0;width:${lerp(0, 360, qCardP)}px;opacity:${qCardP};"></div>
+          <div class="lead-copy" style="opacity:${subP};transform:translateY(${lerp(18,0,subP)}px);">
+            A moment of curiosity. A desire to understand.<br/>A decision to know more.
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 2 (15.3 - 37.2s): Knowledge Everywhere — Diverse People & Conceptual Domains
+  const a2 = fadeWindow(t, 15.3, 37.2, 1.2, 1.2);
+  if (a2 > 0.001) {
+    const p = norm(t, 15.3, 37.2);
+    const scale = lerp(1.09, 1.02, p);
+    const tx = lerp(24, -28, p);
+    const hP = easeOutQuart(norm(t, 16.8, 18.6));
+    const c1 = easeOutQuart(norm(t, 20.5, 22.2));
+    const c2 = easeOutQuart(norm(t, 23.0, 24.7));
+    const c3 = easeOutQuart(norm(t, 25.5, 27.2));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a2}">
+        <img class="bg-photo" src="${ASSETS.f1Community}" style="transform:scale(${scale.toFixed(4)}) translate3d(${tx.toFixed(1)}px, 0, 0);" />
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg, rgba(11,16,14,0.78) 0%, rgba(11,16,14,0.34) 36%, rgba(11,16,14,0.44) 62%, rgba(11,16,14,0.88) 100%);"></div>
+        <div style="position:absolute;top:110px;left:0;right:0;text-align:center;padding:0 220px;opacity:${hP};transform:translateY(${lerp(24,0,hP)}px);">
+          <div class="eyebrow">Across Disciplines · Built to Expand</div>
+          <div class="display-lg" style="margin-top:16px;">Knowledge is everywhere.</div>
+        </div>
+        <div style="position:absolute;bottom:108px;left:50%;transform:translateX(-50%);display:flex;gap:28px;">
+          <div class="glass-card" style="width:410px;padding:18px;opacity:${c1};transform:translateY(${lerp(36,0,c1)}px);">
+            <img src="${ASSETS.qMedical}" style="width:100%;height:190px;object-fit:cover;border-radius:14px;" />
+            <div style="margin-top:16px;font-size:13px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:var(--q-gold);">Active Community · Pharmacy</div>
+            <div style="margin-top:6px;font-family:var(--font-display);font-size:21px;font-weight:600;">Clinical Pharmacology &amp; Health</div>
+          </div>
+          <div class="glass-card" style="width:410px;padding:18px;opacity:${c2};transform:translateY(${lerp(36,0,c2)}px);">
+            <img src="${ASSETS.qTech}" style="width:100%;height:190px;object-fit:cover;border-radius:14px;" />
+            <div style="margin-top:16px;font-size:13px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:rgba(244,241,233,0.58);">Future Horizon · Conceptual</div>
+            <div style="margin-top:6px;font-family:var(--font-display);font-size:21px;font-weight:600;">Science, Engineering &amp; Computing</div>
+          </div>
+          <div class="glass-card" style="width:410px;padding:18px;opacity:${c3};transform:translateY(${lerp(36,0,c3)}px);">
+            <img src="${ASSETS.qEcon}" style="width:100%;height:190px;object-fit:cover;border-radius:14px;" />
+            <div style="margin-top:16px;font-size:13px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:rgba(244,241,233,0.58);">Future Horizon · Conceptual</div>
+            <div style="margin-top:6px;font-family:var(--font-display);font-size:21px;font-weight:600;">Policy, Law &amp; Economics</div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 3 (36.0 - 56.2s): Beyond Passive Reading — Architectural Split Typography
+  const a3 = fadeWindow(t, 36.0, 56.2, 1.2, 1.2);
+  if (a3 > 0.001) {
+    const p = norm(t, 36.0, 56.2);
+    const l1 = easeOutQuart(norm(t, 37.4, 39.2));
+    const l2 = easeOutQuart(norm(t, 45.8, 47.4));
+    const l3 = easeOutQuart(norm(t, 48.2, 49.8));
+    const l4 = easeOutQuart(norm(t, 50.6, 52.2));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a3};background:var(--q-deepest);">
+        <div style="position:absolute;left:0;top:0;width:52%;height:100%;overflow:hidden;">
+          <img src="${ASSETS.f3Prep}" style="width:108%;height:108%;object-fit:cover;transform:scale(${lerp(1.04, 1.12, p).toFixed(4)}) translate3d(${lerp(-14, 10, p).toFixed(1)}px,0,0);" />
+          <div style="position:absolute;inset:0;background:linear-gradient(90deg, rgba(13,27,23,0.12) 0%, rgba(13,27,23,0.98) 96%);"></div>
+        </div>
+        <div style="position:absolute;right:120px;top:50%;transform:translateY(-50%);width:760px;">
+          <div class="eyebrow" style="opacity:${l1};">Active Mastery</div>
+          <div class="display-md" style="margin-top:22px;color:rgba(244,241,233,0.72);font-weight:500;opacity:${l1};transform:translateY(${lerp(24,0,l1)}px);">
+            Knowledge should be more than something we read, memorise, and leave behind.
+          </div>
+          <div style="margin-top:46px;display:flex;flex-direction:column;gap:18px;">
+            <div class="display-lg" style="opacity:${l2};transform:translateX(${lerp(36,0,l2)}px);">It should <span class="gold">challenge</span> us.</div>
+            <div class="display-lg" style="opacity:${l3};transform:translateX(${lerp(36,0,l3)}px);">Sharpen us.</div>
+            <div class="display-lg" style="opacity:${l4};transform:translateX(${lerp(36,0,l4)}px);">Connect us.</div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 4 (55.0 - 82.0s): A World Where Challenges Bring People Together
+  const a4a = fadeWindow(t, 55.0, 69.5, 1.2, 1.3);
+  if (a4a > 0.001) {
+    const p = norm(t, 55.0, 69.5);
+    const p1 = easeOutQuart(norm(t, 56.2, 58.0));
+    const p2 = easeOutQuart(norm(t, 61.5, 63.5));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a4a}">
+        <img class="bg-photo" src="${ASSETS.f2Studio}" style="transform:scale(${lerp(1.03, 1.10, p).toFixed(4)});" />
+        <div class="scrim-dark"></div>
+        <div class="center-stage">
+          <div class="eyebrow" style="opacity:${p1};">Structured Participation · Quality First</div>
+          <div class="display-lg" style="margin-top:18px;max-width:1100px;opacity:${p1};transform:translateY(${lerp(26,0,p1)}px);">
+            Where learning becomes <span class="gold">participation.</span>
+          </div>
+          <div style="margin-top:48px;display:flex;gap:26px;opacity:${p2};transform:translateY(${lerp(28,0,p2)}px);">
+            <div class="glass-card" style="width:340px;padding:28px 30px;text-align:left;">
+              <div class="mono" style="font-size:13px;color:var(--q-gold);">01 · AUTHORED</div>
+              <div style="margin-top:10px;font-family:var(--font-display);font-size:23px;font-weight:600;">Structured Questions</div>
+              <div style="margin-top:8px;font-size:16px;color:var(--q-muted);line-height:1.5;">Built with clear focus, options, and pacing.</div>
+            </div>
+            <div class="glass-card" style="width:340px;padding:28px 30px;text-align:left;">
+              <div class="mono" style="font-size:13px;color:var(--q-gold);">02 · REVIEWED</div>
+              <div style="margin-top:10px;font-family:var(--font-display);font-size:23px;font-weight:600;">Independent Review</div>
+              <div style="margin-top:8px;font-size:16px;color:var(--q-muted);line-height:1.5;">Vetted for quality before any challenge goes live.</div>
+            </div>
+            <div class="glass-card" style="width:340px;padding:28px 30px;text-align:left;">
+              <div class="mono" style="font-size:13px;color:var(--q-gold);">03 · VERIFIED</div>
+              <div style="margin-top:10px;font-family:var(--font-display);font-size:23px;font-weight:600;">Trusted Standings</div>
+              <div style="margin-top:8px;font-size:16px;color:var(--q-muted);line-height:1.5;">Timed sittings with server-authoritative scoring.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  const a4b = fadeWindow(t, 68.2, 82.0, 1.3, 1.2);
+  if (a4b > 0.001) {
+    const p = norm(t, 68.2, 82.0);
+    const tp = easeOutQuart(norm(t, 70.0, 72.0));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a4b}">
+        <img class="bg-photo" src="${ASSETS.qHeroPrism}" style="transform:scale(${lerp(1.02, 1.12, p).toFixed(4)}) translate3d(${lerp(16, -16, p).toFixed(1)}px,0,0);" />
+        <div class="scrim-center"></div>
+        <div class="center-stage">
+          <div class="eyebrow" style="opacity:${tp};">Clarity · Rigour · Recognition</div>
+          <div class="display-lg" style="margin-top:20px;max-width:1060px;opacity:${tp};transform:translateY(${lerp(28,0,tp)}px);">
+            What you know becomes the beginning of <span class="gold">how you grow.</span>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 5 & 6 (80.8 - 120s): Unhurried QUIZARE Brand Reveal & Memorable Invitation End Card
+  const a5 = fadeWindow(t, 80.8, 120.1, 1.5, 0);
+  if (a5 > 0.001) {
+    const p = norm(t, 80.8, 120.0);
+    const scale = lerp(1.02, 1.09, p);
+    const embP = norm(t, 82.0, 86.2);
+    const wordP = easeOutQuart(norm(t, 83.2, 86.4));
+    const descP = easeOutCubic(norm(t, 88.0, 90.4));
+    const commP = easeOutCubic(norm(t, 97.6, 99.6));
+
+    // Tagline words appear cleanly in sync with 106.0s voiceover
+    const w1 = easeOutCubic(norm(t, 105.6, 106.4));
+    const w2 = easeOutCubic(norm(t, 106.5, 107.3));
+    const w3 = easeOutCubic(norm(t, 107.4, 108.2));
+    const w4 = easeOutCubic(norm(t, 108.3, 109.1));
+    const invP = easeOutQuart(norm(t, 111.5, 113.4));
+    const urlP = easeOutCubic(norm(t, 113.5, 115.2));
+    const phaseTwo = easeInOutCubic(norm(t, 103.5, 105.5));
+
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a5}">
+        <img class="bg-photo" src="${ASSETS.finaleAtrium}" style="transform:scale(${scale.toFixed(4)});" />
+        <div style="position:absolute;inset:0;background:radial-gradient(ellipse 66% 68% at 50% 50%, rgba(11,16,14,0.82) 0%, rgba(11,16,14,0.58) 62%, rgba(11,16,14,0.86) 100%);"></div>
+        <div class="center-stage">
+          <div style="transform:translateY(${lerp(0, -18, phaseTwo)}px);">
+            <div style="display:flex;justify-content:center;margin-bottom:26px;">
+              ${emblemSvg(114, embP)}
+            </div>
+            <div style="font-family:var(--font-display);font-size:104px;font-weight:700;letter-spacing:${lerp(0.32, 0.16, wordP).toFixed(3)}em;padding-left:0.16em;color:var(--q-ivory);opacity:${wordP};transform:translateY(${lerp(20,0,wordP)}px);">
+              QUIZARE
+            </div>
+          </div>
+
+          <!-- Philosophy block (88s - 104s) -->
+          <div style="max-width:920px;margin-top:18px;opacity:${(descP * (1 - phaseTwo)).toFixed(3)};height:${phaseTwo > 0.99 ? 0 : 'auto'};overflow:hidden;">
+            <div class="lead-copy" style="font-size:28px;color:rgba(244,241,233,0.9);">
+              A professional knowledge and engagement platform built around learning, participation, connection, and growth.
+            </div>
+            <div style="margin-top:22px;font-size:17px;letter-spacing:0.14em;text-transform:uppercase;color:var(--q-gold);opacity:${commP};">
+              Starting with Pharmacy · Designed to Expand Across Professions
+            </div>
+          </div>
+
+          <!-- Tagline & Invitation block (105s - 120s) -->
+          <div style="margin-top:10px;opacity:${phaseTwo.toFixed(3)};">
+            <div style="display:flex;align-items:center;justify-content:center;gap:28px;font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:0.22em;color:var(--q-gold);">
+              <span style="opacity:${w1};transform:translateY(${lerp(14,0,w1)}px);">LEARN.</span>
+              <span style="opacity:${w2};transform:translateY(${lerp(14,0,w2)}px);">PARTICIPATE.</span>
+              <span style="opacity:${w3};transform:translateY(${lerp(14,0,w3)}px);">CONNECT.</span>
+              <span style="opacity:${w4};transform:translateY(${lerp(14,0,w4)}px);">GROW.</span>
+            </div>
+            <div class="hairline-rule" style="width:420px;margin:34px auto;opacity:${invP};"></div>
+            <div style="font-family:var(--font-display);font-size:38px;font-weight:500;color:var(--q-ivory);opacity:${invP};transform:translateY(${lerp(18,0,invP)}px);">
+              Your next question could take you further.
+            </div>
+            <div class="mono" style="margin-top:26px;font-size:20px;letter-spacing:0.14em;color:rgba(244,241,233,0.82);opacity:${urlP};">
+              quizare.ai.studio
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  drawAmbientFx(t, t >= 80 ? 'reveal' : 'subtle', t >= 80 ? 0.72 : 0.48);
+  return layers.join('');
+}
+
+// ============================================================================
+// FILM 02 — INSIDE QUIZARE (120 seconds — Authentic Product Demonstration)
+// ============================================================================
+function quizareNavbar(active, theme = 'dark') {
+  const links = ['Home', 'Discover', 'Results', 'My dashboard', 'Learn'];
+  return `
+    <div class="q-navbar ${theme}">
+      <div class="q-nav-brand">QUIZARE</div>
+      <div class="q-nav-links">
+        ${links.map((l) => `<span class="${l === active ? 'q-nav-link-active' : ''}">${l}</span>`).join('')}
+      </div>
+      <div class="q-nav-cta">Chinedu</div>
+    </div>
+  `;
+}
+
+function renderFilm02(t) {
+  const layers = [];
+  const cornerEl = document.getElementById('corner-mark');
+  const showCorner = t >= 13.5 && t <= 105.5 ? fadeWindow(t, 13.5, 105.5, 0.8, 0.8) : 0;
+  cornerEl.style.opacity = showCorner.toFixed(3);
+
+  // Subtle architectural studio backdrop shared across Film 02
+  layers.push(`
+    <div class="scene-layer" style="background:radial-gradient(ellipse 80% 70% at 50% 35%, #162c25 0%, #0d1b17 55%, #09100e 100%);"></div>
+  `);
+
+  // ACT 0 (0 - 14.5s): Authentic Product Introduction — Real QUIZARE Mobile Capture + Pillars
+  const s0 = fadeWindow(t, 0, 14.5, 0.9, 1.0);
+  if (s0 > 0.001) {
+    const p = norm(t, 0, 14.5);
+    const introP = easeOutQuart(norm(t, 0.8, 2.8));
+    const phoneP = easeOutQuart(norm(t, 2.0, 4.4));
+    const scrollY = lerp(0, -180, easeInOutCubic(norm(t, 4.5, 13.0)));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s0}">
+        <div style="position:absolute;left:150px;top:50%;transform:translateY(-50%);width:740px;">
+          <div style="display:flex;align-items:center;gap:16px;opacity:${introP};">
+            ${emblemSvg(56, norm(t, 0.5, 2.5))}
+            <span class="eyebrow">Inside the Platform</span>
+          </div>
+          <div class="display-xl" style="margin-top:22px;opacity:${introP};transform:translateY(${lerp(26,0,introP)}px);">
+            Meet <span class="gold">QUIZARE.</span>
+          </div>
+          <div class="lead-copy" style="margin-top:22px;opacity:${easeOutCubic(norm(t, 4.2, 6.0))};">
+            A professional knowledge and engagement platform designed to make participation structured, fair, and meaningful.
+          </div>
+          <div style="margin-top:34px;border-radius:16px;overflow:hidden;border:1px solid rgba(244,241,233,0.14);opacity:${easeOutCubic(norm(t, 6.2, 8.2))};">
+            <img src="${ASSETS.qPillars}" style="width:100%;display:block;" />
+          </div>
+          <div style="margin-top:14px;font-size:13px;letter-spacing:0.12em;text-transform:uppercase;color:rgba(244,241,233,0.52);opacity:${easeOutCubic(norm(t, 7.2, 9.0))};">
+            Authentic capture from quizare.ai.studio
+          </div>
+        </div>
+        <div style="position:absolute;right:230px;top:50%;transform:translateY(-50%) perspective(1400px) rotateY(${lerp(-14, -7, p).toFixed(2)}deg) translateY(${lerp(50, 0, phoneP).toFixed(1)}px);opacity:${phoneP};">
+          <div class="device-phone">
+            <div class="device-phone-screen">
+              <img src="${ASSETS.qMobileShot}" style="width:100%;display:block;transform:translateY(${scrollY.toFixed(1)}px);" />
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 1 (13.6 - 24.0s): Step 1 — Discovering Available Knowledge Challenges
+  const s1 = fadeWindow(t, 13.6, 24.0, 0.9, 0.9);
+  if (s1 > 0.001) {
+    const enter = easeOutQuart(norm(t, 13.6, 15.2));
+    const hoverCard = easeInOutCubic(norm(t, 18.0, 21.5));
+    const scale = lerp(0.95, 1.02, norm(t, 13.6, 24.0));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s1};display:flex;align-items:center;justify-content:center;">
+        <div class="device-desktop" style="transform:scale(${scale.toFixed(4)}) translateY(${lerp(28, 0, enter).toFixed(1)}px);">
+          <div class="device-chrome">
+            <span class="chrome-dot"></span><span class="chrome-dot"></span><span class="chrome-dot"></span>
+            <span class="chrome-url">quizare.ai.studio / discover</span>
+          </div>
+          ${quizareNavbar('Discover', 'dark')}
+          <div style="padding:34px 44px;flex:1;background:linear-gradient(180deg, #0f1f1a 0%, #0d1b17 100%);">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+              <div>
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:var(--q-gold);">Explore Professional Knowledge</div>
+                <div style="margin-top:8px;font-family:var(--font-display);font-size:32px;font-weight:600;">Knowledge Challenges</div>
+                <div style="margin-top:6px;font-size:15px;color:var(--q-muted);">Explore independently reviewed challenges, starting with the pharmacy community.</div>
+              </div>
+              <div style="display:flex;gap:10px;font-size:13px;">
+                <span style="padding:8px 16px;border-radius:10px;background:var(--q-gold);color:var(--q-brand);font-weight:700;">Pharmacy</span>
+                <span style="padding:8px 16px;border-radius:10px;border:1px solid rgba(244,241,233,0.14);color:var(--q-muted);">All Topics</span>
+              </div>
+            </div>
+
+            <div style="margin-top:28px;display:grid;grid-template-columns:1.25fr 1fr;gap:24px;">
+              <!-- Featured Active Pharmacy Challenge -->
+              <div style="position:relative;border-radius:20px;overflow:hidden;border:${hoverCard > 0.3 ? '2px solid #f3b76b' : '1px solid rgba(244,241,233,0.16)'};background:#172d29;padding:28px;display:flex;flex-direction:column;justify-content:space-between;min-height:390px;box-shadow:${hoverCard > 0.3 ? '0 24px 60px rgba(243,183,107,0.14)' : 'none'};transform:translateY(${lerp(0, -5, hoverCard).toFixed(1)}px);">
+                <img src="${ASSETS.qMedical}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.22;" />
+                <div style="position:relative;z-index:2;">
+                  <div style="display:flex;align-items:center;gap:12px;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">
+                    <span style="color:var(--q-gold);">Medical &amp; Health Sciences · Pharmacy</span>
+                    <span style="color:var(--q-emerald);">· Independently Verified</span>
+                  </div>
+                  <div style="margin-top:16px;font-family:var(--font-display);font-size:30px;font-weight:600;line-height:1.2;">
+                    Clinical Pharmacology &amp; Therapeutics Challenge
+                  </div>
+                  <div style="margin-top:14px;font-size:15px;color:rgba(244,241,233,0.8);line-height:1.55;">
+                    Mechanism of action, therapeutic monitoring, renal dosing adjustments, and adverse drug interaction mastery.
+                  </div>
+                </div>
+                <div style="position:relative;z-index:2;padding-top:20px;border-top:1px solid rgba(244,241,233,0.14);display:flex;justify-content:space-between;align-items:center;">
+                  <div class="mono" style="font-size:14px;color:rgba(244,241,233,0.82);">12 Questions · 15s / Question · Free participation</div>
+                  <div style="padding:10px 20px;border-radius:10px;background:var(--q-gold);color:var(--q-brand);font-size:13px;font-weight:700;">View challenge →</div>
+                </div>
+              </div>
+
+              <!-- Secondary Pharmacy Challenges -->
+              <div style="display:flex;flex-direction:column;gap:18px;">
+                <div style="border-radius:18px;border:1px solid rgba(244,241,233,0.12);background:rgba(23,45,41,0.62);padding:22px;">
+                  <div style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:var(--q-gold);">Pharmacy · Verified</div>
+                  <div style="margin-top:8px;font-family:var(--font-display);font-size:20px;font-weight:600;">Antimicrobial Stewardship Foundations</div>
+                  <div class="mono" style="margin-top:10px;font-size:13px;color:var(--q-muted);">10 Questions · Server-clocked · Free participation</div>
+                </div>
+                <div style="border-radius:18px;border:1px solid rgba(244,241,233,0.12);background:rgba(23,45,41,0.62);padding:22px;">
+                  <div style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:var(--q-gold);">Pharmacy · Verified</div>
+                  <div style="margin-top:8px;font-family:var(--font-display);font-size:20px;font-weight:600;">Hospital Formulary &amp; Drug Interactions</div>
+                  <div class="mono" style="margin-top:10px;font-size:13px;color:var(--q-muted);">15 Questions · Server-clocked · Free participation</div>
+                </div>
+                <div style="border-radius:18px;border:1px dashed rgba(243,183,107,0.3);background:rgba(16,33,28,0.45);padding:18px 22px;">
+                  <div style="font-size:12px;font-weight:600;color:var(--q-gold);">Expanding Over Time</div>
+                  <div style="margin-top:4px;font-size:14px;color:var(--q-muted);">Built to expand from pharmacy into additional professional communities.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-caption"><span>01 · Discover</span><span class="sep">·</span><span>Explore reviewed pharmacy challenges</span></div>
+      </div>
+    `);
+  }
+
+  // ACT 2 (23.1 - 34.4s): Step 2 — Exploring Challenge Details
+  const s2 = fadeWindow(t, 23.1, 34.4, 0.9, 0.9);
+  if (s2 > 0.001) {
+    const p = norm(t, 23.1, 34.4);
+    const scale = lerp(0.97, 1.03, p);
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s2};display:flex;align-items:center;justify-content:center;">
+        <div class="device-desktop" style="transform:scale(${scale.toFixed(4)});">
+          <div class="device-chrome">
+            <span class="chrome-dot"></span><span class="chrome-dot"></span><span class="chrome-dot"></span>
+            <span class="chrome-url">quizare.ai.studio / challenges / clinical-pharmacology</span>
+          </div>
+          ${quizareNavbar('Discover', 'dark')}
+          <div style="display:grid;grid-template-columns:1.35fr 0.9fr;gap:34px;padding:38px 46px;flex:1;background:#0d1b17;">
+            <div>
+              <div style="font-size:12px;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:var(--q-gold);">
+                Medical &amp; Health Sciences · Pharmacy · Independently Reviewed
+              </div>
+              <div style="margin-top:12px;font-family:var(--font-display);font-size:34px;font-weight:600;line-height:1.18;">
+                Clinical Pharmacology &amp; Therapeutics Challenge
+              </div>
+              <div style="margin-top:14px;font-size:16px;color:var(--q-muted);line-height:1.6;">
+                Evaluate clinical decision-making across pharmacokinetics, renal dosing thresholds, and high-alert medication safety in a focused, server-timed sitting.
+              </div>
+
+              <div style="margin-top:28px;display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;">
+                <div style="padding:18px;border-radius:14px;background:#142822;border:1px solid rgba(244,241,233,0.1);">
+                  <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">Questions</div>
+                  <div class="mono" style="margin-top:8px;font-size:26px;font-weight:700;color:var(--q-ivory);">12</div>
+                </div>
+                <div style="padding:18px;border-radius:14px;background:#142822;border:1px solid rgba(244,241,233,0.1);">
+                  <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">Timer / Question</div>
+                  <div class="mono" style="margin-top:8px;font-size:26px;font-weight:700;color:var(--q-gold);">15s</div>
+                </div>
+                <div style="padding:18px;border-radius:14px;background:#142822;border:1px solid rgba(244,241,233,0.1);">
+                  <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">Scoring</div>
+                  <div style="margin-top:8px;font-size:20px;font-weight:700;color:var(--q-emerald);">Server-Clocked</div>
+                </div>
+              </div>
+
+              <div style="margin-top:24px;padding:20px 22px;border-radius:14px;background:rgba(23,45,41,0.55);border:1px solid rgba(244,241,233,0.1);">
+                <div style="font-size:14px;font-weight:700;color:var(--q-ivory);">Integrity &amp; Participation Safeguards</div>
+                <div style="margin-top:8px;font-size:14px;color:var(--q-muted);line-height:1.55;">
+                  Questions are reviewed independently prior to publication. Official response windows are enforced by the server, and standings are finalised after verification.
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:20px;">
+              <div style="border-radius:18px;overflow:hidden;border:1px solid rgba(244,241,233,0.14);height:250px;">
+                <img src="${ASSETS.qMedical}" style="width:100%;height:100%;object-fit:cover;" />
+              </div>
+              <div style="padding:24px;border-radius:18px;background:#172d29;border:1px solid rgba(243,183,107,0.3);display:flex;flex-direction:column;gap:14px;">
+                <div style="display:flex;justify-content:space-between;font-size:14px;">
+                  <span style="color:var(--q-muted);">Participation</span>
+                  <span style="font-weight:700;color:var(--q-ivory);">Free participation</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:14px;">
+                  <span style="color:var(--q-muted);">Review status</span>
+                  <span style="font-weight:700;color:var(--q-emerald);">Approved by reviewer</span>
+                </div>
+                <div style="margin-top:6px;padding:14px;border-radius:12px;background:var(--q-gold);color:var(--q-brand);text-align:center;font-weight:700;font-size:15px;">
+                  Register for Challenge
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-caption"><span>02 · Challenge Details</span><span class="sep">·</span><span>Clear focus, timing structure, and safeguards</span></div>
+      </div>
+    `);
+  }
+
+  // ACT 3 (33.5 - 46.8s): Step 3 — Creating a Challenge & Structured Question Builder
+  const s3 = fadeWindow(t, 33.5, 46.8, 0.9, 0.9);
+  if (s3 > 0.001) {
+    const p = norm(t, 33.5, 46.8);
+    const optFill = easeOutCubic(norm(t, 37.0, 41.2));
+    const checkCorrect = norm(t, 41.5, 43.0);
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s3};display:flex;align-items:center;justify-content:center;">
+        <div class="device-desktop" style="transform:scale(${lerp(0.96, 1.02, p).toFixed(4)});">
+          <div class="device-chrome">
+            <span class="chrome-dot"></span><span class="chrome-dot"></span><span class="chrome-dot"></span>
+            <span class="chrome-url">quizare.ai.studio / create</span>
+          </div>
+          ${quizareNavbar('Create a challenge', 'dark')}
+          <div style="padding:32px 44px;flex:1;background:#0d1b17;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:var(--q-gold);">Creator Workspace · Step 3 of 6</div>
+                <div style="margin-top:6px;font-family:var(--font-display);font-size:28px;font-weight:600;">Build the Structured Question Set</div>
+              </div>
+              <div style="display:flex;gap:12px;align-items:center;">
+                <span class="mono" style="padding:8px 14px;border-radius:10px;background:#142822;border:1px solid rgba(244,241,233,0.12);font-size:13px;">Default timer: 15s</span>
+                <span style="padding:10px 18px;border-radius:10px;background:var(--q-gold);color:var(--q-brand);font-size:13px;font-weight:700;">Submit for Review</span>
+              </div>
+            </div>
+
+            <div style="margin-top:24px;border-radius:18px;background:#132620;border:1px solid rgba(244,241,233,0.14);padding:28px;">
+              <div style="display:flex;align-items:center;gap:14px;">
+                <span class="mono" style="width:36px;height:36px;border-radius:10px;background:rgba(243,183,107,0.16);color:var(--q-gold);display:flex;align-items:center;justify-content:center;font-weight:700;">04</span>
+                <span style="font-size:13px;font-weight:700;color:var(--q-muted);">Clinical Pharmacology · Single Best Answer</span>
+              </div>
+              <div style="margin-top:16px;padding:18px 20px;border-radius:14px;background:#0c1915;border:1px solid rgba(244,241,233,0.12);font-size:18px;line-height:1.45;color:var(--q-ivory);">
+                Which antibiotic requires trough serum concentration monitoring in patients with reduced creatinine clearance to minimize nephrotoxicity?
+              </div>
+
+              <div style="margin-top:20px;display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+                ${[
+                  { k: 'A', txt: 'Amoxicillin-clavulanate', correct: false },
+                  { k: 'B', txt: 'Vancomycin', correct: true },
+                  { k: 'C', txt: 'Azithromycin', correct: false },
+                  { k: 'D', txt: 'Doxycycline', correct: false },
+                ].map((o, idx) => {
+                  const isMarked = o.correct && checkCorrect > 0.4;
+                  const op = clamp(optFill * 4 - idx * 0.5, 0.25, 1);
+                  return `
+                    <div style="opacity:${op.toFixed(2)};padding:16px 18px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;border:${isMarked ? '1.5px solid #f3b76b' : '1px solid rgba(244,241,233,0.12)'};background:${isMarked ? 'rgba(243,183,107,0.12)' : '#0f201b'};">
+                      <div style="display:flex;align-items:center;gap:14px;">
+                        <span class="mono" style="width:28px;height:28px;border-radius:8px;background:${isMarked ? '#f3b76b' : 'rgba(244,241,233,0.08)'};color:${isMarked ? '#172d29' : '#f4f1e9'};display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;">${o.k}</span>
+                        <span style="font-size:16px;font-weight:500;">${o.txt}</span>
+                      </div>
+                      ${isMarked ? '<span style="font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#f3b76b;">Correct Key</span>' : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              <div style="margin-top:20px;padding:14px 18px;border-radius:12px;background:rgba(52,211,153,0.08);border:1px solid rgba(52,211,153,0.25);font-size:14px;color:rgba(244,241,233,0.86);">
+                <strong style="color:#34d399;">Rationale attached:</strong> Glycopeptide clearance is primarily renal; trough or AUC/MIC monitoring prevents accumulation and nephrotoxicity.
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-caption"><span>03 · Creator Workspace</span><span class="sep">·</span><span>Structured questions, answer keys, and pacing</span></div>
+      </div>
+    `);
+  }
+
+  // ACT 4 (45.9 - 59.5s): Step 4 — Independent Review & Quality Control
+  const s4 = fadeWindow(t, 45.9, 59.5, 0.9, 0.9);
+  if (s4 > 0.001) {
+    const p = norm(t, 45.9, 59.5);
+    const c1 = easeOutCubic(norm(t, 48.5, 49.8));
+    const c2 = easeOutCubic(norm(t, 50.5, 51.8));
+    const c3 = easeOutCubic(norm(t, 52.3, 53.6));
+    const approved = easeOutQuart(norm(t, 54.3, 55.6));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s4}">
+        <img class="bg-photo" src="${ASSETS.f2Studio}" style="opacity:0.28;transform:scale(${lerp(1.02, 1.07, p).toFixed(4)});" />
+        <div class="scrim-center"></div>
+        <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">
+          <div class="device-desktop" style="width:1240px;height:690px;">
+            <div class="device-chrome">
+              <span class="chrome-dot"></span><span class="chrome-dot"></span><span class="chrome-dot"></span>
+              <span class="chrome-url">quizare.ai.studio / review</span>
+            </div>
+            <div style="padding:36px 46px;flex:1;background:#0d1b17;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center;">
+              <div>
+                <div class="eyebrow">Governance &amp; Quality Control</div>
+                <div style="margin-top:12px;font-family:var(--font-display);font-size:34px;font-weight:600;line-height:1.18;">
+                  Independent Review Before Publication
+                </div>
+                <div style="margin-top:14px;font-size:16px;color:var(--q-muted);line-height:1.6;">
+                  Creators cannot self-approve their own question sets. An independent reviewer verifies clinical accuracy, distractor fairness, and clarity before the challenge opens.
+                </div>
+                <div style="margin-top:28px;display:flex;gap:14px;align-items:center;">
+                  <div style="flex:1;padding:16px;border-radius:14px;background:#142822;border:1px solid rgba(244,241,233,0.12);">
+                    <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">Role A</div>
+                    <div style="margin-top:4px;font-weight:700;">Challenge Creator</div>
+                  </div>
+                  <div style="color:var(--q-gold);font-size:22px;font-weight:700;">→</div>
+                  <div style="flex:1;padding:16px;border-radius:14px;background:#142822;border:1px solid rgba(243,183,107,0.45);">
+                    <div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-gold);">Role B</div>
+                    <div style="margin-top:4px;font-weight:700;">Independent Reviewer</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style="border-radius:20px;background:#132620;border:1px solid rgba(244,241,233,0.14);padding:28px;display:flex;flex-direction:column;gap:16px;">
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:var(--q-gold);">Reviewer Verification Queue</div>
+                ${[
+                  { txt: 'Clinical accuracy & unambiguous stem verified', v: c1 },
+                  { txt: 'Answer key & distractor balance checked', v: c2 },
+                  { txt: 'Timing & platform integrity rules confirmed', v: c3 },
+                ].map((row) => `
+                  <div style="padding:16px 18px;border-radius:12px;background:#0c1915;border:1px solid ${row.v > 0.5 ? 'rgba(52,211,153,0.4)' : 'rgba(244,241,233,0.1)'};display:flex;align-items:center;justify-content:space-between;opacity:${lerp(0.4, 1, row.v).toFixed(2)};">
+                    <span style="font-size:15px;">${row.txt}</span>
+                    <span style="font-family:var(--font-mono);font-size:13px;font-weight:700;color:${row.v > 0.5 ? '#34d399' : 'rgba(244,241,233,0.35)'};">${row.v > 0.5 ? 'CHECKED' : 'PENDING'}</span>
+                  </div>
+                `).join('')}
+
+                <div style="margin-top:8px;padding:18px 22px;border-radius:14px;background:${approved > 0.2 ? 'rgba(52,211,153,0.16)' : 'rgba(244,241,233,0.04)'};border:1.5px solid ${approved > 0.2 ? '#34d399' : 'rgba(244,241,233,0.1)'};display:flex;align-items:center;justify-content:space-between;transform:scale(${lerp(0.97, 1.0, approved).toFixed(4)});">
+                  <div>
+                    <div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#34d399;">Independent Sign-Off</div>
+                    <div style="margin-top:4px;font-family:var(--font-display);font-size:20px;font-weight:700;color:#fff;">
+                      ${approved > 0.2 ? 'Approved for Publication' : 'Awaiting Reviewer Sign-Off'}
+                    </div>
+                  </div>
+                  <div style="width:38px;height:38px;border-radius:999px;background:#34d399;color:#0b100e;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px;opacity:${approved.toFixed(2)};">✓</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stage-caption"><span>04 · Independent Review</span><span class="sep">·</span><span>Every question vetted prior to publication</span></div>
+      </div>
+    `);
+  }
+
+  // ACT 5 & 6 (58.6 - 81.2s): Timed Challenge Participation + Live Countdown + Question Close-Up
+  const s5 = fadeWindow(t, 58.6, 81.2, 0.9, 0.9);
+  if (s5 > 0.001) {
+    // Countdown ticks cleanly 15 -> 07 between t=63.5 and t=78.5 (matching exact audio ticks at 64..78!)
+    const secElapsed = clamp(Math.floor(Math.max(0, t - 63.0)), 0, 14);
+    const remaining = Math.max(1, 15 - secElapsed);
+    const frac = clamp(1 - Math.max(0, t - 63.0) / 15, 0.05, 1);
+    const zoomIn = easeInOutCubic(norm(t, 68.5, 72.0));
+    const selected = t >= 75.2;
+    const lockFlash = easeOutCubic(norm(t, 75.2, 76.4));
+    const ringCirc = 2 * Math.PI * 44;
+
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s5};display:flex;align-items:center;justify-content:center;">
+        <div class="device-desktop" style="transform:scale(${lerp(0.98, 1.12, zoomIn).toFixed(4)}) translateY(${lerp(0, -16, zoomIn).toFixed(1)}px);">
+          <!-- Global navigation intentionally hidden during live challenge (authentic QUIZARE behavior) -->
+          <div style="height:64px;padding:0 40px;display:flex;align-items:center;justify-content:space-between;background:#0a1511;border-bottom:1px solid rgba(244,241,233,0.1);">
+            <div style="display:flex;align-items:center;gap:18px;">
+              <span style="font-family:var(--font-display);font-size:17px;font-weight:700;letter-spacing:0.08em;">QUIZARE</span>
+              <span style="color:rgba(244,241,233,0.3);">·</span>
+              <span style="font-size:14px;color:var(--q-muted);">Clinical Pharmacology &amp; Therapeutics</span>
+            </div>
+            <div class="mono" style="font-size:14px;color:var(--q-gold);">Question 04 of 12 · Server-Clocked</div>
+          </div>
+
+          <div style="flex:1;padding:42px 76px;background:radial-gradient(ellipse 70% 70% at 50% 30%, #152b24 0%, #0c1915 75%);display:flex;flex-direction:column;justify-content:space-between;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:var(--q-gold);">Focused Sitting · Distractions Hidden</div>
+                <div style="margin-top:8px;width:440px;height:6px;border-radius:999px;background:rgba(244,241,233,0.1);overflow:hidden;">
+                  <div style="width:33%;height:100%;background:var(--q-gold);"></div>
+                </div>
+              </div>
+              <!-- Precision Radial Server Countdown -->
+              <div style="display:flex;align-items:center;gap:18px;">
+                <div style="text-align:right;">
+                  <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:var(--q-muted);">Time Remaining</div>
+                  <div class="mono" style="font-size:36px;font-weight:700;color:${remaining <= 5 ? '#f8c987' : '#f4f1e9'};">00:${String(remaining).padStart(2, '0')}</div>
+                </div>
+                <svg width="102" height="102" viewBox="0 0 102 102">
+                  <circle cx="51" cy="51" r="44" fill="none" stroke="rgba(244,241,233,0.12)" stroke-width="5" />
+                  <circle cx="51" cy="51" r="44" fill="none" stroke="${remaining <= 5 ? '#f8c987' : '#f3b76b'}" stroke-width="5.5"
+                    stroke-dasharray="${ringCirc.toFixed(1)}" stroke-dashoffset="${(ringCirc * (1 - frac)).toFixed(1)}"
+                    transform="rotate(-90 51 51)" stroke-linecap="round" />
+                </svg>
+              </div>
+            </div>
+
+            <div style="margin-top:12px;font-family:var(--font-display);font-size:30px;font-weight:600;line-height:1.35;color:var(--q-ivory);max-width:1080px;">
+              Which antibiotic requires trough serum concentration monitoring in patients with reduced creatinine clearance to minimize nephrotoxicity?
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px;">
+              ${[
+                { k: 'A', txt: 'Amoxicillin-clavulanate' },
+                { k: 'B', txt: 'Vancomycin' },
+                { k: 'C', txt: 'Azithromycin' },
+                { k: 'D', txt: 'Doxycycline' },
+              ].map((o) => {
+                const isSel = selected && o.k === 'B';
+                return `
+                  <div style="padding:22px 24px;border-radius:16px;display:flex;align-items:center;justify-content:space-between;border:${isSel ? '2px solid #f3b76b' : '1px solid rgba(244,241,233,0.15)'};background:${isSel ? 'rgba(243,183,107,0.18)' : 'rgba(23,45,41,0.58)'};transform:scale(${isSel ? lerp(1, 1.018, lockFlash).toFixed(4) : 1});">
+                    <div style="display:flex;align-items:center;gap:16px;">
+                      <span class="mono" style="width:34px;height:34px;border-radius:9px;background:${isSel ? '#f3b76b' : 'rgba(244,241,233,0.09)'};color:${isSel ? '#172d29' : '#f4f1e9'};display:flex;align-items:center;justify-content:center;font-weight:700;">${o.k}</span>
+                      <span style="font-size:19px;font-weight:600;">${o.txt}</span>
+                    </div>
+                    ${isSel ? '<span class="mono" style="font-size:12px;font-weight:700;color:#f3b76b;">LOCKED IN</span>' : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;padding-top:14px;border-top:1px solid rgba(244,241,233,0.09);font-size:14px;color:var(--q-muted);">
+              <span>Submitted responses are timestamped and scored on the server.</span>
+              <span style="padding:10px 22px;border-radius:10px;background:${selected ? '#34d399' : 'rgba(244,241,233,0.1)'};color:${selected ? '#0b100e' : 'rgba(244,241,233,0.5)'};font-weight:700;">
+                ${selected ? 'Response Recorded ✓' : 'Select an Answer'}
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="stage-caption"><span>05 &amp; 06 · Live Timed Arena</span><span class="sep">·</span><span>Focused interface with server-clocked precision</span></div>
+      </div>
+    `);
+  }
+
+  // ACT 7 (80.3 - 93.4s): Trusted Server-Authoritative Scoring & Verified Final Standings
+  const s7 = fadeWindow(t, 80.3, 93.4, 0.9, 0.9);
+  if (s7 > 0.001) {
+    const p = norm(t, 80.3, 93.4);
+    const rows = [
+      { rank: '01', name: 'Adaeze Okafor', role: 'Clinical Pharmacist', acc: '12 / 12', avg: '6.4s', status: 'VERIFIED' },
+      { rank: '02', name: 'Tunde Balogun', role: 'Hospital Pharmacy Intern', acc: '11 / 12', avg: '7.1s', status: 'VERIFIED' },
+      { rank: '03', name: 'Zainab Musa', role: 'Pharmacy Resident', acc: '11 / 12', avg: '8.0s', status: 'VERIFIED' },
+      { rank: '04', name: 'Kelechi Nwosu', role: 'Community Pharmacist', acc: '10 / 12', avg: '7.8s', status: 'VERIFIED' },
+    ];
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s7};display:flex;align-items:center;justify-content:center;">
+        <div class="device-desktop" style="transform:scale(${lerp(0.97, 1.02, p).toFixed(4)});">
+          <div class="device-chrome">
+            <span class="chrome-dot"></span><span class="chrome-dot"></span><span class="chrome-dot"></span>
+            <span class="chrome-url">quizare.ai.studio / results / verified-standings</span>
+          </div>
+          ${quizareNavbar('Results', 'dark')}
+          <div style="padding:36px 46px;flex:1;background:#0d1b17;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+              <div>
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#34d399;">Server-Authoritative Scoring · Finalised</div>
+                <div style="margin-top:8px;font-family:var(--font-display);font-size:32px;font-weight:600;">Verified Final Standings</div>
+              </div>
+              <div class="mono" style="font-size:13px;color:var(--q-muted);">Illustrative participant standings · Integrity checked</div>
+            </div>
+
+            <div style="margin-top:26px;border-radius:18px;border:1px solid rgba(244,241,233,0.12);overflow:hidden;background:#12241e;">
+              <div style="display:grid;grid-template-columns:90px 1.5fr 1.2fr 140px 140px 150px;padding:15px 24px;border-bottom:1px solid rgba(244,241,233,0.1);font-size:12px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">
+                <span>Rank</span><span>Participant</span><span>Discipline</span><span>Accuracy</span><span>Avg Pace</span><span>Record</span>
+              </div>
+              ${rows.map((r, i) => {
+                const rp = easeOutQuart(norm(t, 82.0 + i * 0.55, 83.2 + i * 0.55));
+                return `
+                  <div style="display:grid;grid-template-columns:90px 1.5fr 1.2fr 140px 140px 150px;padding:22px 24px;align-items:center;border-bottom:1px solid rgba(244,241,233,0.07);background:${i === 0 ? 'rgba(243,183,107,0.08)' : 'transparent'};opacity:${rp};transform:translateY(${lerp(18,0,rp).toFixed(1)}px);">
+                    <span class="mono" style="font-size:20px;font-weight:700;color:${i === 0 ? '#f3b76b' : '#f4f1e9'};">#${r.rank}</span>
+                    <span style="font-family:var(--font-display);font-size:19px;font-weight:600;">${r.name}</span>
+                    <span style="font-size:15px;color:var(--q-muted);">${r.role}</span>
+                    <span class="mono" style="font-size:16px;font-weight:700;">${r.acc}</span>
+                    <span class="mono" style="font-size:15px;color:var(--q-muted);">${r.avg}</span>
+                    <span class="mono" style="font-size:12px;font-weight:700;color:#34d399;">${r.status}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+        <div class="stage-caption"><span>07 · Trusted Scoring</span><span class="sep">·</span><span>Server-authoritative results &amp; verified standings</span></div>
+      </div>
+    `);
+  }
+
+  // ACT 8 (92.5 - 106.5s): Participation History + Responsive Light & Dark Theme Wipe!
+  const s8 = fadeWindow(t, 92.5, 106.5, 0.9, 0.9);
+  if (s8 > 0.001) {
+    const wipe = easeInOutCubic(norm(t, 98.5, 102.5)); // Smooth live Dark -> Light theme reveal!
+    const buildDashboard = (theme) => {
+      const isLight = theme === 'light';
+      const bg = isLight ? '#f7f7f3' : '#0d1b17';
+      const card = isLight ? '#ffffff' : '#142822';
+      const border = isLight ? 'rgba(23,45,41,0.12)' : 'rgba(244,241,233,0.12)';
+      const fg = isLight ? '#172d29' : '#f4f1e9';
+      const muted = isLight ? '#52645e' : 'rgba(244,241,233,0.68)';
+      const accent = isLight ? '#9a672f' : '#f3b76b';
+      return `
+        <div class="device-desktop" style="background:${bg};color:${fg};border-color:${border};">
+          <div class="device-chrome" style="background:${isLight ? '#edefe7' : '#0a1411'};border-bottom-color:${border};">
+            <span class="chrome-dot" style="background:${isLight ? 'rgba(23,45,41,0.22)' : 'rgba(244,241,233,0.22)'};"></span>
+            <span class="chrome-dot" style="background:${isLight ? 'rgba(23,45,41,0.22)' : 'rgba(244,241,233,0.22)'};"></span>
+            <span class="chrome-dot" style="background:${isLight ? 'rgba(23,45,41,0.22)' : 'rgba(244,241,233,0.22)'};"></span>
+            <span class="chrome-url" style="background:${isLight ? '#fff' : 'rgba(255,255,255,0.05)'};color:${fg};border-color:${border};">quizare.ai.studio / dashboard · ${isLight ? 'Light Theme' : 'Dark Theme'}</span>
+          </div>
+          ${quizareNavbar('My dashboard', theme)}
+          <div style="padding:34px 46px;flex:1;background:${bg};">
+            <div style="display:flex;justify-content:space-between;align-items:flex-end;">
+              <div>
+                <div style="font-size:12px;font-weight:700;letter-spacing:0.15em;text-transform:uppercase;color:${accent};">Personal Participation Record</div>
+                <div style="margin-top:8px;font-family:var(--font-display);font-size:32px;font-weight:600;color:${fg};">My Dashboard &amp; Challenge History</div>
+              </div>
+              <div style="padding:8px 16px;border-radius:10px;border:1px solid ${border};background:${card};font-size:13px;font-weight:600;color:${fg};">
+                ${isLight ? '☀ Warm Light Theme' : '☾ Deep Forest Dark Theme'}
+              </div>
+            </div>
+
+            <div style="margin-top:26px;display:grid;grid-template-columns:repeat(3, 1fr);gap:18px;">
+              <div style="padding:22px;border-radius:16px;background:${card};border:1px solid ${border};">
+                <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:${muted};">Verified Sittings</div>
+                <div class="mono" style="margin-top:10px;font-size:30px;font-weight:700;color:${fg};">6 Completed</div>
+              </div>
+              <div style="padding:22px;border-radius:16px;background:${card};border:1px solid ${border};">
+                <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:${muted};">Active Community</div>
+                <div style="margin-top:10px;font-size:26px;font-weight:700;color:${accent};">Pharmacy</div>
+              </div>
+              <div style="padding:22px;border-radius:16px;background:${card};border:1px solid ${border};">
+                <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.12em;color:${muted};">Standing Record</div>
+                <div style="margin-top:10px;font-size:24px;font-weight:700;color:${isLight ? '#15803d' : '#34d399'};">Verified History</div>
+              </div>
+            </div>
+
+            <div style="margin-top:22px;display:flex;flex-direction:column;gap:14px;">
+              ${[
+                { title: 'Clinical Pharmacology & Therapeutics Challenge', meta: 'Pharmacy · Verified Standing · 12 / 12 accuracy' },
+                { title: 'Antimicrobial Stewardship Foundations', meta: 'Pharmacy · Verified Standing · 9 / 10 accuracy' },
+                { title: 'Hospital Formulary & Drug Interactions', meta: 'Pharmacy · Verified Standing · 14 / 15 accuracy' },
+              ].map((item) => `
+                <div style="padding:18px 22px;border-radius:14px;background:${card};border:1px solid ${border};display:flex;justify-content:space-between;align-items:center;">
+                  <div>
+                    <div style="font-family:var(--font-display);font-size:18px;font-weight:600;color:${fg};">${item.title}</div>
+                    <div style="margin-top:4px;font-size:14px;color:${muted};">${item.meta}</div>
+                  </div>
+                  <span style="font-size:13px;font-weight:700;color:${accent};">Review sitting →</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s8};display:flex;align-items:center;justify-content:center;">
+        <div style="position:relative;width:1320px;height:760px;">
+          <div style="position:absolute;inset:0;">${buildDashboard('dark')}</div>
+          <div style="position:absolute;inset:0;clip-path:inset(0 ${((1 - wipe) * 100).toFixed(2)}% 0 0);">${buildDashboard('light')}</div>
+          ${wipe > 0.01 && wipe < 0.99 ? `<div style="position:absolute;top:0;bottom:0;left:${(wipe * 100).toFixed(2)}%;width:3px;background:#f3b76b;box-shadow:0 0 24px rgba(243,183,107,0.8);"></div>` : ''}
+        </div>
+        <div class="stage-caption"><span>08 · Participation History</span><span class="sep">·</span><span>Responsive Light &amp; Dark Themes</span></div>
+      </div>
+    `);
+  }
+
+  // ACT 9 (105.6 - 120.0s): Unified Closing & End Card
+  const s9 = fadeWindow(t, 105.6, 120.1, 1.2, 0);
+  if (s9 > 0.001) {
+    const embP = norm(t, 106.5, 110.2);
+    const wordP = easeOutQuart(norm(t, 107.6, 110.5));
+    const tagP = easeOutCubic(norm(t, 113.8, 115.6));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${s9}">
+        <img class="bg-photo" src="${ASSETS.finaleAtrium}" style="opacity:0.42;transform:scale(${lerp(1.03, 1.08, norm(t, 105.6, 120)).toFixed(4)});" />
+        <div class="scrim-center"></div>
+        <div class="center-stage">
+          <div style="display:flex;gap:20px;font-family:var(--font-mono);font-size:14px;letter-spacing:0.16em;color:var(--q-gold);opacity:${wordP};margin-bottom:32px;">
+            <span>DISCOVER</span><span>·</span><span>CREATE</span><span>·</span><span>REVIEW</span><span>·</span><span>PARTICIPATE</span>
+          </div>
+          ${emblemSvg(106, embP)}
+          <div style="margin-top:22px;font-family:var(--font-display);font-size:96px;font-weight:700;letter-spacing:${lerp(0.28, 0.16, wordP).toFixed(3)}em;padding-left:0.16em;opacity:${wordP};">
+            QUIZARE
+          </div>
+          <div style="margin-top:20px;font-family:var(--font-display);font-size:24px;font-weight:700;letter-spacing:0.22em;color:var(--q-gold);opacity:${tagP};">
+            LEARN. PARTICIPATE. CONNECT. GROW.
+          </div>
+          <div class="mono" style="margin-top:26px;font-size:20px;letter-spacing:0.14em;color:rgba(244,241,233,0.82);opacity:${tagP};">
+            quizare.ai.studio
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  drawAmbientFx(t, t >= 105 ? 'reveal' : 'subtle', t >= 105 ? 0.65 : 0.32);
+  return layers.join('');
+}
+
+// ============================================================================
+// FILM 03 — YOUR KNOWLEDGE. YOUR MOMENT. (120 seconds — High-Energy Anthem)
+// ============================================================================
+function renderFilm03(t) {
+  const layers = [];
+  const cornerEl = document.getElementById('corner-mark');
+  const showCorner = t >= 16.0 && t <= 101.0 ? fadeWindow(t, 16.0, 101.0, 0.9, 0.9) : 0;
+  cornerEl.style.opacity = showCorner.toFixed(3);
+
+  // ACT 1 (0 - 16.8s): Years of Preparation at Dusk
+  const a1 = fadeWindow(t, 0, 16.8, 1.0, 1.0);
+  if (a1 > 0.001) {
+    const p = norm(t, 0, 16.8);
+    const l1 = easeOutQuart(norm(t, 1.8, 3.4));
+    const l2 = easeOutCubic(norm(t, 6.0, 7.6));
+    const l3 = easeOutCubic(norm(t, 9.5, 11.1));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a1}">
+        <img class="bg-photo" src="${ASSETS.f3Prep}" style="transform:scale(${lerp(1.03, 1.12, p).toFixed(4)}) translate3d(${lerp(0, -24, p).toFixed(1)}px,0,0);" />
+        <div class="scrim-left"></div>
+        <div style="position:absolute;left:130px;top:50%;transform:translateY(-50%);width:740px;">
+          <div class="eyebrow" style="opacity:${l1};">Preparation</div>
+          <div class="display-xl" style="margin-top:20px;opacity:${l1};transform:translateY(${lerp(28,0,l1)}px);">
+            You have spent years <span class="gold">learning.</span>
+          </div>
+          <div class="lead-copy" style="margin-top:28px;opacity:${l2};transform:translateY(${lerp(18,0,l2)}px);">
+            Reading late into the evening. Practising.<br/>Asking harder questions.
+          </div>
+          <div style="margin-top:18px;font-family:var(--font-display);font-size:26px;font-weight:600;color:var(--q-gold);opacity:${l3};transform:translateY(${lerp(14,0,l3)}px);">
+            Searching for sharper answers.
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 2 (15.8 - 25.4s): Friends Discussing an Answer in Golden Sunlight
+  const a2 = fadeWindow(t, 15.8, 25.4, 1.0, 0.9);
+  if (a2 > 0.001) {
+    const p = norm(t, 15.8, 25.4);
+    const tp = easeOutQuart(norm(t, 16.8, 18.4));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a2}">
+        <img class="bg-photo" src="${ASSETS.f3Friends}" style="transform:scale(${lerp(1.08, 1.02, p).toFixed(4)}) translate3d(${lerp(18, -18, p).toFixed(1)}px,0,0);" />
+        <div class="scrim-dark"></div>
+        <div style="position:absolute;bottom:116px;left:130px;max-width:960px;opacity:${tp};transform:translateY(${lerp(26,0,tp)}px);">
+          <div class="eyebrow">Shared Curiosity</div>
+          <div class="display-lg" style="margin-top:14px;text-wrap:balance;">Sharp minds sharpen <span class="gold">each other.</span></div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 3 (24.5 - 33.8s): Threshold Anticipation
+  const a3 = fadeWindow(t, 24.5, 33.8, 0.9, 0.9);
+  if (a3 > 0.001) {
+    const p = norm(t, 24.5, 33.8);
+    const tp = easeOutQuart(norm(t, 25.4, 27.2));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a3}">
+        <img class="bg-photo" src="${ASSETS.f1Curiosity}" style="transform:scale(${lerp(1.04, 1.12, p).toFixed(4)});" />
+        <div class="scrim-center"></div>
+        <div class="center-stage">
+          <div class="eyebrow" style="opacity:${tp};">The Moment of Truth</div>
+          <div class="display-lg" style="margin-top:18px;max-width:1040px;opacity:${tp};transform:translateY(${lerp(24,0,tp)}px);">
+            There is something different about putting your knowledge <span class="gold">to the test.</span>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 4 (32.9 - 55.8s): When the Clock Begins — High-Energy Kinetic Countdown
+  const a4 = fadeWindow(t, 32.9, 55.8, 0.9, 1.0);
+  if (a4 > 0.001) {
+    const secElapsed = clamp(Math.floor(Math.max(0, t - 33.0)), 0, 11);
+    const remaining = Math.max(1, 12 - secElapsed);
+    const frac = clamp(1 - Math.max(0, t - 33.0) / 12, 0.04, 1);
+    const ringCirc = 2 * Math.PI * 140;
+    const pulse = 1 + 0.025 * Math.exp(-((t - Math.floor(t)) * 8));
+    const phaseB = easeInOutCubic(norm(t, 44.0, 45.4));
+    const k1 = easeOutQuart(norm(t, 44.6, 45.6));
+    const k2 = easeOutQuart(norm(t, 46.2, 47.2));
+    const k3 = easeOutQuart(norm(t, 48.0, 49.4));
+
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a4};background:radial-gradient(ellipse 75% 75% at 50% 50%, #173028 0%, #0b1411 72%);">
+        <img class="bg-photo" src="${ASSETS.qHeroPrism}" style="opacity:0.22;transform:scale(${lerp(1.04, 1.14, norm(t, 32.9, 55.8)).toFixed(4)});" />
+
+        <!-- Phase A: Live Radial Clock Countdown (33s - 44s) -->
+        <div class="center-stage" style="opacity:${(1 - phaseB).toFixed(3)};transform:scale(${lerp(1, 0.92, phaseB).toFixed(4)});">
+          <div style="position:relative;width:320px;height:320px;display:flex;align-items:center;justify-content:center;transform:scale(${pulse.toFixed(4)});">
+            <svg width="320" height="320" viewBox="0 0 320 320" style="position:absolute;inset:0;">
+              <circle cx="160" cy="160" r="140" fill="none" stroke="rgba(244,241,233,0.12)" stroke-width="6" />
+              <circle cx="160" cy="160" r="140" fill="none" stroke="#f3b76b" stroke-width="7"
+                stroke-dasharray="${ringCirc.toFixed(1)}" stroke-dashoffset="${(ringCirc * (1 - frac)).toFixed(1)}"
+                transform="rotate(-90 160 160)" stroke-linecap="round" />
+            </svg>
+            <div style="text-align:center;">
+              <div style="font-size:13px;letter-spacing:0.18em;text-transform:uppercase;color:var(--q-gold);">Server Clock</div>
+              <div class="mono" style="font-size:78px;font-weight:700;color:var(--q-ivory);line-height:1.05;">00:${String(remaining).padStart(2, '0')}</div>
+            </div>
+          </div>
+          <div class="display-md" style="margin-top:34px;max-width:1180px;text-wrap:balance;">
+            When the clock begins. When the question appears.<br/><span class="gold">When only your understanding can answer.</span>
+          </div>
+        </div>
+
+        <!-- Phase B: Kinetic Statements (44.5s - 55.8s) -->
+        <div class="center-stage" style="opacity:${phaseB.toFixed(3)};">
+          <div class="display-xl" style="opacity:${k1};transform:translateY(${lerp(28,0,k1)}px);">No shortcuts.</div>
+          <div class="display-xl" style="margin-top:16px;opacity:${k2};transform:translateY(${lerp(28,0,k2)}px);">No assumptions.</div>
+          <div class="hairline-rule" style="width:420px;margin:34px auto;opacity:${k3};"></div>
+          <div class="display-md gold" style="max-width:960px;opacity:${k3};transform:translateY(${lerp(22,0,k3)}px);">
+            Just what you know — and what you are ready to master next.
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 5 (54.8 - 74.8s): Participation Showcase — Creator, Solo Challenger, Reviewed Community
+  const a5 = fadeWindow(t, 54.8, 74.8, 1.0, 0.9);
+  if (a5 > 0.001) {
+    const p = norm(t, 54.8, 74.8);
+    const c1 = easeOutQuart(norm(t, 56.2, 58.2));
+    const c2 = easeOutQuart(norm(t, 61.5, 63.5));
+    const c3 = easeOutQuart(norm(t, 65.5, 67.5));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a5};background:var(--q-deepest);">
+        <div style="position:absolute;top:98px;left:0;right:0;text-align:center;opacity:${c1};transform:translateY(${lerp(20,0,c1)}px);">
+          <div class="eyebrow">QUIZARE · Active Participation</div>
+          <div class="display-lg" style="margin-top:12px;">Preparation turns into <span class="gold">participation.</span></div>
+        </div>
+        <div style="position:absolute;top:310px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(3, 520px);gap:30px;">
+          <div class="glass-card" style="overflow:hidden;opacity:${c1};transform:translateY(${lerp(36,0,c1)}px);">
+            <img src="${ASSETS.f1Curiosity}" style="width:100%;height:340px;object-fit:cover;transform:scale(${lerp(1.02, 1.09, p).toFixed(4)});" />
+            <div style="padding:26px 28px;">
+              <div class="mono" style="font-size:12px;color:var(--q-gold);">01 · PARTICIPATE</div>
+              <div style="margin-top:8px;font-family:var(--font-display);font-size:25px;font-weight:600;">Focused Timed Sittings</div>
+              <div style="margin-top:8px;font-size:16px;color:var(--q-muted);line-height:1.5;">Step into independently reviewed challenges with real-time precision.</div>
+            </div>
+          </div>
+          <div class="glass-card" style="overflow:hidden;opacity:${c2};transform:translateY(${lerp(36,0,c2)}px);">
+            <img src="${ASSETS.f2Studio}" style="width:100%;height:340px;object-fit:cover;transform:scale(${lerp(1.09, 1.02, p).toFixed(4)});" />
+            <div style="padding:26px 28px;">
+              <div class="mono" style="font-size:12px;color:var(--q-gold);">02 · CREATE &amp; REVIEW</div>
+              <div style="margin-top:8px;font-family:var(--font-display);font-size:25px;font-weight:600;">Author With Rigour</div>
+              <div style="margin-top:8px;font-size:16px;color:var(--q-muted);line-height:1.5;">Craft structured question sets vetted by independent reviewers.</div>
+            </div>
+          </div>
+          <div class="glass-card" style="overflow:hidden;opacity:${c3};transform:translateY(${lerp(36,0,c3)}px);">
+            <img src="${ASSETS.f3Friends}" style="width:100%;height:340px;object-fit:cover;transform:scale(${lerp(1.02, 1.09, p).toFixed(4)});" />
+            <div style="padding:26px 28px;">
+              <div class="mono" style="font-size:12px;color:var(--q-gold);">03 · CONNECT &amp; GROW</div>
+              <div style="margin-top:8px;font-family:var(--font-display);font-size:25px;font-weight:600;">Earned Recognition</div>
+              <div style="margin-top:8px;font-size:16px;color:var(--q-muted);line-height:1.5;">Build a trusted record of growth alongside curious peers.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 6 (73.9 - 88.0s): Countdown Climax & Meaningful Results Reveal
+  const a6 = fadeWindow(t, 73.9, 88.0, 0.9, 1.0);
+  if (a6 > 0.001) {
+    const resolved = easeOutQuart(norm(t, 80.5, 82.0));
+    const cd = Math.max(1, 7 - clamp(Math.floor(Math.max(0, t - 74.0)), 0, 6));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a6};background:radial-gradient(ellipse 75% 75% at 50% 45%, #19352b 0%, #0b1310 75%);">
+        <div class="center-stage">
+          <div class="glass-card" style="width:1080px;padding:48px 54px;text-align:left;border-color:${resolved > 0.3 ? 'rgba(52,211,153,0.45)' : 'rgba(243,183,107,0.38)'};">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="eyebrow" style="color:${resolved > 0.3 ? '#34d399' : '#f3b76b'};">
+                ${resolved > 0.3 ? 'Server-Authoritative Result · Verified' : 'Final Question · Countdown Active'}
+              </span>
+              <span class="mono" style="font-size:28px;font-weight:700;color:${resolved > 0.3 ? '#34d399' : '#f3b76b'};">
+                ${resolved > 0.3 ? 'FINAL STANDING READY' : '00:0' + cd}
+              </span>
+            </div>
+            <div style="margin-top:26px;font-family:var(--font-display);font-size:40px;font-weight:600;line-height:1.2;">
+              ${resolved > 0.3 ? 'Every standing reflects earned effort.' : 'Every countdown sharpens your focus.'}
+            </div>
+            <div style="margin-top:32px;display:grid;grid-template-columns:repeat(3, 1fr);gap:20px;">
+              <div style="padding:22px;border-radius:16px;background:rgba(11,16,14,0.65);border:1px solid rgba(244,241,233,0.12);">
+                <div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">Sitting Accuracy</div>
+                <div class="mono" style="margin-top:8px;font-size:34px;font-weight:700;color:var(--q-ivory);">${resolved > 0.3 ? '12 / 12' : '11 / 12'}</div>
+              </div>
+              <div style="padding:22px;border-radius:16px;background:rgba(11,16,14,0.65);border:1px solid rgba(244,241,233,0.12);">
+                <div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">Verification</div>
+                <div style="margin-top:8px;font-size:26px;font-weight:700;color:#34d399;">${resolved > 0.3 ? 'Verified ✓' : 'Recording…'}</div>
+              </div>
+              <div style="padding:22px;border-radius:16px;background:rgba(11,16,14,0.65);border:1px solid rgba(244,241,233,0.12);">
+                <div style="font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:var(--q-muted);">Community</div>
+                <div style="margin-top:8px;font-size:26px;font-weight:700;color:var(--q-gold);">Pharmacy</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 7 (87.0 - 102.5s): Community Connected by Curiosity
+  const a7 = fadeWindow(t, 87.0, 102.5, 1.0, 1.2);
+  if (a7 > 0.001) {
+    const p = norm(t, 87.0, 102.5);
+    const tp = easeOutQuart(norm(t, 88.2, 90.2));
+    const p2 = easeOutQuart(norm(t, 95.8, 97.4));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a7}">
+        <img class="bg-photo" src="${ASSETS.f1Community}" style="transform:scale(${lerp(1.03, 1.10, p).toFixed(4)});" />
+        <div class="scrim-center"></div>
+        <div class="center-stage">
+          <div class="eyebrow" style="opacity:${tp};">Starting With Pharmacy · Built to Expand</div>
+          <div class="display-lg" style="margin-top:18px;max-width:1060px;opacity:${tp};transform:translateY(${lerp(24,0,tp)}px);">
+            A community connected by <span class="gold">curiosity and rigour.</span>
+          </div>
+          <div class="display-md" style="margin-top:34px;color:var(--q-ivory);opacity:${p2};transform:translateY(${lerp(18,0,p2)}px);">
+            Your knowledge matters. Now give it a place to participate.
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  // ACT 8 (101.4 - 120.0s): Anthemic Finale & Strong Clean CTA (quizare.ai.studio)
+  const a8 = fadeWindow(t, 101.4, 120.1, 1.3, 0);
+  if (a8 > 0.001) {
+    const p = norm(t, 101.4, 120.0);
+    const embP = norm(t, 102.2, 105.4);
+    const wordP = easeOutQuart(norm(t, 103.0, 105.6));
+    const tagP = easeOutCubic(norm(t, 105.2, 107.0));
+    const ctaP = easeOutQuart(norm(t, 110.8, 112.8));
+    layers.push(`
+      <div class="scene-layer" style="opacity:${a8}">
+        <img class="bg-photo" src="${ASSETS.finaleAtrium}" style="transform:scale(${lerp(1.03, 1.10, p).toFixed(4)});" />
+        <div style="position:absolute;inset:0;background:radial-gradient(ellipse 68% 68% at 50% 50%, rgba(11,16,14,0.80) 0%, rgba(11,16,14,0.55) 60%, rgba(11,16,14,0.88) 100%);"></div>
+        <div class="center-stage">
+          ${emblemSvg(114, embP)}
+          <div style="margin-top:22px;font-family:var(--font-display);font-size:108px;font-weight:700;letter-spacing:${lerp(0.30, 0.16, wordP).toFixed(3)}em;padding-left:0.16em;opacity:${wordP};">
+            QUIZARE
+          </div>
+          <div style="margin-top:16px;font-family:var(--font-display);font-size:25px;font-weight:700;letter-spacing:0.22em;color:var(--q-gold);opacity:${tagP};">
+            LEARN. PARTICIPATE. CONNECT. GROW.
+          </div>
+          <div class="hairline-rule" style="width:460px;margin:34px auto;opacity:${ctaP};"></div>
+          <div style="font-family:var(--font-display);font-size:44px;font-weight:600;color:var(--q-ivory);opacity:${ctaP};transform:translateY(${lerp(20,0,ctaP)}px);">
+            Your knowledge. <span class="gold">Your moment.</span>
+          </div>
+          <div style="margin-top:30px;padding:15px 38px;border-radius:12px;background:var(--q-gold);color:var(--q-brand);font-family:var(--font-mono);font-size:21px;font-weight:700;letter-spacing:0.08em;opacity:${ctaP};transform:translateY(${lerp(16,0,ctaP)}px);box-shadow:0 18px 48px rgba(243,183,107,0.28);">
+            quizare.ai.studio
+          </div>
+        </div>
+      </div>
+    `);
+  }
+
+  drawAmbientFx(t, t >= 33 ? 'pulse' : 'subtle', t >= 100 ? 0.72 : 0.45);
+  return layers.join('');
+}
+
+// ============================================================================
+// HIGH-RESOLUTION 4K END CARD RENDERER
+// ============================================================================
+window.renderEndCard = (variant) => {
+  const configs = {
+    'film-01': {
+      kicker: 'FILM 01 · A NEW ERA OF KNOWLEDGE',
+      headline: 'Your next question could take you further.',
+      note: 'Starting with Pharmacy · Designed to Expand Across Professions',
+    },
+    'film-02': {
+      kicker: 'FILM 02 · INSIDE QUIZARE',
+      headline: 'Discover · Create · Review · Participate.',
+      note: 'Timed Sittings · Independent Review · Server-Authoritative Standings',
+    },
+    'film-03': {
+      kicker: 'FILM 03 · YOUR KNOWLEDGE. YOUR MOMENT.',
+      headline: 'Your knowledge. Your moment.',
+      note: 'Begin your journey at quizare.ai.studio',
+    },
+    'master': {
+      kicker: 'GLOBAL PRODUCT INTRODUCTION CAMPAIGN',
+      headline: 'A new era of professional knowledge.',
+      note: 'Starting with Pharmacy · Built to Expand Across Professions',
+    },
+  };
+  const cfg = configs[variant] || configs.master;
+  document.getElementById('corner-mark').style.opacity = '0';
+  document.getElementById('scene-root').innerHTML = `
+    <div class="scene-layer">
+      <img class="bg-photo" src="${ASSETS.finaleAtrium}" style="transform:scale(1.05);" />
+      <div style="position:absolute;inset:0;background:radial-gradient(ellipse 68% 68% at 50% 50%, rgba(11,16,14,0.82) 0%, rgba(11,16,14,0.58) 62%, rgba(11,16,14,0.88) 100%);"></div>
+      <div class="center-stage">
+        <div class="eyebrow" style="margin-bottom:28px;">${cfg.kicker}</div>
+        ${emblemSvg(124, 1)}
+        <div style="margin-top:26px;font-family:var(--font-display);font-size:112px;font-weight:700;letter-spacing:0.17em;padding-left:0.17em;color:var(--q-ivory);">
+          QUIZARE
+        </div>
+        <div style="margin-top:18px;font-family:var(--font-display);font-size:26px;font-weight:700;letter-spacing:0.24em;color:var(--q-gold);">
+          LEARN. PARTICIPATE. CONNECT. GROW.
+        </div>
+        <div class="hairline-rule" style="width:480px;margin:38px auto;"></div>
+        <div style="font-family:var(--font-display);font-size:42px;font-weight:500;color:var(--q-ivory);">
+          ${cfg.headline}
+        </div>
+        <div style="margin-top:16px;font-size:18px;color:rgba(244,241,233,0.72);">
+          ${cfg.note}
+        </div>
+        <div style="margin-top:34px;padding:14px 36px;border-radius:12px;background:var(--q-gold);color:var(--q-brand);font-family:var(--font-mono);font-size:20px;font-weight:700;letter-spacing:0.08em;">
+          quizare.ai.studio
+        </div>
+      </div>
+    </div>
+  `;
+  drawAmbientFx(10, 'reveal', 0.65);
+};
+
+window.renderFrame = (filmId, t) => {
+  const root = document.getElementById('scene-root');
+  if (filmId === 'film-01-a-new-era-of-knowledge') {
+    root.innerHTML = renderFilm01(t);
+  } else if (filmId === 'film-02-inside-quizare') {
+    root.innerHTML = renderFilm02(t);
+  } else {
+    root.innerHTML = renderFilm03(t);
+  }
+};
+</script>
+</body>
+</html>
