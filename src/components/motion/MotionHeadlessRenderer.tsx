@@ -373,7 +373,7 @@ export function mountMotionHeadlessRenderer(container: HTMLElement): void {
     });
 
     const dataUrl = format === 'jpeg'
-      ? canvas.toDataURL('image/jpeg', 0.95)
+      ? canvas.toDataURL('image/jpeg', 0.90)
       : canvas.toDataURL('image/png');
     const commaIdx = dataUrl.indexOf(',');
     if (commaIdx < 0) throw new Error(`Canvas frame export returned malformed ${format.toUpperCase()} data.`);

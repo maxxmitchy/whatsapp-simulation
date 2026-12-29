@@ -577,7 +577,7 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       // yuv420p before H.264 encoding so FFmpeg versions do not emit legacy yuvj420p output.
       '-vf', `scale=${width}:${height}:flags=lanczos:in_range=pc:out_range=tv,format=yuv420p`,
       '-c:v', 'libx264',
-      '-preset', 'medium',
+      '-preset', 'veryfast',
       '-profile:v', 'high',
       '-level', '4.1',
       '-pix_fmt', 'yuv420p',
@@ -646,7 +646,13 @@ export async function renderMotionProjectWithChromium(options: ChromiumMotionRen
       frameProductionMs += Date.now() - frameStartMs;
 
       if (!child.stdin.write(frameBuf)) {
-        await once(child.stdin, 'drain');
+        await Promise.race([
+          once(child.stdin, 'drain'),
+          ffmpegExitPromise.catch(() => undefined),
+        ]);
+        if (ffmpegExited) {
+          break;
+        }
       }
 
       const completed = frameIndex + 1;

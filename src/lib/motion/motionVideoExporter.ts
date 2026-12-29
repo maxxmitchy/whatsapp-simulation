@@ -594,20 +594,124 @@ async function renderOfflineMixedAudioBuffer(
   return { buffer: rendered, warnings, expectedTrackCount: plans.length };
 }
 
+export type MotionLocalVideoFormat = 'mp4' | 'webm';
+
+export interface MotionLocalVideoExportOptions extends MotionWebmExportOptions {
+  /** Target container format: 'mp4' (H.264/AAC) or 'webm' (VP8/VP9/Opus). Defaults to 'webm'. */
+  container?: MotionLocalVideoFormat;
+}
+
+export interface MotionFrameImageExportOptions {
+  format?: 'webp' | 'png';
+  quality?: number;
+  imageCache?: Map<string, HTMLImageElement>;
+  videoCache?: Map<string, HTMLVideoElement>;
+  threeRenderer?: MotionThreeRenderer | null;
+  localReviewPreview?: MotionLocalReviewPreviewSession | null;
+  signal?: AbortSignal;
+}
+
+function yieldToBrowserFrame(): Promise<void> {
+  return new Promise(resolve => {
+    if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+      window.setTimeout(resolve, 4);
+    } else {
+      setTimeout(resolve, 4);
+    }
+  });
+}
+
 /**
- * Offline Motion Studio WebM export using explicit frame timestamps + offline mixed Opus audio.
- *
- * Each canvas frame is assigned its project-time timestamp and duration by
- * Mediabunny/WebCodecs. Multi-track project audio (voiceover, music with ducking,
- * SFX, trims, loops, fades) is rendered offline via OfflineAudioContext and muxed
- * via Mediabunny AudioBufferSource for exact audio/video sync.
+ * Exports a single Motion Studio frame at `timeMs` as a crisp WebP or PNG image Blob.
  */
-export async function recordMotionProjectToWebm(
+export async function exportMotionFrameImageBlob(
   project: MotionProject,
-  options: MotionWebmExportOptions,
+  timeMs: number,
+  options: MotionFrameImageExportOptions = {},
+): Promise<{ blob: Blob; mimeType: string; extension: 'webp' | 'png' }> {
+  const format = options.format ?? 'webp';
+  const quality = options.quality ?? 0.94;
+  throwIfAborted(options.signal);
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready.catch(() => undefined);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(320, Math.floor(project.width / 2) * 2);
+  canvas.height = Math.max(320, Math.floor(project.height / 2) * 2);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Could not initialize 2D canvas context for frame export.');
+  }
+
+  const needsThree = projectNeedsThree(project);
+  const ownsThree = !options.threeRenderer && needsThree;
+  const threeRenderer = options.threeRenderer ?? (ownsThree
+    ? new MotionThreeRenderer({
+        qualityProfile: 'production',
+        localReviewPreview: options.localReviewPreview,
+      })
+    : null);
+
+  try {
+    const prepared = await prepareMotionExportResources(project, {
+      threeRenderer,
+      needsThree,
+      imageCache: options.imageCache,
+      signal: options.signal,
+    });
+
+    renderMotionFrameToCanvas(ctx, project, timeMs, {
+      threeRenderer,
+      imageCache: prepared.workingImageCache,
+      videoCache: options.videoCache,
+      showSelectionOverlay: false,
+    });
+
+    const preferredMime = format === 'webp' ? 'image/webp' : 'image/png';
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        result => {
+          if (result && result.size > 0) {
+            resolve(result);
+            return;
+          }
+          // Fallback to PNG if a browser lacks image/webp canvas encoding
+          canvas.toBlob(
+            fallback => {
+              if (fallback && fallback.size > 0) resolve(fallback);
+              else reject(new Error('Could not encode the current Motion Studio frame.'));
+            },
+            'image/png',
+          );
+        },
+        preferredMime,
+        quality,
+      );
+    });
+
+    const actualExt: 'webp' | 'png' = blob.type === 'image/webp' ? 'webp' : 'png';
+    return { blob, mimeType: blob.type || preferredMime, extension: actualExt };
+  } finally {
+    if (ownsThree) threeRenderer?.dispose();
+  }
+}
+
+/**
+ * Fast, non-blocking local browser Motion Studio video export (MP4 or WebM) using
+ * WebCodecs + Mediabunny with explicit project-time timestamps, offline multi-track audio
+ * mixing, and periodic event-loop yields so the editor UI and Cancel stay responsive.
+ */
+export async function recordMotionProjectLocalVideo(
+  project: MotionProject,
+  options: MotionLocalVideoExportOptions,
 ): Promise<MotionWebmExportResult> {
+  const container: MotionLocalVideoFormat = options.container ?? 'webm';
+  const formatLabel = container === 'mp4' ? 'MP4' : 'WebM';
+
   if (typeof VideoEncoder === 'undefined') {
-    throw new Error('This browser does not support WebCodecs video encoding. Use the server MP4 export instead.');
+    throw new Error(`This browser does not support WebCodecs video encoding. Use the server MP4 export instead.`);
   }
 
   throwIfAborted(options.signal);
@@ -617,11 +721,12 @@ export async function recordMotionProjectToWebm(
     await document.fonts.ready.catch(() => undefined);
   }
 
-  // Keep the encoder out of the initial Motion Studio bundle; load it only for WebM export.
+  // Keep the encoder out of the initial Motion Studio bundle; load it only on export.
   const {
     AudioBufferSource,
     BufferTarget,
     CanvasSource,
+    Mp4OutputFormat,
     Output,
     Quality,
     WebMOutputFormat,
@@ -652,26 +757,37 @@ export async function recordMotionProjectToWebm(
     fpsMeasured: null,
   });
 
+  const width = Math.max(320, Math.floor(project.width / 2) * 2);
+  const height = Math.max(320, Math.floor(project.height / 2) * 2);
   const canvas = document.createElement('canvas');
-  canvas.width = project.width;
-  canvas.height = project.height;
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Could not initialize 2D canvas context for Motion Studio export.');
   }
 
-  const format = new WebMOutputFormat();
+  const format = container === 'mp4'
+    ? new Mp4OutputFormat({ fastStart: 'in-memory' })
+    : new WebMOutputFormat();
   const quality = new Quality({ bitrate: options.bitrateMbps * 1_000_000 });
-  const codec = await getFirstEncodableVideoCodec(format.getSupportedVideoCodecs(), {
-    width: project.width,
-    height: project.height,
+
+  // Prefer hardware/fast codecs first (avc for MP4; vp8 before software-heavy vp9 for WebM)
+  const rawSupportedVideoCodecs = format.getSupportedVideoCodecs();
+  const preferredVideoCodecs = container === 'mp4'
+    ? [...rawSupportedVideoCodecs].sort((a, b) => (a === 'avc' ? -1 : b === 'avc' ? 1 : 0))
+    : [...rawSupportedVideoCodecs].sort((a, b) => (a === 'vp8' ? -1 : b === 'vp8' ? 1 : 0));
+
+  const codec = await getFirstEncodableVideoCodec(preferredVideoCodecs, {
+    width,
+    height,
     frameRate: fps,
     quality,
   });
 
   if (!codec) {
     throw new Error(
-      'This browser or device cannot encode a compatible WebM video at this project resolution and frame rate. Use the server MP4 export instead.',
+      `This browser or device cannot encode a compatible ${formatLabel} video at ${width}×${height} @ ${fps}fps. Try ${container === 'mp4' ? 'WebM or ' : ''}the server MP4 export instead.`,
     );
   }
 
@@ -704,10 +820,12 @@ export async function recordMotionProjectToWebm(
       quality: audioQuality,
     });
     if (!audioCodec) {
-      throw new Error('Cannot export this project as WebM with audio: this browser does not support a compatible Opus encoder. Use the server MP4 export instead.');
+      throw new Error(
+        `Cannot export this project as ${formatLabel} with audio: this browser does not support a compatible ${container === 'mp4' ? 'AAC' : 'Opus'} encoder. Try ${container === 'mp4' ? 'WebM or ' : ''}the server MP4 export instead.`,
+      );
     }
   } else if (mixedAudioBuffer && typeof AudioEncoder === 'undefined') {
-    throw new Error('Cannot export this project as WebM with audio: WebCodecs AudioEncoder is unavailable. Use the server MP4 export instead.');
+    throw new Error(`Cannot export this project as ${formatLabel} with audio: WebCodecs AudioEncoder is unavailable. Use the server MP4 export instead.`);
   }
 
   const target = new BufferTarget();
@@ -715,14 +833,15 @@ export async function recordMotionProjectToWebm(
   const videoSource = new CanvasSource(canvas, {
     codec,
     quality,
-    latencyMode: 'quality',
+    // Realtime latencyMode prevents 1–2 fps software VP9 stalls while preserving target bitrate
+    latencyMode: 'realtime',
     keyFrameInterval: 2,
   });
   output.addVideoTrack(videoSource);
 
   let audioSource: InstanceType<typeof AudioBufferSource> | null = null;
   if (expectedTrackCount > 0 && (!mixedAudioBuffer || !audioCodec)) {
-    throw new Error('Cannot export this project as WebM: active audio tracks could not be included in the output. Use the server MP4 export instead.');
+    throw new Error(`Cannot export this project as ${formatLabel}: active audio tracks could not be included in the output. Use the server MP4 export instead.`);
   }
   if (mixedAudioBuffer && audioCodec) {
     audioSource = new AudioBufferSource({
@@ -760,6 +879,8 @@ export async function recordMotionProjectToWebm(
 
     await output.start();
     outputStarted = true;
+
+    let lastYieldMs = performance.now();
 
     for (let frameIndex = 0; frameIndex < totalFrames; frameIndex += 1) {
       throwIfAborted(options.signal);
@@ -799,7 +920,8 @@ export async function recordMotionProjectToWebm(
       await videoSource.add(frameIndex * frameDurationSec, frameDurationSec);
       throwIfAborted(options.signal);
 
-      const elapsedMs = performance.now() - startedAt;
+      const now = performance.now();
+      const elapsedMs = now - startedAt;
       const completed = frameIndex + 1;
       const pct = Math.min(95, 4 + Math.round((completed / totalFrames) * 91));
       const fpsMeasured = elapsedMs > 250 ? completed / (elapsedMs / 1000) : null;
@@ -819,6 +941,12 @@ export async function recordMotionProjectToWebm(
           etaSeconds,
           fpsMeasured: fpsMeasured ? Math.round(fpsMeasured * 10) / 10 : null,
         });
+      }
+
+      // Yield back to the browser event loop regularly so UI repaints and Cancel clicks remain instant.
+      if (now - lastYieldMs >= 40) {
+        await yieldToBrowserFrame();
+        lastYieldMs = performance.now();
       }
     }
 
@@ -852,7 +980,7 @@ export async function recordMotionProjectToWebm(
     await output.finalize();
     const buffer = target.buffer;
     if (!buffer || buffer.byteLength === 0) {
-      throw new Error('The WebM encoder completed without producing a video file.');
+      throw new Error(`The ${formatLabel} encoder completed without producing a video file.`);
     }
 
     const mimeType = await output.getMimeType();
@@ -885,4 +1013,24 @@ export async function recordMotionProjectToWebm(
   } finally {
     if (ownsThree) threeRenderer?.dispose();
   }
+}
+
+/**
+ * Offline Motion Studio WebM export using explicit frame timestamps + offline mixed Opus audio.
+ */
+export async function recordMotionProjectToWebm(
+  project: MotionProject,
+  options: MotionWebmExportOptions,
+): Promise<MotionWebmExportResult> {
+  return await recordMotionProjectLocalVideo(project, { ...options, container: 'webm' });
+}
+
+/**
+ * Offline Motion Studio MP4 export (H.264 / AAC) right in the browser via WebCodecs.
+ */
+export async function recordMotionProjectToMp4(
+  project: MotionProject,
+  options: MotionWebmExportOptions,
+): Promise<MotionWebmExportResult> {
+  return await recordMotionProjectLocalVideo(project, { ...options, container: 'mp4' });
 }

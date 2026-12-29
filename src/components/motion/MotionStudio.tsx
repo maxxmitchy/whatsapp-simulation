@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   Film,
+  ImagePlus,
   Layers,
   Lock,
   Maximize2,
@@ -101,7 +102,12 @@ import {
   type MotionTrackProperty,
   type MotionTransitionType,
 } from '../../lib/motion/motionTypes';
-import { recordMotionProjectToWebm, type MotionExportProgress } from '../../lib/motion/motionVideoExporter';
+import {
+  exportMotionFrameImageBlob,
+  recordMotionProjectLocalVideo,
+  type MotionExportProgress,
+  type MotionLocalVideoFormat,
+} from '../../lib/motion/motionVideoExporter';
 import { collectMotionProjectAssetCredits, formatMotionAssetCredits, type MotionAssetCredit } from '../../lib/motion/motionAssetAttribution';
 import { collectMotionObjectKeys } from '../../lib/motion/motionAssets';
 import MotionCharacterCatalog from './MotionCharacterCatalog';
@@ -424,8 +430,17 @@ export default function MotionStudio({
   const [assetSearch, setAssetSearch] = useState('');
   const [bitrateMbps, setBitrateMbps] = useState<ExportVideoBitrateMbps>(12);
   const [webmExportBusy, setWebmExportBusy] = useState(false);
+  const [localExportFormat, setLocalExportFormat] = useState<MotionLocalVideoFormat | null>(null);
+  const [frameSnapshotBusy, setFrameSnapshotBusy] = useState(false);
   const [webmExportProgress, setWebmExportProgress] = useState<MotionExportProgress | null>(null);
   const [webmExportNotice, setWebmExportNotice] = useState<{ type: 'error' | 'warning'; text: string } | null>(null);
+  const [readyLocalExport, setReadyLocalExport] = useState<{
+    url: string;
+    filename: string;
+    label: string;
+    sizeBytes: number;
+  } | null>(null);
+  const readyLocalExportUrlRef = useRef<string | null>(null);
   const [exportAssetCredits, setExportAssetCredits] = useState<MotionAssetCredit[]>([]);
   const [kfProperty, setKfProperty] = useState<MotionTrackProperty>('x');
   const [kfEasing, setKfEasing] = useState<MotionEasingType>('ease-out');
@@ -438,20 +453,28 @@ export default function MotionStudio({
   const [quizareCampaignOpen, setQuizareCampaignOpen] = useState(false);
   const [voiceoverModalOpen, setVoiceoverModalOpen] = useState(false);
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [showDock, setShowDock] = useState(true);
   const [showInspector, setShowInspector] = useState(true);
   const [focusMode, setFocusMode] = useState(false);
   const toolsMenuRef = useRef<HTMLDivElement | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!toolsMenuOpen) return;
+    if (!toolsMenuOpen && !exportMenuOpen) return;
     const handleClickOutside = (event: globalThis.MouseEvent) => {
-      if (toolsMenuRef.current && !toolsMenuRef.current.contains(event.target as Node)) {
+      if (toolsMenuOpen && toolsMenuRef.current && !toolsMenuRef.current.contains(event.target as Node)) {
         setToolsMenuOpen(false);
+      }
+      if (exportMenuOpen && exportMenuRef.current && !exportMenuRef.current.contains(event.target as Node)) {
+        setExportMenuOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setToolsMenuOpen(false);
+      if (event.key === 'Escape') {
+        setToolsMenuOpen(false);
+        setExportMenuOpen(false);
+      }
     };
     window.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
@@ -459,7 +482,7 @@ export default function MotionStudio({
       window.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [toolsMenuOpen]);
+  }, [toolsMenuOpen, exportMenuOpen]);
 
   // Undo / Redo history stacks
   const [undoStack, setUndoStack] = useState<MotionProject[]>([]);
@@ -643,6 +666,10 @@ export default function MotionStudio({
   useEffect(() => () => {
     webmExportAbortRef.current?.abort();
     webmExportAbortRef.current = null;
+    if (readyLocalExportUrlRef.current) {
+      URL.revokeObjectURL(readyLocalExportUrlRef.current);
+      readyLocalExportUrlRef.current = null;
+    }
     threeRef.current?.dispose();
     threeRef.current = null;
   }, []);
@@ -1669,7 +1696,35 @@ export default function MotionStudio({
     setSelectedLayerId(preserved.scenes[0]?.layers[0]?.id ?? null);
   };
 
+  const clearReadyLocalExport = useCallback(() => {
+    if (readyLocalExportUrlRef.current) {
+      URL.revokeObjectURL(readyLocalExportUrlRef.current);
+      readyLocalExportUrlRef.current = null;
+    }
+    setReadyLocalExport(null);
+  }, []);
+
+  const publishReadyLocalExport = useCallback((blob: Blob, filename: string, label: string) => {
+    if (readyLocalExportUrlRef.current) {
+      URL.revokeObjectURL(readyLocalExportUrlRef.current);
+    }
+    const url = URL.createObjectURL(blob);
+    readyLocalExportUrlRef.current = url;
+    setReadyLocalExport({ url, filename, label, sizeBytes: blob.size });
+
+    // Trigger immediate download; keep the persistent Save link mounted in case the browser/iframe
+    // blocked the programmatic click after an async render.
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }, []);
+
   const handleExportMp4Click = async () => {
+    setExportMenuOpen(false);
     setExportAssetCredits(collectMotionProjectAssetCredits(project));
     if (!session) {
       onRequireSignIn('Sign in to convert and save validated MP4 exports to your private export library.');
@@ -1687,16 +1742,20 @@ export default function MotionStudio({
     webmExportAbortRef.current?.abort();
   };
 
-  const handleExportWebmOffline = async () => {
+  const handleExportLocalVideo = async (container: MotionLocalVideoFormat) => {
     if (webmExportBusy) return;
+    const formatUpper = container === 'mp4' ? 'MP4' : 'WebM';
+    setExportMenuOpen(false);
     setIsPlaying(false);
     setWebmExportBusy(true);
+    setLocalExportFormat(container);
     setWebmExportNotice(null);
     setExportAssetCredits([]);
     const controller = new AbortController();
     webmExportAbortRef.current = controller;
     try {
-      const result = await recordMotionProjectToWebm(project, {
+      const result = await recordMotionProjectLocalVideo(project, {
+        container,
         bitrateMbps,
         imageCache: imageCacheRef.current,
         videoCache: videoCacheRef.current,
@@ -1705,25 +1764,20 @@ export default function MotionStudio({
         onProgress: setWebmExportProgress,
         onAttributionCredits: setExportAssetCredits,
       });
-      const url = URL.createObjectURL(result.blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${project.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 50) || 'motion-video'}.webm`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      const baseName = project.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 50) || 'motion-video';
+      const filename = `${baseName}.${container}`;
+      publishReadyLocalExport(result.blob, filename, `${formatUpper} (${result.durationSec.toFixed(1)}s)`);
       if (result.warnings.length > 0) {
         setWebmExportNotice({
           type: 'warning',
-          text: `WebM exported with warnings: ${result.warnings.join(' · ')}`,
+          text: `${formatUpper} exported with warnings: ${result.warnings.join(' · ')}`,
         });
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         // User-initiated cancel or component unmount — do not show an error alert
       } else {
-        const message = err instanceof Error ? err.message : 'Offline WebM export failed.';
+        const message = err instanceof Error ? err.message : `Local ${formatUpper} export failed.`;
         setWebmExportNotice({ type: 'error', text: message });
       }
     } finally {
@@ -1731,7 +1785,36 @@ export default function MotionStudio({
         webmExportAbortRef.current = null;
       }
       setWebmExportBusy(false);
+      setLocalExportFormat(null);
       setWebmExportProgress(null);
+    }
+  };
+
+  const handleExportWebmOffline = async () => {
+    await handleExportLocalVideo('webm');
+  };
+
+  const handleExportFrameSnapshot = async (format: 'webp' | 'png') => {
+    if (frameSnapshotBusy) return;
+    setExportMenuOpen(false);
+    setIsPlaying(false);
+    setFrameSnapshotBusy(true);
+    setWebmExportNotice(null);
+    try {
+      const result = await exportMotionFrameImageBlob(project, currentTimeMs, {
+        format,
+        imageCache: imageCacheRef.current,
+        videoCache: videoCacheRef.current,
+        threeRenderer: threeRef.current,
+      });
+      const baseName = project.title.replace(/[^a-zA-Z0-9_-]+/g, '-').slice(0, 50) || 'motion-frame';
+      const filename = `${baseName}-frame.${result.extension}`;
+      publishReadyLocalExport(result.blob, filename, `${result.extension.toUpperCase()} Frame`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : `Could not export ${format.toUpperCase()} frame.`;
+      setWebmExportNotice({ type: 'error', text: message });
+    } finally {
+      setFrameSnapshotBusy(false);
     }
   };
 
@@ -2042,9 +2125,9 @@ export default function MotionStudio({
                         setToolsMenuOpen(false);
                         void handleExportWebmOffline();
                       }}
-                      title="Offline WebM export with mixed multi-track audio"
+                      title="Fast local browser WebM export with mixed multi-track audio"
                     >
-                      <Download size={13} /> {webmExportBusy ? `WebM ${webmExportProgress?.percent ?? 0}%` : 'Offline WebM Export'}
+                      <Download size={13} /> {webmExportBusy && localExportFormat === 'webm' ? `WebM ${webmExportProgress?.percent ?? 0}%` : 'Offline WebM Export'}
                     </button>
                   </div>
                 </div>
@@ -2068,9 +2151,9 @@ export default function MotionStudio({
               type="button"
               className="motion-btn danger"
               onClick={handleCancelWebmExport}
-              title="Cancel offline WebM export"
+              title="Cancel local video export"
             >
-              <X size={13} /> Cancel WebM ({webmExportProgress?.percent ?? 0}%)
+              <X size={13} /> Cancel {localExportFormat === 'mp4' ? 'MP4' : 'WebM'} ({webmExportProgress?.percent ?? 0}%)
             </button>
           )}
 
@@ -2083,15 +2166,90 @@ export default function MotionStudio({
             <Sparkles size={13} /> QUIZARE Campaign
           </button>
 
-          <button
-            type="button"
-            className="motion-btn accent"
-            disabled={isThisProjectExporting}
-            onClick={() => void handleExportMp4Click()}
-            title="Server-rendered full-quality H.264/AAC MP4 export"
-          >
-            <Film size={13} /> {isThisProjectExporting ? 'Exporting…' : 'Export MP4'}
-          </button>
+          <div className="motion-tools-anchor" ref={exportMenuRef}>
+            <button
+              type="button"
+              className="motion-btn accent"
+              data-testid="motion-export-menu-btn"
+              aria-expanded={exportMenuOpen}
+              aria-haspopup="dialog"
+              onClick={() => setExportMenuOpen(o => !o)}
+              title="Download MP4, WebM, or WebP/PNG frame"
+            >
+              <Download size={13} />{' '}
+              {webmExportBusy
+                ? `${localExportFormat === 'mp4' ? 'MP4' : 'WebM'} ${webmExportProgress?.percent ?? 0}%`
+                : isThisProjectExporting
+                  ? 'Exporting…'
+                  : 'Download'}
+            </button>
+
+            {exportMenuOpen && (
+              <div className="motion-tools-popover" role="dialog" aria-label="Download and export simulation">
+                <div className="motion-tools-popover-section">
+                  <div className="motion-tools-popover-title">Fast Direct Download (In Browser)</div>
+                  <div className="motion-tools-actions">
+                    <button
+                      type="button"
+                      className="motion-btn primary full-justify"
+                      disabled={webmExportBusy}
+                      data-testid="motion-export-local-mp4-btn"
+                      onClick={() => void handleExportLocalVideo('mp4')}
+                      title="Fast local H.264/AAC MP4 rendered directly in your browser (no server queue)"
+                    >
+                      <Film size={13} /> Download MP4 (Fast Local)
+                    </button>
+                    <button
+                      type="button"
+                      className="motion-btn full-justify"
+                      disabled={webmExportBusy}
+                      data-testid="motion-export-local-webm-btn"
+                      onClick={() => void handleExportLocalVideo('webm')}
+                      title="Fast local WebM video rendered directly in your browser"
+                    >
+                      <Download size={13} /> Download WebM (Fast Local)
+                    </button>
+                    <button
+                      type="button"
+                      className="motion-btn full-justify"
+                      disabled={frameSnapshotBusy}
+                      data-testid="motion-export-frame-webp-btn"
+                      onClick={() => void handleExportFrameSnapshot('webp')}
+                      title="Download current canvas frame immediately as a WebP image"
+                    >
+                      <ImagePlus size={13} /> {frameSnapshotBusy ? 'Capturing…' : 'Download Frame (.webp)'}
+                    </button>
+                    <button
+                      type="button"
+                      className="motion-btn full-justify"
+                      disabled={frameSnapshotBusy}
+                      data-testid="motion-export-frame-png-btn"
+                      onClick={() => void handleExportFrameSnapshot('png')}
+                      title="Download current canvas frame immediately as a lossless PNG image"
+                    >
+                      <ImagePlus size={13} /> {frameSnapshotBusy ? 'Capturing…' : 'Download Frame (.png)'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="motion-tools-popover-section">
+                  <div className="motion-tools-popover-title">Cloud Server Render</div>
+                  <div className="motion-tools-actions">
+                    <button
+                      type="button"
+                      className="motion-btn full-justify"
+                      disabled={isThisProjectExporting}
+                      data-testid="motion-export-server-mp4-btn"
+                      onClick={() => void handleExportMp4Click()}
+                      title="Render H.264/AAC MP4 on the server and save to My Exports"
+                    >
+                      <Film size={13} /> {isThisProjectExporting ? 'Server MP4 Running…' : 'Server MP4 (My Exports)'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -2615,6 +2773,60 @@ export default function MotionStudio({
 
         {/* Center Composition Stage */}
         <section className="motion-stage" aria-label="Motion composition canvas">
+          {webmExportBusy && webmExportProgress && (
+            <div
+              className="motion-export-notice motion-export-notice--warning"
+              role="status"
+              data-testid="motion-local-export-progress"
+            >
+              <span>
+                Exporting {localExportFormat === 'mp4' ? 'MP4' : 'WebM'}: {webmExportProgress.percent}% (
+                {webmExportProgress.framesCompleted}/{webmExportProgress.totalFrames} frames
+                {webmExportProgress.fpsMeasured ? ` · ${webmExportProgress.fpsMeasured} fps` : ''}
+                {webmExportProgress.etaSeconds !== null ? ` · ~${webmExportProgress.etaSeconds}s left` : ''})
+              </span>
+              <button
+                type="button"
+                className="motion-btn danger"
+                onClick={handleCancelWebmExport}
+              >
+                <X size={12} /> Cancel
+              </button>
+            </div>
+          )}
+          {readyLocalExport && !webmExportBusy && (
+            <div
+              className="motion-export-notice motion-export-notice--warning"
+              role="status"
+              data-testid="motion-local-export-ready"
+            >
+              <span>
+                Ready: <strong>{readyLocalExport.filename}</strong> ({readyLocalExport.label} ·{' '}
+                {readyLocalExport.sizeBytes < 1024 * 1024
+                  ? `${Math.max(1, Math.round(readyLocalExport.sizeBytes / 1024))} KB`
+                  : `${(readyLocalExport.sizeBytes / (1024 * 1024)).toFixed(1)} MB`}
+                )
+              </span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={readyLocalExport.url}
+                  download={readyLocalExport.filename}
+                  className="motion-btn primary"
+                  data-testid="motion-local-export-save-link"
+                >
+                  <Download size={13} /> Save file
+                </a>
+                <button
+                  type="button"
+                  className="motion-icon-btn"
+                  aria-label="Dismiss ready download"
+                  onClick={clearReadyLocalExport}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+          )}
           {webmExportNotice && (
             <div
               className={`motion-export-notice motion-export-notice--${webmExportNotice.type}`}

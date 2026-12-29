@@ -334,7 +334,11 @@ export async function fetchServerExportJob(session: FirebaseSession, jobId: stri
     credentials: 'same-origin',
     headers: await authHeaders(session),
   });
-  if (!res.ok) throw new Error(`Could not load export job (${res.status}).`);
+  if (!res.ok) {
+    const err = new Error(`Could not load export job (${res.status}).`) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
+  }
   const data = (await res.json()) as { job: ServerExportJob };
   return data.job;
 }
@@ -466,15 +470,59 @@ export function monitorServerExportJob(
   jobId: string,
   onUpdate: (job: ServerExportJob) => void,
   onDone?: (job: ServerExportJob) => void,
+  seedJob?: ServerExportJob,
 ): () => void {
   let stopped = false;
   let timer: number | undefined;
   let inFlight = false;
+  let consecutiveErrors = 0;
+  let lastJob: ServerExportJob | undefined = seedJob;
 
   const scheduleNext = (delayMs: number) => {
     if (stopped) return;
     if (timer !== undefined) window.clearTimeout(timer);
     timer = window.setTimeout(() => { void poll(); }, delayMs);
+  };
+
+  const failInterrupted = (message: string) => {
+    stopped = true;
+    const nowIso = new Date().toISOString();
+    const failedJob: ServerExportJob = {
+      ...(lastJob ?? {
+        jobId,
+        projectId: '',
+        projectTitle: 'Motion Studio export',
+        studio: 'motion',
+        status: 'failed',
+        stageLabel: 'Server export interrupted',
+        progressPercent: null,
+        processedSec: 0,
+        totalDurationSec: null,
+        speedRatio: null,
+        elapsedMs: 0,
+        etaSeconds: null,
+        bitrateMbps: 8,
+        retryCount: 0,
+        exportId: null,
+        fileSize: null,
+        errorCode: 'SERVER_JOB_INTERRUPTED',
+        errorMessage: message,
+        startedAt: nowIso,
+        updatedAt: nowIso,
+        heartbeatAt: nowIso,
+        completedAt: nowIso,
+      }),
+      status: 'failed',
+      stageLabel: 'Server export interrupted',
+      etaSeconds: null,
+      errorCode: 'SERVER_JOB_INTERRUPTED',
+      errorMessage: message,
+      updatedAt: nowIso,
+      heartbeatAt: nowIso,
+      completedAt: nowIso,
+    };
+    onUpdate(failedJob);
+    onDone?.(failedJob);
   };
 
   const poll = async () => {
@@ -483,6 +531,8 @@ export function monitorServerExportJob(
     try {
       const job = await fetchServerExportJob(session, jobId);
       if (stopped) return;
+      consecutiveErrors = 0;
+      lastJob = job;
       onUpdate(job);
       if (job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled') {
         stopped = true;
@@ -490,7 +540,23 @@ export function monitorServerExportJob(
         return;
       }
       scheduleNext(900);
-    } catch {
+    } catch (error) {
+      consecutiveErrors += 1;
+      const status = typeof error === 'object' && error !== null && 'status' in error
+        ? Number((error as { status?: number }).status)
+        : 0;
+      if (status === 404) {
+        failInterrupted('The server export job was interrupted or expired after a server restart. Use Download MP4 (Fast Local) or retry.');
+        return;
+      }
+      if (status === 401 || status === 403) {
+        failInterrupted('Your session expired while monitoring this server export. Sign in again or use Download MP4 (Fast Local).');
+        return;
+      }
+      if (consecutiveErrors >= 8) {
+        failInterrupted('Lost connection to the server export worker. Use Download MP4 (Fast Local) for direct browser export, or retry.');
+        return;
+      }
       // Transient network hiccup or mobile background suspension — back off gently & retry
       scheduleNext(2000);
     } finally {
@@ -578,6 +644,7 @@ export function attachTrackedServerJobMonitor(params: {
       if (done.status === 'completed') onNotify(`MP4 saved to My Exports: ${done.projectTitle}`);
       else if (done.status === 'failed') onNotify(done.errorMessage || 'MP4 export failed.');
     },
+    serverJob,
   );
   cleanups.set(serverJob.jobId, stop);
 }
