@@ -1,10 +1,13 @@
 import fs from 'fs';
 import path from 'path';
+import { createHash } from 'node:crypto';
 import { spawn, execFileSync } from 'child_process';
 import { chromium } from 'playwright';
 import { CAMPAIGN_FILMS } from './campaign-manifest.mjs';
 
-const STAGE_URL = `file://${path.resolve('scripts/quizare-campaign/cinema-stage.html')}`;
+const ROOT = process.cwd();
+const STAGE_HTML = path.resolve('scripts/quizare-campaign/cinema-stage.html');
+const STAGE_URL = `file://${STAGE_HTML}`;
 const AUDIO_DIR = path.resolve('.tmp-quizare-audio');
 const FILM_OUT_DIR = path.resolve('public/campaigns/quizare/films');
 const ENDCARD_OUT_DIR = path.resolve('public/campaigns/quizare/endcards');
@@ -16,10 +19,58 @@ fs.mkdirSync(ENDCARD_OUT_DIR, { recursive: true });
 fs.mkdirSync(QA_OUT_DIR, { recursive: true });
 fs.mkdirSync(SEG_DIR, { recursive: true });
 
-const CHROME_PATH = '/ms-playwright/chrome-headless-shell-linux64/chrome-headless-shell';
+function resolveChromiumPath() {
+  const configured = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?.trim();
+  if (configured && fs.existsSync(configured)) return configured;
+  const playwrightPath = chromium.executablePath();
+  if (fs.existsSync(playwrightPath)) return playwrightPath;
+  const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, '/ms-playwright'].filter(Boolean);
+  for (const root of roots) {
+    if (!fs.existsSync(root)) continue;
+    const dirs = fs.readdirSync(root).filter((name) => name.startsWith('chromium_headless_shell-') || name.startsWith('chromium-')).sort().reverse();
+    for (const dir of dirs) {
+      const candidates = [
+        path.join(root, dir, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
+        path.join(root, dir, 'chrome-linux64', 'chrome'),
+      ];
+      const found = candidates.find((candidate) => fs.existsSync(candidate));
+      if (found) return found;
+    }
+  }
+  throw new Error('QUIZARE_CAMPAIGN_CHROMIUM_NOT_FOUND: install Chromium with npx playwright install chromium or set PLAYWRIGHT_CHROMIUM_EXECUTABLE.');
+}
+const CHROME_PATH = resolveChromiumPath();
 
-async function renderSegment(browser, film, segIdx, startFrame, endFrame, captureFps) {
-  const segPath = path.join(SEG_DIR, `${film.slug}_seg_${segIdx}.mp4`);
+function collectFiles(directory) {
+  if (!fs.existsSync(directory)) return [];
+  return fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = path.join(directory, entry.name);
+    return entry.isDirectory() ? collectFiles(fullPath) : [fullPath];
+  }).sort();
+}
+
+function computeRenderFingerprint() {
+  const hash = createHash('sha256');
+  const inputs = [
+    STAGE_HTML,
+    path.resolve('scripts/quizare-campaign/render-films.mjs'),
+    path.resolve('scripts/quizare-campaign/campaign-manifest.mjs'),
+    ...collectFiles(path.resolve('scripts/quizare-campaign/fonts')),
+    ...collectFiles(path.resolve('public/campaigns/quizare/assets')),
+    ...collectFiles(path.resolve('public/campaigns/quizare/quizare-repo-assets')),
+  ];
+  for (const input of inputs) {
+    if (!fs.existsSync(input)) continue;
+    hash.update(path.relative(ROOT, input));
+    hash.update(fs.readFileSync(input));
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+
+const RENDER_FINGERPRINT = computeRenderFingerprint();
+
+async function renderSegment(browser, film, segIdx, startFrame, endFrame, captureFps, pixelRatio = 1) {
+  const segPath = path.join(SEG_DIR, `${film.slug}_${pixelRatio}x_${RENDER_FINGERPRINT}_seg_${segIdx}.mp4`);
   if (fs.existsSync(segPath) && fs.statSync(segPath).size > 200000) {
     console.log(`  [Cache hit] segment ${segIdx}: ${segPath}`);
     return segPath;
@@ -27,7 +78,7 @@ async function renderSegment(browser, film, segIdx, startFrame, endFrame, captur
 
   const ctx = await browser.newContext({
     viewport: { width: 1920, height: 1080 },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: pixelRatio,
   });
   const page = await ctx.newPage();
   await page.goto(STAGE_URL, { waitUntil: 'load' });
@@ -68,7 +119,11 @@ async function renderSegment(browser, film, segIdx, startFrame, endFrame, captur
   for (let f = startFrame; f < endFrame; f++) {
     const t = f / captureFps;
     await page.evaluate(({ id, time }) => window.renderFrame(id, time), { id: film.id, time: t });
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 90 });
+    const { data } = await cdp.send('Page.captureScreenshot', {
+      format: 'jpeg',
+      quality: 90,
+      clip: { x: 0, y: 0, width: 1920, height: 1080, scale: pixelRatio },
+    });
     const buf = Buffer.from(data, 'base64');
     if (!ff.stdin.write(buf)) {
       await new Promise((r) => ff.stdin.once('drain', r));
@@ -134,64 +189,87 @@ async function renderFilm(browser, film, phase = 'all') {
   const totalKeyframes = film.durationSec * captureFps; // 1440
   const numSegments = 4; // 30s segments (360 keyframes each)
   const framesPerSeg = Math.ceil(totalKeyframes / numSegments);
+  const pixelRatioArg = process.argv.find((arg) => arg.startsWith('--pixel-ratio='));
+  const pixelRatio = Number(pixelRatioArg?.split('=')[1] ?? process.env.QUIZARE_RENDER_PIXEL_RATIO ?? 1);
+  if (pixelRatio !== 1 && pixelRatio !== 2) throw new Error('QUIZARE_RENDER_PIXEL_RATIO must be 1 or 2.');
+  const audioMix = path.join(AUDIO_DIR, film.slug, 'final_mix_stereo.wav');
+  if ((phase === 'all' || phase === 'mux') && (!fs.existsSync(audioMix) || fs.statSync(audioMix).size < 20000)) {
+    throw new Error(`QUIZARE_CAMPAIGN_AUDIO_MIX_MISSING: ${audioMix}. Generate/import voiceover and run compose-scores.mjs before rendering.`);
+  }
 
-  console.log(`\n[Render] ${film.slug} [phase=${phase}]...`);
+  const requestedConcurrency = Number(process.env.QUIZARE_RENDER_SEGMENT_CONCURRENCY ?? (pixelRatio === 2 ? 1 : 2));
+  const segmentConcurrency = Math.max(1, Math.min(2, Number.isFinite(requestedConcurrency) ? Math.floor(requestedConcurrency) : 1));
+  console.log(`\n[Render] ${film.slug} [phase=${phase}, pixelRatio=${pixelRatio}x, segmentConcurrency=${segmentConcurrency}, fingerprint=${RENDER_FINGERPRINT}]...`);
 
   const runBatch = async (indices) => {
-    await Promise.all(
-      indices.map((segIdx) => {
+    for (let offset = 0; offset < indices.length; offset += segmentConcurrency) {
+      const batch = indices.slice(offset, offset + segmentConcurrency);
+      await Promise.all(batch.map((segIdx) => {
         const sf = segIdx * framesPerSeg;
         const ef = Math.min(totalKeyframes, sf + framesPerSeg);
-        return renderSegment(browser, film, segIdx, sf, ef, captureFps);
-      })
-    );
+        return renderSegment(browser, film, segIdx, sf, ef, captureFps, pixelRatio);
+      }));
+    }
   };
 
   if (phase === 'all' || phase === 'seg01') await runBatch([0, 1]);
   if (phase === 'all' || phase === 'seg23') await runBatch([2, 3]);
 
-  const segPaths = [0, 1, 2, 3].map((i) => path.join(SEG_DIR, `${film.slug}_seg_${i}.mp4`));
+  const segPaths = [0, 1, 2, 3].map((i) => path.join(SEG_DIR, `${film.slug}_${pixelRatio}x_${RENDER_FINGERPRINT}_seg_${i}.mp4`));
   const concatList = path.join(SEG_DIR, `${film.slug}_concat.txt`);
-  const audioMix = path.join(AUDIO_DIR, film.slug, 'final_mix_stereo.wav');
   const out1080 = path.join(FILM_OUT_DIR, `${film.slug}-1080p.mp4`);
   const out4k = path.join(FILM_OUT_DIR, `${film.slug}-4k.mp4`);
 
-  if (phase === 'all' || phase === 'mux1080') {
+  if (phase === 'all' || phase === 'mux') {
+    for (const segment of segPaths) {
+      if (!fs.existsSync(segment) || fs.statSync(segment).size < 200000) {
+        throw new Error(`QUIZARE_CAMPAIGN_SEGMENT_MISSING_OR_INVALID: ${segment}`);
+      }
+    }
+    if (!fs.existsSync(audioMix) || fs.statSync(audioMix).size < 20000) {
+      throw new Error(`QUIZARE_CAMPAIGN_AUDIO_MIX_MISSING: ${audioMix}. Generate/import voiceover, then run compose-scores.mjs first.`);
+    }
     fs.writeFileSync(concatList, segPaths.map((p) => `file '${p}'`).join('\n'));
-    console.log(`  [Master] Muxing 1080p delivery master (H.264 High + AAC 256k stereo)...`);
+    const outputPath = pixelRatio === 2 ? out4k : out1080;
+    const dimensions = pixelRatio === 2 ? '3840x2160' : '1920x1080';
+    console.log(`[Master] Encoding native ${dimensions} delivery master (H.264 High + AAC 256k stereo)...`);
     execFileSync(
       'ffmpeg',
       [
         '-y',
         '-f', 'concat', '-safe', '0', '-i', concatList,
         '-i', audioMix,
-        '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.2', '-preset', 'fast', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', '24',
+        '-c:v', 'libx264', '-profile:v', 'high', '-level:v', pixelRatio === 2 ? '5.1' : '4.2',
+        '-preset', pixelRatio === 2 ? 'slow' : 'fast', '-crf', '18',
+        '-pix_fmt', 'yuv420p', '-r', '24',
         '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-ac', '2',
         '-t', String(film.durationSec),
         '-movflags', '+faststart',
-        out1080,
+        outputPath,
       ],
       { stdio: 'pipe' }
     );
-    console.log(`  [Master] 1080p ready: ${(fs.statSync(out1080).size / 1e6).toFixed(1)} MB`);
+    console.log(`[Master] ${dimensions} ready: ${(fs.statSync(outputPath).size / 1e6).toFixed(1)} MB`);
   }
 
-  if (phase === 'all' || phase === 'mux4k') {
-    console.log(`  [Master] Encoding 4K UHD master (3840x2160 @ 24fps H.264 High)...`);
+  if (pixelRatio === 2 && (phase === 'all' || phase === 'mux' || phase === 'downscale')) {
+    if (!fs.existsSync(out4k) || fs.statSync(out4k).size < 200000) {
+      throw new Error(`QUIZARE_CAMPAIGN_4K_MASTER_MISSING: ${out4k}. Render/mux the native 4K master before creating 1080p delivery.`);
+    }
+    console.log('[Delivery] Downscaling the native 4K master to a matching 1080p H.264 delivery file...');
     execFileSync(
       'ffmpeg',
       [
-        '-y',
-        '-i', out1080,
-        '-vf', 'scale=3840:2160:flags=lanczos,unsharp=5:5:0.30:3:3:0.12',
-        '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '5.1', '-preset', 'ultrafast', '-crf', '19', '-pix_fmt', 'yuv420p', '-r', '24',
-        '-c:a', 'copy',
-        '-movflags', '+faststart',
-        out4k,
+        '-y', '-i', out4k,
+        '-vf', 'scale=1920:1080:flags=lanczos',
+        '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '4.2', '-preset', 'fast', '-crf', '18',
+        '-pix_fmt', 'yuv420p', '-r', '24',
+        '-c:a', 'copy', '-t', String(film.durationSec),
+        '-movflags', '+faststart', out1080,
       ],
       { stdio: 'pipe' }
     );
-    console.log(`  [Master] 4K ready: ${(fs.statSync(out4k).size / 1e6).toFixed(1)} MB`);
+    console.log(`[Delivery] 1920x1080 downscale ready: ${(fs.statSync(out1080).size / 1e6).toFixed(1)} MB`);
   }
 
   const elapsed = ((Date.now() - tStart) / 1000).toFixed(1);

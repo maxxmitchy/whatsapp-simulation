@@ -113,3 +113,10 @@ Before editing code:
 6. After meaningful work, update the selected primary roadmap with the commit, tests, CI/artifact evidence, decisions and next incomplete action. Update this index only when document ownership or routing changes.
 
 **Current active work context (17 December 2026):** the ongoing Motion Studio visual asset expansion work belongs to `MOTION_STUDIO_VISUAL_ASSET_EXPANSION.md`. Its Phase 4 remains open pending current-main CI and fresh visual artifact inspection. The Production Quality Reset and whole-product Engineering Roadmap are separate tracks; do not switch to either unless the user changes the requested workstream.
+
+
+## QUIZARE campaign production
+
+- [Three-film production runbook](campaigns/quizare/PRODUCTION_RUNBOOK.md) — narration import, score mixing, native 4K rendering, subtitles, verification and release gates.
+- [Campaign scripts and storyboards](campaigns/quizare/CAMPAIGN_SCRIPTS_AND_STORYBOARDS.md) — the three-film creative bible.
+- [Brand, sound, asset provenance and social copy](campaigns/quizare/BRAND_SOUND_ASSETS_AND_SOCIAL.md) — visual identity, asset sources, rights boundaries and launch captions.

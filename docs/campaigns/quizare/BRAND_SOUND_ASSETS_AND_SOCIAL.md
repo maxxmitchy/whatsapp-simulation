@@ -66,16 +66,16 @@ All three films share a unified broadcast engineering standard: **48 kHz stereo 
 ## 3. Original Generated Assets, Provenance & Commercial Licensing Ledger
 
 ### A. Original Commercial Photographic Plates Created for This Campaign (100% Original)
-All six primary cinematic plates were newly created exclusively for the QUIZARE Global Product Introduction Campaign with zero third-party stock footage dependencies:
+All six primary cinematic plates were AI-generated for the QUIZARE Global Product Introduction Campaign. No third-party stock footage sources are recorded for these plates. Retain generation provenance and confirm the applicable AI Studio provider terms before paid distribution; do not treat the phrase “originally generated” as independent copyright clearance:
 
 | Asset Filename | Aspect / Resolution | Films Used | Subject & Creative Role | Provenance & Commercial Status |
 | :--- | :--- | :--- | :--- | :--- |
-| `quizare_f1_focused_curiosity_1798543305959.jpg` | 16:9 (`1376×768`) | Film 01, Film 03 | Poised West African female clinical pharmacist in architectural dawn study | Original campaign generation (AI Studio) — cleared for campaign delivery |
-| `quizare_f1_community_learning_1798543307048.jpg` | 16:9 (`1376×768`) | Film 01, Film 03 | Diverse young African professionals & students in sunlit limestone symposium hall | Original campaign generation (AI Studio) — cleared for campaign delivery |
-| `quizare_f2_creator_review_studio_1798543307013.jpg` | 16:9 (`1376×768`) | Film 01, Film 02, Film 03 | Two African healthcare professionals reviewing structured binders across glass partition | Original campaign generation (AI Studio) — cleared for campaign delivery |
-| `quizare_f3_student_preparation_1798543308589.jpg` | 16:9 (`1376×768`) | Film 01, Film 03 | Determined young African pharmacy student studying at dusk under brass lamp | Original campaign generation (AI Studio) — cleared for campaign delivery |
-| `quizare_f3_friends_discussing_1798543310258.jpg` | 16:9 (`1376×768`) | Film 03 | Three diverse young African professionals & students animatedly discussing a question | Original campaign generation (AI Studio) — cleared for campaign delivery |
-| `quizare_campaign_architectural_finale_1798543309531.jpg` | 16:9 (`1376×768`) | Film 01, Film 02, Film 03, 4K End Cards | Monumental travertine, dark slate & emerald-glass dawn atrium for brand reveal | Original campaign generation (AI Studio) — cleared for campaign delivery |
+| `quizare_f1_focused_curiosity_1798543305959.jpg` | 16:9 (`1376×768`) | Film 01, Film 03 | Poised West African female clinical pharmacist in architectural dawn study | AI Studio campaign generation — provider terms and commercial-use clearance must be retained |
+| `quizare_f1_community_learning_1798543307048.jpg` | 16:9 (`1376×768`) | Film 01, Film 03 | Diverse young African professionals & students in sunlit limestone symposium hall | AI Studio campaign generation — provider terms and commercial-use clearance must be retained |
+| `quizare_f2_creator_review_studio_1798543307013.jpg` | 16:9 (`1376×768`) | Film 01, Film 02, Film 03 | Two African healthcare professionals reviewing structured binders across glass partition | AI Studio campaign generation — provider terms and commercial-use clearance must be retained |
+| `quizare_f3_student_preparation_1798543308589.jpg` | 16:9 (`1376×768`) | Film 01, Film 03 | Determined young African pharmacy student studying at dusk under brass lamp | AI Studio campaign generation — provider terms and commercial-use clearance must be retained |
+| `quizare_f3_friends_discussing_1798543310258.jpg` | 16:9 (`1376×768`) | Film 03 | Three diverse young African professionals & students animatedly discussing a question | AI Studio campaign generation — provider terms and commercial-use clearance must be retained |
+| `quizare_campaign_architectural_finale_1798543309531.jpg` | 16:9 (`1376×768`) | Film 01, Film 02, Film 03, 4K End Cards | Monumental travertine, dark slate & emerald-glass dawn atrium for brand reveal | AI Studio campaign generation — provider terms and commercial-use clearance must be retained |
 
 ### B. First-Party QUIZARE Application Assets Audited from `maxxmitchy/quizare`
 
@@ -89,11 +89,11 @@ All six primary cinematic plates were newly created exclusively for the QUIZARE 
 | `src/assets/images/cover_economics_policy_1795386448920.jpg` | Conceptual future-horizon card (explicitly labeled *Future Horizon · Conceptual*) in Film 01 | First-party asset from `maxxmitchy/quizare` |
 
 ### C. Rights Exclusion Confirmation (`story-06`)
-- **Zero assets** from `public/assets/motion/showcases/story-06/` (`gallery-keyart.jpg`, `act1-split-desks.jpg`, `act2-creator-studio.jpg`, `act4-reviewer-desk.jpg`, `act6-verified-stage.jpg`) were used in any rendered film, end card, or commercial deliverable. They were inspected strictly as tonal inspiration only, respecting their non-commercial showcase boundary.
+- **No assets** from `public/assets/motion/showcases/story-06/` (`gallery-keyart.jpg`, `act1-split-desks.jpg`, `act2-creator-studio.jpg`, `act4-reviewer-desk.jpg`, `act6-verified-stage.jpg`) are referenced by the campaign stage or packaged in the campaign assets. They were inspected strictly as tonal inspiration only, respecting their non-commercial showcase boundary.
 
 ### D. Audio & Typography Provenance
-- **Voiceover:** Synthesized originally for this campaign via Gemini 3.8 Flash TTS (`scripts/quizare-campaign/generate-audio-and-subtitles.mjs`).
-- **Musical Scores & SFX:** 100% original procedural studio synthesis (`scripts/quizare-campaign/compose-scores.mjs`) — zero copyrighted recordings or third-party loops.
+- **Voiceover pipeline:** `generate-audio-and-subtitles.mjs` supports Gemini 3.8 Flash TTS when `GEMINI_API_KEY` is configured, and imported WAV/MP3/M4A masters via `QUIZARE_VOICEOVER_DIR`. The three final voiceover masters and mixed audio tracks are not present in this commit.
+- **Musical Scores & SFX:** Original procedural score synthesis is implemented in `scripts/quizare-campaign/compose-scores.mjs`; final score/mix WAVs are generated outputs and are not present in this commit.
 - **Typography:** `Plus Jakarta Sans`, `DM Sans`, and `JetBrains Mono` (SIL Open Font License 1.1 — commercial broadcast and digital use permitted).
 
 ---
@@ -121,7 +121,7 @@ All six primary cinematic plates were newly created exclusively for the QUIZARE 
 - **LinkedIn Caption:**
   > Serious knowledge engagement deserves serious architecture.
   >
-  > Go inside **QUIZARE** to see the real end-to-end journey:
+  > Go inside **QUIZARE** to explore the end-to-end product workflow:
   > 1. Discover structured challenges starting with the pharmacy community
   > 2. Author question sets with clear options, rationales, and pacing
   > 3. Independent question review before publication
@@ -152,3 +152,11 @@ All six primary cinematic plates were newly created exclusively for the QUIZARE 
   > Your knowledge matters. Give it a place to participate.
   > QUIZARE · LEARN. PARTICIPATE. CONNECT. GROW.
   > quizare.ai.studio
+
+
+## 5. Production status and UI-authenticity boundary
+
+- The repository contains the campaign creative bible, storyboards, source plates, 4K end cards, sampled contact sheets, subtitle drafts and render scripts. It does **not** contain the finished three MP4 films or final audio masters yet.
+- Film 02 uses the real first-party mobile landing capture and first-party three-pillar asset in its opening. Its other desktop/product scenes are illustrative, art-directed recreations based on the product workflows; they are not verified recordings of the live application. Do not describe those scenes as authentic live UI captures.
+- Sample contact sheets are not a substitute for complete export QA. Final approval requires reviewing the full 120-second 1080p and native 4K exports, narration timing, subtitle sync, audio loudness, UI accuracy and all scene transitions.
+- AI-generated campaign plates were created for this campaign, but the applicable provider terms and retained generation provenance must be checked before paid distribution.

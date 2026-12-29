@@ -76,7 +76,7 @@ export const QUIZARE_CAMPAIGN_BRAND = {
     'Brand identity strictly spelled QUIZARE with official URL quizare.ai.studio.',
     'Pharmacy presented accurately as the initial active professional community; additional professions framed honestly as expanding over time.',
     'Zero claims of accredited CPD, professional licensing, real-money prizes, active payments, or invented user statistics.',
-    '100% original commercial visual plates and verified first-party QUIZARE assets — zero non-commercial showcase imagery used.',
+    'AI-generated campaign plates and first-party QUIZARE captures are used; illustrative UI reconstructions are not live screen recordings, and commercial provider terms must be checked before paid distribution.',
   ],
 } as const;
 
@@ -143,7 +143,7 @@ export const QUIZARE_CAMPAIGN_FILMS: QuizareCampaignFilm[] = [
       {
         act: 'Act 4 · Platform Architecture Preview',
         timeRange: '00:54 – 01:21',
-        visualDirection: 'Authentic QUIZARE surfaces glide into view showing authored challenges, independent review, and real-time sittings.',
+        visualDirection: 'Art-directed illustrative UI reconstructions explain authored challenges, independent review, and real-time sittings; the mobile landing and three-pillar visuals are first-party captures.',
         cameraAndMotion: 'Clean depth-layered UI stage reveal without visual clutter.',
         audioAndSfx: 'Subtle tactile UI clicks synced to interface state changes.',
       },
@@ -180,7 +180,7 @@ export const QUIZARE_CAMPAIGN_FILMS: QuizareCampaignFilm[] = [
     number: '02',
     slug: 'film-02-inside-quizare',
     title: 'Inside QUIZARE',
-    subtitle: 'Authentic Product Walkthrough & Architecture',
+    subtitle: 'Product Workflow Walkthrough & Architecture',
     durationSec: 120,
     fps: 24,
     video1080Url: '/campaigns/quizare/films/film-02-inside-quizare-1080p.mp4',
@@ -214,7 +214,7 @@ export const QUIZARE_CAMPAIGN_FILMS: QuizareCampaignFilm[] = [
       {
         act: 'Chapter 01 · Landing & Discovery',
         timeRange: '00:00 – 00:23',
-        visualDirection: 'Authentic QUIZARE mobile/desktop landing screen and Discovery catalog filtered to Pharmacy knowledge challenges.',
+        visualDirection: 'First-party mobile landing capture opens the film; the desktop Discovery catalog is an illustrative reconstruction of the documented Pharmacy challenge-discovery workflow.',
         cameraAndMotion: 'Crisp hardware-framed UI stage with subtle specular bevel and gentle pan.',
         audioAndSfx: 'Marimba pulse at 104 BPM + soft navigation click.',
       },
@@ -377,7 +377,7 @@ export const QUIZARE_CAMPAIGN_ASSETS: QuizareCampaignAsset[] = [
     path: '/campaigns/quizare/assets/quizare_f1_focused_curiosity_1798543305959.jpg',
     resolution: '1376 × 768',
     usage: 'Film 01 Act 2 (Human Curiosity)',
-    provenance: 'Original commercial still generated specifically for QUIZARE campaign.',
+    provenance: 'AI-generated campaign still created specifically for QUIZARE; provider terms and commercial-use clearance must be verified before paid distribution.',
   },
   {
     id: 'plate-f1-community',
@@ -386,7 +386,7 @@ export const QUIZARE_CAMPAIGN_ASSETS: QuizareCampaignAsset[] = [
     path: '/campaigns/quizare/assets/quizare_f1_community_learning_1798543307048.jpg',
     resolution: '1376 × 768',
     usage: 'Film 01 Act 2–3 (Peer Knowledge Exchange)',
-    provenance: 'Original commercial still generated specifically for QUIZARE campaign.',
+    provenance: 'AI-generated campaign still created specifically for QUIZARE; provider terms and commercial-use clearance must be verified before paid distribution.',
   },
   {
     id: 'plate-f2-creator',
@@ -395,7 +395,7 @@ export const QUIZARE_CAMPAIGN_ASSETS: QuizareCampaignAsset[] = [
     path: '/campaigns/quizare/assets/quizare_f2_creator_review_studio_1798543307013.jpg',
     resolution: '1376 × 768',
     usage: 'Film 02 Chapter 03 (Creator Workspace & Review)',
-    provenance: 'Original commercial still generated specifically for QUIZARE campaign.',
+    provenance: 'AI-generated campaign still created specifically for QUIZARE; provider terms and commercial-use clearance must be verified before paid distribution.',
   },
   {
     id: 'plate-f3-prep',
@@ -404,7 +404,7 @@ export const QUIZARE_CAMPAIGN_ASSETS: QuizareCampaignAsset[] = [
     path: '/campaigns/quizare/assets/quizare_f3_student_preparation_1798543308589.jpg',
     resolution: '1376 × 768',
     usage: 'Film 03 Act 1 (Years of Learning)',
-    provenance: 'Original commercial still generated specifically for QUIZARE campaign.',
+    provenance: 'AI-generated campaign still created specifically for QUIZARE; provider terms and commercial-use clearance must be verified before paid distribution.',
   },
   {
     id: 'plate-f3-peers',
@@ -413,7 +413,7 @@ export const QUIZARE_CAMPAIGN_ASSETS: QuizareCampaignAsset[] = [
     path: '/campaigns/quizare/assets/quizare_f3_friends_discussing_1798543310258.jpg',
     resolution: '1376 × 768',
     usage: 'Film 03 Act 2 (Peer Dialogue & Energy)',
-    provenance: 'Original commercial still generated specifically for QUIZARE campaign.',
+    provenance: 'AI-generated campaign still created specifically for QUIZARE; provider terms and commercial-use clearance must be verified before paid distribution.',
   },
   {
     id: 'plate-finale',
@@ -422,7 +422,7 @@ export const QUIZARE_CAMPAIGN_ASSETS: QuizareCampaignAsset[] = [
     path: '/campaigns/quizare/assets/quizare_campaign_architectural_finale_1798543309531.jpg',
     resolution: '1376 × 768',
     usage: 'Film 01 Act 5 & Film 03 Act 5 (Brand Horizon)',
-    provenance: 'Original commercial still generated specifically for QUIZARE campaign.',
+    provenance: 'AI-generated campaign still created specifically for QUIZARE; provider terms and commercial-use clearance must be verified before paid distribution.',
   },
   {
     id: 'repo-home-capture',

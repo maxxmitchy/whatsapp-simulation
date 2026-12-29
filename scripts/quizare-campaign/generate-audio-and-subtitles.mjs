@@ -9,11 +9,7 @@ const SUB_DIR = path.resolve('public/campaigns/quizare/subtitles');
 fs.mkdirSync(WORK_DIR, { recursive: true });
 fs.mkdirSync(SUB_DIR, { recursive: true });
 
-const audioAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+const importedVoiceoverDir = path.resolve(process.env.QUIZARE_VOICEOVER_DIR || '.tmp-quizare-audio/imported');
 
 function probeDuration(filePath) {
   const out = execFileSync(
@@ -21,7 +17,11 @@ function probeDuration(filePath) {
     ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
     { encoding: 'utf8' }
   ).trim();
-  return Number.parseFloat(out);
+  const duration = Number.parseFloat(out);
+  if (!Number.isFinite(duration) || duration <= 0) {
+    throw new Error(`QUIZARE_AUDIO_DURATION_INVALID: ${filePath}`);
+  }
+  return duration;
 }
 
 function fmtSrtTime(sec) {
@@ -107,10 +107,33 @@ function getSpeechSegments(wavPath, totalDur) {
 }
 
 async function synthesizeFullFilm(film, outPath) {
+  const importedSource = ['.wav', '.mp3', '.m4a'].map((ext) => path.join(importedVoiceoverDir, `${film.slug}${ext}`)).find((candidate) => fs.existsSync(candidate));
+  if (importedSource) {
+    console.log(`  [Imported voiceover] ${importedSource}`);
+    execFileSync(
+      'ffmpeg',
+      [
+        '-y', '-i', importedSource,
+        '-af', 'aresample=48000',
+        '-ac', '1', '-c:a', 'pcm_s16le', outPath,
+      ],
+      { stdio: 'pipe' }
+    );
+    return;
+  }
   if (fs.existsSync(outPath) && fs.statSync(outPath).size > 20000) {
     console.log(`  [Cache hit] ${outPath}`);
     return;
   }
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new Error(`QUIZARE_VOICEOVER_MISSING: add ${film.slug}.wav (or .mp3/.m4a) to ${importedVoiceoverDir}, or configure GEMINI_API_KEY.`);
+  }
+  const audioAi = new GoogleGenAI({
+    apiKey,
+    apiVersion: 'v1beta',
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
   // Join cues with explicit double paragraph breaks and deliberate breath pauses so each beat separates cleanly
   const scriptText = film.cues.map((c) => c.text).join('\n\n... \n\n');
   const interaction = await audioAi.interactions.create({
@@ -145,7 +168,7 @@ async function synthesizeFullFilm(film, outPath) {
     [
       '-y',
       '-i', rawPath,
-      '-af', 'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08,areverse,aresample=48000',
+      '-af', 'aresample=48000',
       '-ac', '1',
       '-c:a', 'pcm_s16le',
       outPath,

@@ -36,6 +36,7 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
   const [captionsEnabled, setCaptionsEnabled] = useState<boolean>(true);
   const [activeTab, setActiveTab] = useState<DetailTab>('storyboard');
   const [currentTime, setCurrentTime] = useState<number>(0);
+  const [videoAvailable, setVideoAvailable] = useState<boolean | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string } | null>(null);
 
@@ -61,6 +62,11 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
   }, [lightboxImage, onClose]);
 
   useEffect(() => {
+    setVideoAvailable(null);
+    setCurrentTime(0);
+  }, [activeFilm.id, quality]);
+
+  useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     const syncTracks = () => {
@@ -76,11 +82,12 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
   const handleSelectFilm = (filmId: string) => {
     setSelectedFilmId(filmId);
     setCurrentTime(0);
+    setVideoAvailable(null);
   };
 
   const handleSeekToCue = (sec: number) => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || videoAvailable === false) return;
     video.currentTime = sec;
     setCurrentTime(sec);
     void video.play().catch(() => {
@@ -200,9 +207,11 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                   ref={videoRef}
                   src={activeVideoSrc}
                   poster={activeFilm.posterUrl}
-                  controls
+                  controls={videoAvailable !== false}
                   playsInline
                   crossOrigin="anonymous"
+                  onLoadedMetadata={() => setVideoAvailable(true)}
+                  onError={() => setVideoAvailable(false)}
                   onTimeUpdate={e => setCurrentTime(e.currentTarget.currentTime)}
                   className="h-full w-full object-contain"
                 >
@@ -214,6 +223,15 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                     default
                   />
                 </video>
+                {videoAvailable === false && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-[#070a09]/95 p-6 text-center" role="status" aria-live="polite">
+                    <div className="max-w-md">
+                      <Film size={28} className="mx-auto text-[#f3b76b]" />
+                      <p className="mt-4 font-mono text-xs uppercase tracking-[0.16em] text-[#f3b76b]">Film export pending</p>
+                      <p className="mt-2 text-sm leading-relaxed text-[#f4f1e9]/75">The selected MP4 is not available in this deployment yet. The script, storyboard, visual references and subtitle files remain available below.</p>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Player Utility Bar */}
@@ -259,29 +277,30 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={activeFilm.video1080Url}
-                    download
-                    className="inline-flex items-center gap-1.5 border border-[#29483f] bg-[#10211c] px-2.5 py-1.5 text-xs text-[#f4f1e9]/85 transition hover:border-[#f3b76b]/60 hover:text-[#f3b76b]"
-                  >
-                    <Download size={12} />
-                    1080p MP4
-                  </a>
-                  <a
-                    href={activeFilm.video4kUrl}
-                    download
-                    className="inline-flex items-center gap-1.5 border border-[#29483f] bg-[#10211c] px-2.5 py-1.5 text-xs text-[#f4f1e9]/85 transition hover:border-[#f3b76b]/60 hover:text-[#f3b76b]"
-                  >
-                    <Download size={12} />
-                    4K MP4
-                  </a>
+                  {videoAvailable === true ? (
+                    <>
+                      <a
+                        href={activeVideoSrc}
+                        download
+                        className="inline-flex items-center gap-1.5 border border-[#29483f] bg-[#10211c] px-2.5 py-1.5 text-xs text-[#f4f1e9]/85 transition hover:border-[#f3b76b]/60 hover:text-[#f3b76b]"
+                      >
+                        <Download size={12} />
+                        {quality === '4k' ? '4K MP4' : '1080p MP4'}
+                      </a>
+                    </>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 border border-[#29483f] px-2.5 py-1.5 text-xs text-[#f4f1e9]/45" aria-live="polite">
+                      <Film size={12} />
+                      {videoAvailable === false ? 'Film exports pending' : 'Checking film export'}
+                    </span>
+                  )}
                   <a
                     href={activeFilm.subtitlesSrtUrl}
                     download
                     className="inline-flex items-center gap-1.5 border border-[#29483f] bg-[#10211c] px-2.5 py-1.5 text-xs text-[#f4f1e9]/85 transition hover:border-[#f3b76b]/60 hover:text-[#f3b76b]"
                   >
                     <Download size={12} />
-                    SRT
+                    SRT Draft
                   </a>
                   <a
                     href={activeFilm.subtitlesVttUrl}
@@ -289,7 +308,7 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                     className="inline-flex items-center gap-1.5 border border-[#29483f] bg-[#10211c] px-2.5 py-1.5 text-xs text-[#f4f1e9]/85 transition hover:border-[#f3b76b]/60 hover:text-[#f3b76b]"
                   >
                     <Download size={12} />
-                    VTT
+                    VTT Draft
                   </a>
                 </div>
               </div>
@@ -313,19 +332,19 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                 <dl className="grid grid-cols-2 gap-3 border-y border-[#29483f]/45 py-4 text-xs">
                   <div>
                     <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#f4f1e9]/45">
-                      Master Format
+                      Target Master Format
                     </dt>
                     <dd className="mt-1 font-medium text-[#f4f1e9]">3840 &times; 2160 &middot; 24 FPS</dd>
                   </div>
                   <div>
                     <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#f4f1e9]/45">
-                      Delivery Format
+                      Target Delivery Format
                     </dt>
                     <dd className="mt-1 font-medium text-[#f4f1e9]">1920 &times; 1080 &middot; H.264</dd>
                   </div>
                   <div>
                     <dt className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#f4f1e9]/45">
-                      Audio Master
+                      Target Audio Master
                     </dt>
                     <dd className="mt-1 font-medium text-[#f4f1e9]">48kHz Stereo &middot; -14 LUFS</dd>
                   </div>
@@ -403,9 +422,9 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                 <div className="lg:col-span-5">
                   <div className="mb-3 flex items-center justify-between">
                     <h4 className="font-mono text-xs uppercase tracking-[0.14em] text-[#f3b76b]">
-                      Timecoded Voiceover Script
+                      Voiceover Script & Draft Cue Map
                     </h4>
-                    <span className="text-xs text-[#f4f1e9]/50">Click any cue to jump in player</span>
+                    <span className="text-xs text-[#f4f1e9]/50">{videoAvailable === false ? 'Seeking unlocks when the MP4 is available' : 'Click any cue to jump in player'}</span>
                   </div>
                   <div className="divide-y divide-[#29483f]/35 border border-[#29483f]/50 bg-[#10211c]/40">
                     {activeFilm.cues.map(cue => {
@@ -415,7 +434,8 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                           key={cue.id}
                           type="button"
                           onClick={() => handleSeekToCue(cue.startSec)}
-                          className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
+                          disabled={videoAvailable === false}
+                          className={`flex w-full items-start gap-3 px-4 py-3 text-left transition disabled:cursor-not-allowed disabled:opacity-45 ${
                             isCurrent
                               ? 'bg-[#172d29] text-[#f4f1e9]'
                               : 'text-[#f4f1e9]/75 hover:bg-[#172d29]/50 hover:text-[#f4f1e9]'
@@ -525,10 +545,10 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
 
                 <div className="border-t border-[#29483f]/45 pt-7">
                   <h4 className="font-mono text-xs uppercase tracking-[0.14em] text-[#f3b76b]">
-                    12-Frame Visual QA Inspection Contact Sheets
+                    12-Frame Sampled Visual Contact Sheets
                   </h4>
                   <p className="mt-1 text-xs text-[#f4f1e9]/65">
-                    Click any contact sheet to inspect framing, typography legibility, and 9:16 center-safe balance across all 120 seconds.
+                    These are 12 sampled frames per film, not a complete frame-by-frame export QA. Final release still requires full-length video, audio, subtitle and UI-accuracy review.
                   </p>
                   <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-3">
                     {QUIZARE_CAMPAIGN_FILMS.map(film => (
@@ -541,7 +561,7 @@ export default function QuizareCampaignModal({ onClose }: QuizareCampaignModalPr
                           onClick={() =>
                             setLightboxImage({
                               src: film.qaContactSheetUrl,
-                              title: `Film ${film.number} — ${film.title} (12-Frame QA Sheet)`,
+                              title: `Film ${film.number} — ${film.title} (12-Frame Sample Sheet)`,
                             })
                           }
                           className="block w-full bg-black text-left"

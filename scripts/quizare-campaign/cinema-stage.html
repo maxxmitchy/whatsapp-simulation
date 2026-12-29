@@ -1635,6 +1635,27 @@ window.renderFrame = (filmId, t) => {
     root.innerHTML = renderFilm01(t);
   } else if (filmId === 'film-02-inside-quizare') {
     root.innerHTML = renderFilm02(t);
+    if (t >= 14.5 && t < 114) {
+      const disclosure = document.createElement('div');
+      disclosure.textContent = 'ILLUSTRATIVE INTERFACE · DEMO CONTENT';
+      disclosure.setAttribute('aria-label', 'Illustrative interface and demonstration content');
+      Object.assign(disclosure.style, {
+        position: 'absolute',
+        right: '34px',
+        bottom: '28px',
+        zIndex: '120',
+        padding: '8px 12px',
+        border: '1px solid rgba(243,183,107,0.42)',
+        background: 'rgba(7,10,9,0.82)',
+        color: '#f3b76b',
+        fontFamily: 'var(--font-mono)',
+        fontSize: '12px',
+        letterSpacing: '0.12em',
+        lineHeight: '1.2',
+        pointerEvents: 'none',
+      });
+      root.appendChild(disclosure);
+    }
   } else {
     root.innerHTML = renderFilm03(t);
   }

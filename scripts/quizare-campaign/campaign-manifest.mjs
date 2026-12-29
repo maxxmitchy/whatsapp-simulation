@@ -62,7 +62,7 @@ export const CAMPAIGN_FILMS = [
     number: '02',
     slug: 'film-02-inside-quizare',
     title: 'Inside QUIZARE',
-    subtitle: 'Authentic Product Walkthrough & Architecture',
+    subtitle: 'Product Workflow Walkthrough & Architecture',
     durationSec: 120,
     fps: 24,
     voice: 'Charon',

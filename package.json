@@ -29,7 +29,13 @@
     "test:motion:fast": "node --test-concurrency=4 --import tsx --test src/lib/motion/motionTimeline.test.ts src/lib/motion/motionVisualQa.test.ts src/lib/motion/motionCharacterChoreography.test.ts src/lib/motion/motionGoldenVideoFixtures.test.ts src/lib/motion/motionThreeBehaviors.test.ts src/lib/motion/motionThreeVisualQa.test.ts",
     "assets:ingest:polyhaven": "node scripts/ingest-polyhaven-hdri.mjs studio_small_09 studio_small_08 industrial_workshop_foundry kloppenheim_06 photo_studio_loft_hall && node scripts/ingest-polyhaven-model.mjs Camera_01 2k && node scripts/ingest-polyhaven-model.mjs industrial_microscope 2k && node scripts/ingest-nih3d-glomerulus.mjs && node scripts/build-motion-attribution-ledger.mjs && node --import tsx scripts/verify-motion-hdri-manifests.mjs && node --import tsx scripts/verify-motion-gltf-manifests.mjs",
     "prebuild": "npm run assets:ingest:polyhaven",
-    "test:motion-dpr": "REQUIRE_WEBGL=true playwright test e2e/motion-three-dpr.spec.ts --project=chromium"
+    "test:motion-dpr": "REQUIRE_WEBGL=true playwright test e2e/motion-three-dpr.spec.ts --project=chromium",
+    "campaign:audio": "node scripts/quizare-campaign/generate-audio-and-subtitles.mjs",
+    "campaign:score": "node scripts/quizare-campaign/compose-scores.mjs",
+    "campaign:qa": "node scripts/quizare-campaign/render-films.mjs qa-only",
+    "campaign:render:1080": "node scripts/quizare-campaign/render-films.mjs all downscale --pixel-ratio=2",
+    "campaign:render:4k": "node scripts/quizare-campaign/render-films.mjs all all --pixel-ratio=2",
+    "campaign:verify": "node scripts/quizare-campaign/verify-campaign.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1184.0",

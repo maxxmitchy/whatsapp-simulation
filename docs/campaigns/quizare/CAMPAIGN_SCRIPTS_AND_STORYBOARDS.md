@@ -5,7 +5,7 @@
 - **Brand Tagline:** LEARN. PARTICIPATE. CONNECT. GROW.
 - **Verified Official URL:** `https://quizare.ai.studio` (confirmed via `maxxmitchy/quizare` production acceptance record and authentic live mobile capture `Screenshot_20261228_234754_Chrome_acda3d19.jpg`)
 - **Initial Professional Community:** Pharmacy (with platform architecture designed to expand across professional communities over time)
-- **Delivery Specs:** Three 120-second films · 16:9 landscape (with 9:16 center-safe composition framing) · Consistent 24.000 FPS CFR · 4K UHD (`3840×2160`) master + 1080p (`1920×1080`) delivery H.264 High Profile MP4 · 48 kHz Stereo AAC 256 kbps (-14 LUFS broadcast loudness) · Frame-accurate editable `.srt` & `.vtt` subtitles
+- **Target Delivery Specs:** Three 120-second films · 16:9 landscape (with 9:16 center-safe composition framing) · Consistent 24.000 FPS CFR · native 4K UHD (`3840×2160`) master + 1080p (`1920×1080`) delivery H.264 High Profile MP4 · 48 kHz Stereo AAC 256 kbps (-14 LUFS broadcast loudness) · editable `.srt` & `.vtt` subtitles. These are target specifications, not proof that final MP4s have been rendered.
 
 ---
 
@@ -19,14 +19,14 @@ Every frame, line of narration, UI screen, and caption across all three films st
 | **No CPD / Licensing Claims** | Zero claims of accredited CPD credits, regulatory licensing, or statutory certification. |
 | **No Money / Payout Promises** | Zero real-money prize claims, active payment gateways, or payout promises. All demonstrated challenges clearly state *Free participation*. |
 | **Zero Fabricated Metrics** | Zero invented user counts, active player totals, ratings, awards, or fake testimonials. |
-| **Authentic UI Fidelity** | Every interface sequence in Film 02 reflects real confirmed QUIZARE functionality (`Home`, `Discover`, `Challenge Details`, `Creator Workspace`, `Independent Review Moderation`, `Live Timed Arena` with global navigation hidden, `Server-Authoritative Verified Standings`, `My Dashboard & Participation History`, and Light/Dark themes). |
+| **Product Truth & UI Fidelity** | The mobile landing screenshot and three-pillar image are first-party QUIZARE captures. The desktop discovery, challenge details, creator, reviewer, live arena, standings and dashboard scenes are art-directed illustrative UI reconstructions based on documented workflows, not direct screen recordings of the live application. Example challenge content and standings are illustrative. The rendered Film 02 stage now labels these reconstructed scenes “ILLUSTRATIVE INTERFACE · DEMO CONTENT”. Replace them with verified live screen recordings if the campaign is later positioned as a literal live-product screen demonstration. |
 | **Brand Spelling & Lockup** | Always rendered strictly as **QUIZARE** in `Plus Jakarta Sans` Bold with undistorted architectural precision-ring emblem. |
 
 ---
 
 ## 2. Film 01 — A New Era of Knowledge (120 Seconds)
 
-**Purpose:** Establish the QUIZARE brand, evoke intellectual curiosity and emotional resonance, and inspire viewers to explore the platform.
+**Purpose:** Establish the QUIZARE brand, evoke intellectual curiosity and emotional resonance, and inspire viewers to explore the platform. The storyboard/contact sheets are creative previews; they are not final rendered-video QA.
 
 ### Complete Voiceover Script (Verified Spoken Timings)
 
@@ -82,7 +82,7 @@ Every frame, line of narration, UI screen, and caption across all three films st
 ### Scene-by-Scene Storyboard — Film 02
 
 1. **Opening (`00:00 – 00:14.5`) — Authentic Live Product Entrance**: Realistic tilted smartphone chassis scrolling the actual live production screenshot `Screenshot_20261228_234754_Chrome_acda3d19.jpg` alongside the authentic `image_c57366f9.png` pillar bar (`Timed sittings · Independent review · Verified rankings`).
-2. **Stage 01 (`00:13.6 – 00:24.0`) — Discover Challenges**: Matte-aluminum desktop viewport displaying QUIZARE's authentic `Discover` workspace (`quizare.ai.studio / discover`) highlighting reviewed pharmacy challenges (`Free participation`, zero invented participant metrics).
+2. **Stage 01 (`00:13.6 – 00:24.0`) — Discover Challenges**: Art-directed desktop reconstruction of the documented QUIZARE `Discover` workflow (`quizare.ai.studio / discover`), highlighting reviewed pharmacy challenges. This is illustrative UI, not a live screen recording; example challenge content is demo data.
 3. **Stage 02 (`00:23.1 – 00:34.4`) — Challenge Details**: Zoom into `Clinical Pharmacology & Therapeutics Challenge` showing question count (`12`), server-clocked timer (`15s`), integrity safeguards, and `Register for Challenge`.
 4. **Stage 03 (`00:33.5 – 00:46.8`) — Creator Workspace**: Animated walkthrough of `Step 3 of 6 · Build the Structured Question Set`, highlighting a clinical pharmacy stem, four structured options (`A–D`), verified answer key selection, and attached clinical rationale.
 5. **Stage 04 (`00:45.9 – 00:59.5`) — Independent Review & Governance**: Architectural separation between `Role A: Challenge Creator` and `Role B: Independent Reviewer` over live review verification checklist, resolving with `Approved for Publication ✓` synchronized to a harmonic confirmation chime at `00:54.5`.
@@ -95,7 +95,7 @@ Every frame, line of narration, UI screen, and caption across all three films st
 
 ## 4. Film 03 — Your Knowledge. Your Moment. (120 Seconds)
 
-**Purpose:** Create genuine emotional desire, anticipation, and momentum — inspiring students and professionals to participate.
+**Purpose:** Create genuine emotional desire, anticipation, and momentum — inspiring students and professionals to participate. Example visual results and countdowns must not be interpreted as live participant data.
 
 ### Complete Voiceover Script (Verified Spoken Timings)
 
