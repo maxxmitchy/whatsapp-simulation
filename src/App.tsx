@@ -43,6 +43,7 @@ import type { BillingEntitlement, BillingLedgerEntry, BillingOrderResult, Billin
 import type { FirebaseSession } from './services/firebaseRest';
 import { getR2DownloadUrlWithMeta, isAbortError, uploadMediaToR2WithMeta } from './services/r2Service';
 import { WHATSAPP_DEMO_STATE } from './platforms/whatsappPlatform';
+import { safeGetLocalStorage, safeRemoveLocalStorage, safeSetLocalStorage } from './lib/safeStorage';
 import './whatsappExport.css';
 
 type Project = ProjectRecord;
@@ -647,7 +648,7 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     import('./lib/browserProject').then(({ BROWSER_PROJECTS_KEY, parseBrowserProjects }) => {
-      if (!cancelled && !firebaseSession) setBrowserProjects(parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects);
+      if (!cancelled && !firebaseSession) setBrowserProjects(parseBrowserProjects(safeGetLocalStorage(BROWSER_PROJECTS_KEY)).projects);
     });
     return () => { cancelled = true; };
   }, [view, firebaseSession]);
@@ -665,7 +666,7 @@ export default function App() {
       ]);
       const cloud = await listCloudBrowserProjects(firebaseSession);
       if (cancelled) return;
-      const local = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects;
+      const local = parseBrowserProjects(safeGetLocalStorage(BROWSER_PROJECTS_KEY)).projects;
       const { projects: mergedBrowser } = mergeBrowserProjects(local, cloud);
       setBrowserProjects(mergedBrowser);
     })()
@@ -677,7 +678,7 @@ export default function App() {
     let cancelled = false;
     import('./lib/gmailProject').then(({ GMAIL_PROJECTS_KEY, mergeGmailProjects, parseGmailProjects }) => {
       if (cancelled) return;
-      const localProjects = parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY));
+      const localProjects = parseGmailProjects(safeGetLocalStorage(GMAIL_PROJECTS_KEY));
       // Do not let this background storage read overwrite a starter project
       // created by the Gmail-route effect while the same module was loading.
       setGmailProjects(current => localProjects.length
@@ -706,10 +707,10 @@ export default function App() {
       setGmailProjects(current => {
         const local = mergeGmailProjects(
           current,
-          parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY)),
+          parseGmailProjects(safeGetLocalStorage(GMAIL_PROJECTS_KEY)),
         );
         const merged = mergeGmailProjects(local, cloud);
-        localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(merged));
+        safeSetLocalStorage(GMAIL_PROJECTS_KEY, JSON.stringify(merged));
         return merged;
       });
     })()
@@ -726,13 +727,13 @@ export default function App() {
       const { GMAIL_PROJECTS_KEY, createDefaultGmailProject, parseGmailProjects } = await import('./lib/gmailProject');
       if (cancelled) return;
       setGmailProjects(current => {
-        const base = current.length ? current : parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY));
+        const base = current.length ? current : parseGmailProjects(safeGetLocalStorage(GMAIL_PROJECTS_KEY));
         if (base.length) {
           setActiveGmailId(prev => (prev && base.some(p => p.id === prev) ? prev : base[0].id));
           return base;
         }
         const starter = createDefaultGmailProject();
-        localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify([starter]));
+        safeSetLocalStorage(GMAIL_PROJECTS_KEY, JSON.stringify([starter]));
         setActiveGmailId(starter.id);
         return [starter];
       });
@@ -1130,18 +1131,18 @@ export default function App() {
     const hydrateWorkspace = async () => {
       const requestedProjectId = readWorkspaceRoute().projectId;
       const initialMessageId = new URLSearchParams(window.location.search).get('message');
-      const localResult = await parseProjectRecords(localStorage.getItem(LOCAL_PROJECTS_KEY));
+      const localResult = await parseProjectRecords(safeGetLocalStorage(LOCAL_PROJECTS_KEY));
       if (cancelled) return;
       if (localResult.skipped) notify('Some damaged local project records were skipped. Other projects were preserved.');
 
       let resolvedLocalRecords = localResult.records;
       if (!resolvedLocalRecords.length) {
-        const legacy = await parseProjectRecords(localStorage.getItem(LEGACY_PROJECTS_KEY));
+        const legacy = await parseProjectRecords(safeGetLocalStorage(LEGACY_PROJECTS_KEY));
         if (cancelled) return;
         if (legacy.records.length) {
           resolvedLocalRecords = legacy.records;
-          localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
-          localStorage.removeItem(LEGACY_PROJECTS_KEY);
+          safeSetLocalStorage(LOCAL_PROJECTS_KEY, JSON.stringify(legacy.records));
+          safeRemoveLocalStorage(LEGACY_PROJECTS_KEY);
           notify('Your previous local projects have been migrated.');
         }
       }
@@ -1158,7 +1159,7 @@ export default function App() {
       if (cancelled) return;
 
       if (session) {
-        const accountResult = await parseProjectRecords(localStorage.getItem(accountProjectsKey(session.uid)));
+        const accountResult = await parseProjectRecords(safeGetLocalStorage(accountProjectsKey(session.uid)));
         if (cancelled) return;
         if (accountResult.skipped) notify('Some damaged account project records were skipped.');
         const combinedCached = mergeProjectRecords(resolvedLocalRecords, accountResult.records);
@@ -1808,21 +1809,19 @@ export default function App() {
 
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      if (projects.length) localStorage.setItem(storageKey, JSON.stringify(projects));
-      else localStorage.removeItem(storageKey);
-    } catch {
-      notify('Browser storage is full. Export a backup before continuing.');
+    if (projects.length) {
+      safeSetLocalStorage(storageKey, JSON.stringify(projects));
+    } else {
+      safeRemoveLocalStorage(storageKey);
     }
   }, [projects, hydrated, storageKey]);
 
   useEffect(() => {
     if (!hydrated || !firebaseSession) return;
-    try {
-      if (localWorkspaceProjects.length) localStorage.setItem(LOCAL_PROJECTS_KEY, JSON.stringify(localWorkspaceProjects));
-      else localStorage.removeItem(LOCAL_PROJECTS_KEY);
-    } catch {
-      notify('Local workspace storage is full. Export a backup before continuing.');
+    if (localWorkspaceProjects.length) {
+      safeSetLocalStorage(LOCAL_PROJECTS_KEY, JSON.stringify(localWorkspaceProjects));
+    } else {
+      safeRemoveLocalStorage(LOCAL_PROJECTS_KEY);
     }
   }, [localWorkspaceProjects, hydrated, firebaseSession]);
 
@@ -1976,7 +1975,7 @@ export default function App() {
     const created = createDefaultGmailProject();
     setGmailProjects(current => {
       const next = [created, ...current];
-      localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(next));
+      safeSetLocalStorage(GMAIL_PROJECTS_KEY, JSON.stringify(next));
       return next;
     });
     setActiveGmailId(created.id);
@@ -1994,7 +1993,7 @@ export default function App() {
         return updatedProject;
       });
       void import('./lib/gmailProject').then(({ GMAIL_PROJECTS_KEY }) => {
-        localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(next));
+        safeSetLocalStorage(GMAIL_PROJECTS_KEY, JSON.stringify(next));
       });
       if (firebaseSession && updatedProject) {
         const snapshotToSave = updatedProject;
@@ -2269,9 +2268,9 @@ export default function App() {
         }
         setGmailProjects(current => current.filter(item => item.id !== project.id));
         if (activeGmailId === project.id) setActiveGmailId('');
-        const remainingLocal = parseGmailProjects(localStorage.getItem(GMAIL_PROJECTS_KEY)).filter(item => item.id !== project.id);
-        if (remainingLocal.length) localStorage.setItem(GMAIL_PROJECTS_KEY, JSON.stringify(remainingLocal));
-        else localStorage.removeItem(GMAIL_PROJECTS_KEY);
+        const remainingLocal = parseGmailProjects(safeGetLocalStorage(GMAIL_PROJECTS_KEY)).filter(item => item.id !== project.id);
+        if (remainingLocal.length) safeSetLocalStorage(GMAIL_PROJECTS_KEY, JSON.stringify(remainingLocal));
+        else safeRemoveLocalStorage(GMAIL_PROJECTS_KEY);
         setPendingDelete(null);
         notify('Gmail simulation deleted');
         return;
@@ -2292,9 +2291,9 @@ export default function App() {
         }
         setBrowserProjects(current => current.filter(item => item.id !== project.id));
         if (browserInitialProjectId === project.id) setBrowserInitialProjectId('');
-        const remainingLocal = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY)).projects.filter(item => item.id !== project.id);
-        if (remainingLocal.length) localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(remainingLocal));
-        else localStorage.removeItem(BROWSER_PROJECTS_KEY);
+        const remainingLocal = parseBrowserProjects(safeGetLocalStorage(BROWSER_PROJECTS_KEY)).projects.filter(item => item.id !== project.id);
+        if (remainingLocal.length) safeSetLocalStorage(BROWSER_PROJECTS_KEY, JSON.stringify(remainingLocal));
+        else safeRemoveLocalStorage(BROWSER_PROJECTS_KEY);
         setPendingDelete(null);
         notify('Browser project deleted');
         return;

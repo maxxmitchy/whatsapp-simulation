@@ -6,6 +6,8 @@ import {
 } from './prankTypes';
 import { createViralStarterProjects } from './viralStarterProjects';
 
+import { safeGetLocalStorage, safeSetLocalStorage } from '../safeStorage';
+
 export const PRANK_REEL_STORAGE_KEY = 'conversation_studio_prank_reels_v1';
 
 export function createStarterPrankProjects(): PrankReelProject[] {
@@ -17,11 +19,11 @@ export function createStarterPrankProjects(): PrankReelProject[] {
 }
 
 export function loadPrankReelProjects(): PrankReelProject[] {
-  if (typeof window === 'undefined' || !window.localStorage) {
+  if (typeof window === 'undefined') {
     return createStarterPrankProjects();
   }
   try {
-    const raw = window.localStorage.getItem(PRANK_REEL_STORAGE_KEY);
+    const raw = safeGetLocalStorage(PRANK_REEL_STORAGE_KEY);
     if (!raw) return createStarterPrankProjects();
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return createStarterPrankProjects();
@@ -40,10 +42,6 @@ export function loadPrankReelProjects(): PrankReelProject[] {
 }
 
 export function savePrankReelProjects(projects: PrankReelProject[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    window.localStorage.setItem(PRANK_REEL_STORAGE_KEY, JSON.stringify(projects));
-  } catch {
-    // Ignore quota errors gracefully; in-memory state stays intact
-  }
+  if (typeof window === 'undefined') return;
+  safeSetLocalStorage(PRANK_REEL_STORAGE_KEY, JSON.stringify(projects));
 }

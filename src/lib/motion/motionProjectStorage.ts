@@ -11,23 +11,33 @@ import {
   LAST_BROADCAST_PROJECT_ID,
 } from './lastBroadcastProduction';
 
+import { safeGetLocalStorage, safeSetLocalStorage } from '../safeStorage';
+
 export const MOTION_LOCAL_STORAGE_KEY = 'conversation-studio:motion-projects:v1';
 const LAST_BROADCAST_IDB_DB = 'conversation-studio-motion';
 const LAST_BROADCAST_IDB_STORE = 'featured-projects';
 const LAST_BROADCAST_IDB_KEY = LAST_BROADCAST_PROJECT_ID;
 
 function openMotionProjectDatabase(): Promise<IDBDatabase | null> {
-  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
-  return new Promise(resolve => {
-    const request = indexedDB.open(LAST_BROADCAST_IDB_DB, 1);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(LAST_BROADCAST_IDB_STORE)) db.createObjectStore(LAST_BROADCAST_IDB_STORE);
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => resolve(null);
-    request.onblocked = () => resolve(null);
-  });
+  try {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    return new Promise(resolve => {
+      try {
+        const request = indexedDB.open(LAST_BROADCAST_IDB_DB, 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(LAST_BROADCAST_IDB_STORE)) db.createObjectStore(LAST_BROADCAST_IDB_STORE);
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+        request.onblocked = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  } catch {
+    return Promise.resolve(null);
+  }
 }
 
 export async function loadFeaturedMotionProjects(): Promise<MotionProject[]> {
@@ -108,7 +118,7 @@ export function ensureLastBroadcastInProjects(projects: MotionProject[]): Motion
 export function loadLocalMotionProjects(uid?: string): MotionProject[] {
   if (typeof window === 'undefined') return [createLastBroadcastMotionProject()];
   const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
-  const stored = parseMotionProjects(window.localStorage.getItem(key));
+  const stored = parseMotionProjects(safeGetLocalStorage(key));
   if (stored.some(isLastBroadcastProject)) {
     return ensureLastBroadcastInProjects(stored);
   }
@@ -134,18 +144,12 @@ export function saveLocalMotionProjects(projects: MotionProject[], uid?: string)
   }
   if (typeof window === 'undefined') return;
   const key = uid ? accountMotionProjectsKey(uid) : MOTION_LOCAL_STORAGE_KEY;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(projects));
-  } catch {
+  if (!safeSetLocalStorage(key, JSON.stringify(projects))) {
     // Strip optional thumbnails and defer the featured project to IndexedDB if localStorage quota is tight.
     const compact = projects
       .filter(p => !isLastBroadcastProject(p))
       .map(p => ({ ...p, thumbnailDataUrl: undefined }));
-    try {
-      window.localStorage.setItem(key, JSON.stringify(compact));
-    } catch {
-      // Ignore quota failure; IndexedDB holds The Last Broadcast and cloud sync remains active if signed in
-    }
+    safeSetLocalStorage(key, JSON.stringify(compact));
   }
 }
 

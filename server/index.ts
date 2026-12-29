@@ -159,9 +159,11 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   const origin = req.headers.origin;
   const currentAllowedOrigins = new Set(
-    (process.env.ALLOWED_ORIGINS ?? 'http://localhost:3000')
-      .split(',')
-      .map(value => value.trim())
+    [
+      ...(process.env.ALLOWED_ORIGINS ?? 'http://localhost:3000').split(','),
+      process.env.APP_URL ?? '',
+    ]
+      .map(value => value.trim().replace(/\/+$/, ''))
       .filter(Boolean),
   );
   if (origin && currentAllowedOrigins.has(origin)) {

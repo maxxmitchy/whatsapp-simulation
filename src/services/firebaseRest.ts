@@ -2,6 +2,7 @@ import { DEFAULT_EXPORT_PROJECT_SETTINGS } from '../lib/exportProjectDefaults';
 import type { ChatState } from '../types';
 import type { ExportProjectSettings } from '../lib/exportProjectDefaults';
 import { apiUrl } from './apiUrl';
+import { safeGetSessionStorage, safeRemoveSessionStorage, safeSetSessionStorage } from '../lib/safeStorage';
 
 const runtimeConfig = typeof window !== 'undefined' ? window.__APP_CONFIG__ : undefined;
 const API_KEY = runtimeConfig?.firebaseApiKey || (typeof import.meta.env !== 'undefined' ? import.meta.env.VITE_FIREBASE_API_KEY : undefined);
@@ -74,17 +75,11 @@ function toSession(response: AuthResponse): FirebaseSession {
 }
 
 function storeSession(session: FirebaseSession) {
-  if (typeof sessionStorage === 'undefined') return;
-  try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  } catch { /* ignore restricted storage contexts */ }
+  safeSetSessionStorage(SESSION_KEY, JSON.stringify(session));
 }
 
 export function clearFirebaseSession() {
-  if (typeof sessionStorage === 'undefined') return;
-  try {
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch { /* ignore restricted storage contexts */ }
+  safeRemoveSessionStorage(SESSION_KEY);
 }
 
 /**
@@ -93,13 +88,7 @@ export function clearFirebaseSession() {
  * without flickering through a logged-out frame.
  */
 export function getCachedFirebaseSession(): FirebaseSession | null {
-  if (typeof sessionStorage === 'undefined') return null;
-  let raw: string | null = null;
-  try {
-    raw = sessionStorage.getItem(SESSION_KEY);
-  } catch {
-    return null;
-  }
+  const raw = safeGetSessionStorage(SESSION_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Partial<FirebaseSession>;
@@ -123,11 +112,9 @@ const pendingRefreshes = new Map<string, Promise<FirebaseSession>>();
 export async function restoreFirebaseSession(): Promise<FirebaseSession | null> {
   const session = getCachedFirebaseSession();
   if (!session) {
-    try {
-      if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(SESSION_KEY)) {
-        clearFirebaseSession();
-      }
-    } catch { /* ignore restricted storage contexts */ }
+    if (safeGetSessionStorage(SESSION_KEY)) {
+      clearFirebaseSession();
+    }
     return null;
   }
   try {

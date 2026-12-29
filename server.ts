@@ -34,6 +34,48 @@ export function parseListenOptions(
   return { port, host };
 }
 
+const NOOP_VITE_CLIENT_SOURCE = `const sheetsMap = new Map();
+export function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+    sheetsMap.set(id, style);
+  } else {
+    style.textContent = content;
+  }
+}
+export function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style) {
+    style.remove();
+    sheetsMap.delete(id);
+  }
+}
+export function createHotContext() {
+  const noop = () => {};
+  return {
+    data: {},
+    accept: noop,
+    acceptExports: noop,
+    dispose: noop,
+    prune: noop,
+    decline: noop,
+    invalidate: noop,
+    on: noop,
+    off: noop,
+    send: noop,
+  };
+}
+export function injectQuery(url) {
+  return url;
+}
+export class ErrorOverlay extends HTMLElement {}
+`;
+
 async function startDevServer() {
   const { app } = await import('./server/index');
   const { port, host } = parseListenOptions(process.argv.slice(2));
@@ -61,6 +103,15 @@ async function startDevServer() {
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API_ROUTE_NOT_FOUND', message: 'The requested API endpoint does not exist.' });
   });
+
+  if (hmrDisabled) {
+    // Vite 6 still injects /@vite/client in middlewareMode even when hmr/ws are false,
+    // attempting a broken WebSocket to port 24678 and throwing an uncaught pageerror.
+    app.get('/@vite/client', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.type('application/javascript').send(NOOP_VITE_CLIENT_SOURCE);
+    });
+  }
 
   app.use(vite.middlewares);
 

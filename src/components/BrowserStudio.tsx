@@ -16,6 +16,7 @@ import {
 } from '../lib/browserProject';
 import { reconcileProjectLibrary, touchProjectRevision } from '../lib/projectLifecycle';
 import { getCachedFirebaseSession, restoreFirebaseSession, type FirebaseSession } from '../services/firebaseRest';
+import { safeGetLocalStorage, safeSetLocalStorage } from '../lib/safeStorage';
 import { listCloudBrowserProjects, saveCloudBrowserProject } from '../services/browserFirebase';
 import { getR2DownloadUrl, isAbortError, reconcileR2ProjectAssets, uploadImageToR2 } from '../services/r2Service';
 import { resolveMediaProgressively } from '../lib/mediaSync';
@@ -578,7 +579,7 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
     let cancelled = false;
     const initialise = async () => {
       // Deterministic hydration order: Auth -> Local -> Cloud -> Reconcile -> Starter only if empty.
-      const saved = parseBrowserProjects(localStorage.getItem(BROWSER_PROJECTS_KEY));
+      const saved = parseBrowserProjects(safeGetLocalStorage(BROWSER_PROJECTS_KEY));
       if (saved.skipped) setToast('Some invalid browser projects were skipped.');
       let session: FirebaseSession | null = null;
       let cloudProjects: BrowserProject[] = [];
@@ -737,8 +738,9 @@ export default function BrowserStudio({ initialProjectId = '' }: { initialProjec
 
   useEffect(() => {
     if (!projects.length || !cloudReady) return;
-    try { localStorage.setItem(BROWSER_PROJECTS_KEY, JSON.stringify(projects)); }
-    catch { setToast('Browser storage is full. Export a backup before continuing.'); }
+    if (!safeSetLocalStorage(BROWSER_PROJECTS_KEY, JSON.stringify(projects))) {
+      setToast('Browser storage is unavailable or full. Export a backup before continuing.');
+    }
   }, [projects, cloudReady]);
 
   const localAdvertAssetSignature = projects.flatMap(item => {
