@@ -1,23 +1,24 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Archive, ArrowDown, ArrowLeft, ArrowUp, BatteryFull, Camera, Check, CheckCheck, CircleDot, Download, FileImage, Film, FolderOpen, ImagePlus, FileText, LayoutDashboard, Mail, Menu, MessageCircle, Mic, MoreHorizontal, MoreVertical, Pause, Paperclip, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Play, Plus, RotateCcw, Search, Send, Settings2, Signal, Smile, Sparkles, Trash2, Users, Video, Wifi, X } from 'lucide-react';
 import { useChat } from './lib/useChat';
-const LazyBrowserStudio = lazy(() => import('./components/BrowserStudio'));
-const LazyGmailStudio = lazy(() => import('./components/GmailStudio'));
-const LazyMotionStudio = lazy(() => import('./components/motion/MotionStudio'));
-const LazyImessagePrankStudio = lazy(() => import('./components/imessagePrank/ImessagePrankStudio'));
-const LazyMotionProjectsSection = lazy(() => import('./components/motion/MotionProjectsSection'));
-const LazyMyExportsView = lazy(() => import('./components/MyExportsView'));
-const LazyExportProgressDock = lazy(() => import('./components/ExportProgressDock').then(m => ({ default: m.ExportProgressDock })));
-const LazyExportCompositionControls = lazy(() => import('./components/ExportCompositionControls').then(m => ({ default: m.ExportCompositionControls })));
+import { lazyWithRetry, retryDynamicImport } from './lib/dynamicImport';
+const LazyBrowserStudio = lazyWithRetry(() => import('./components/BrowserStudio'));
+const LazyGmailStudio = lazyWithRetry(() => import('./components/GmailStudio'));
+const LazyMotionStudio = lazyWithRetry(() => import('./components/motion/MotionStudio'));
+const LazyImessagePrankStudio = lazyWithRetry(() => import('./components/imessagePrank/ImessagePrankStudio'));
+const LazyMotionProjectsSection = lazyWithRetry(() => import('./components/motion/MotionProjectsSection'));
+const LazyMyExportsView = lazyWithRetry(() => import('./components/MyExportsView'));
+const LazyExportProgressDock = lazyWithRetry(() => import('./components/ExportProgressDock').then(m => ({ default: m.ExportProgressDock })));
+const LazyExportCompositionControls = lazyWithRetry(() => import('./components/ExportCompositionControls').then(m => ({ default: m.ExportCompositionControls })));
 import { extractAudioWaveform } from './lib/audioWaveform';
 import { DeviceViewportFrame } from './components/DeviceViewportFrame';
 import { DEFAULT_MOBILE_PREVIEW_SIZE, MOBILE_PREVIEW_PRESETS, getMobilePreviewPreset } from './lib/deviceProfiles';
 import VoiceNoteBubble, { stopAllVoiceNotePlayback, unlockVoiceNoteAudio } from './components/VoiceNoteBubble';
 import VideoMessageBubble from './components/VideoMessageBubble';
-const LazyVoiceRecorderControl = lazy(() => import('./components/VoiceRecorderControl'));
-const LazyWhatsAppVideoViewer = lazy(() => import('./components/WhatsAppVideoViewer'));
-const LazyMediaMessageComposer = lazy(() => import('./components/MediaMessageComposer'));
+const LazyVoiceRecorderControl = lazyWithRetry(() => import('./components/VoiceRecorderControl'));
+const LazyWhatsAppVideoViewer = lazyWithRetry(() => import('./components/WhatsAppVideoViewer'));
+const LazyMediaMessageComposer = lazyWithRetry(() => import('./components/MediaMessageComposer'));
 import type { StagedVideoPayload, StagedVoiceNotePayload } from './components/MediaMessageComposer';
 import type { CallRecord, ChatState, Message, StatusUpdate } from './types';
 import type { BrowserProject } from './lib/browserProject';
@@ -65,10 +66,10 @@ function writeWorkspaceRoute(view: View, projectId = '', mode: 'push' | 'replace
   else window.history.replaceState({ workspace: true }, '', url);
 }
 const demoState: ChatState = WHATSAPP_DEMO_STATE;
-const LazyReactionEditor = lazy(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionEditor })));
-const LazyReactionPlayback = lazy(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionPlayback })));
-const LazyPeopleSettings = lazy(() => import('./components/PeopleSettings'));
-const LazyWhatsAppKeyboard = lazy(() => import('./components/WhatsAppKeyboard'));
+const LazyReactionEditor = lazyWithRetry(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionEditor })));
+const LazyReactionPlayback = lazyWithRetry(() => import('./components/ReactionUI').then(module => ({ default: module.ReactionPlayback })));
+const LazyPeopleSettings = lazyWithRetry(() => import('./components/PeopleSettings'));
+const LazyWhatsAppKeyboard = lazyWithRetry(() => import('./components/WhatsAppKeyboard'));
 const uid = () => crypto.randomUUID();
 const createStarterConversationProject = (): Project => {
   const now = new Date().toISOString();
@@ -740,21 +741,26 @@ export default function App() {
   }, [view]);
   useEffect(() => {
     let cancelled = false;
-    void import('./lib/motion/motionProjectStorage').then(async ({ loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects, ensureLastBroadcastInProjects }) => {
-      const localProjects = loadLocalMotionProjects(firebaseSession?.uid);
-      const featuredProjects = await loadFeaturedMotionProjects();
-      if (cancelled) return;
-      setMotionProjects(current => {
-        const merged = ensureLastBroadcastInProjects(
-          mergeMotionProjects(mergeMotionProjects(current, localProjects), featuredProjects),
-        );
-        if (!activeMotionId && merged.length) {
-          const lb = merged.find(p => p.id === 'the-last-broadcast');
-          setActiveMotionId(lb ? lb.id : merged[0].id);
-        }
-        return merged;
+    void retryDynamicImport(() => import('./lib/motion/motionProjectStorage'))
+      .then(async ({ loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects, ensureLastBroadcastInProjects }) => {
+        const localProjects = loadLocalMotionProjects(firebaseSession?.uid);
+        const featuredProjects = await loadFeaturedMotionProjects();
+        if (cancelled) return;
+        setMotionProjects(current => {
+          const merged = ensureLastBroadcastInProjects(
+            mergeMotionProjects(mergeMotionProjects(current, localProjects), featuredProjects),
+          );
+          if (!activeMotionId && merged.length) {
+            const lb = merged.find(p => p.id === 'the-last-broadcast');
+            setActiveMotionId(lb ? lb.id : merged[0].id);
+          }
+          return merged;
+        });
+      })
+      .catch(error => {
+        if (cancelled) return;
+        console.warn('Motion Studio project hydration deferred after transient module error:', error);
       });
-    });
     return () => { cancelled = true; };
   }, [firebaseSession?.uid]);
   useEffect(() => {
@@ -767,8 +773,8 @@ export default function App() {
     setMotionCloudLoaded(false);
     void (async () => {
       const [{ listCloudMotionProjects }, { loadLocalMotionProjects, loadFeaturedMotionProjects, mergeMotionProjects, saveLocalMotionProjects, ensureLastBroadcastInProjects }] = await Promise.all([
-        import('./services/motionFirebase'),
-        import('./lib/motion/motionProjectStorage'),
+        retryDynamicImport(() => import('./services/motionFirebase')),
+        retryDynamicImport(() => import('./lib/motion/motionProjectStorage')),
       ]);
       const [cloud, featured] = await Promise.all([
         listCloudMotionProjects(firebaseSession),
@@ -799,7 +805,9 @@ export default function App() {
     if (view !== 'motion-editor') return;
     let cancelled = false;
     void (async () => {
-      const { loadLocalMotionProjects, ensureLastBroadcastInProjects } = await import('./lib/motion/motionProjectStorage');
+      const { loadLocalMotionProjects, ensureLastBroadcastInProjects } = await retryDynamicImport(
+        () => import('./lib/motion/motionProjectStorage'),
+      );
       if (cancelled) return;
       setMotionProjects(current => {
         const base = ensureLastBroadcastInProjects(current.length ? current : loadLocalMotionProjects(firebaseSession?.uid));
@@ -808,7 +816,10 @@ export default function App() {
         }
         return base;
       });
-    })();
+    })().catch(error => {
+      if (cancelled) return;
+      console.warn('Motion Studio editor project load failed:', error);
+    });
     return () => { cancelled = true; };
   }, [view, firebaseSession?.uid]);
   useEffect(() => {
