@@ -2,9 +2,22 @@ const memoryLocalStorage = new Map<string, string>();
 const memorySessionStorage = new Map<string, string>();
 
 function resolveBrowserStorage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
-  if (typeof window === 'undefined') return null;
+  // Prefer the browser window when available, but also support globalThis in
+  // non-window runtimes and tests that provide a Storage-compatible shim.
+  if (typeof window !== 'undefined') {
+    try {
+      const storage = window[kind];
+      if (storage) return storage;
+    } catch {
+      // Fall through to the global runtime lookup.
+    }
+  }
   try {
-    return window[kind] ?? null;
+    const runtime = globalThis as typeof globalThis & {
+      localStorage?: Storage;
+      sessionStorage?: Storage;
+    };
+    return runtime[kind] ?? null;
   } catch {
     return null;
   }
