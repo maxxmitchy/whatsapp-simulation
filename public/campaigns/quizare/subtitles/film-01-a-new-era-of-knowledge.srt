@@ -1,78 +1,78 @@
 1
-00:00:02,200 --> 00:00:05,195
+00:00:02,200 --> 00:00:05,611
 Every great discovery begins with a
 question.
 
 2
-00:00:08,200 --> 00:00:14,333
+00:00:08,200 --> 00:00:12,324
 A moment of curiosity. A desire to
 understand. A decision to know more.
 
 3
-00:00:17,500 --> 00:00:22,648
+00:00:17,500 --> 00:00:25,413
 Across quiet studies, clinics, and lecture
 halls, knowledge is everywhere.
 
 4
-00:00:26,500 --> 00:00:29,193
+00:00:26,500 --> 00:00:27,698
 Professionals and students pushing past
 surface answers, testing what they know
 
 5
-00:00:29,193 --> 00:00:29,909
+00:00:27,698 --> 00:00:28,016
 against what matters.
 
 6
-00:00:37,500 --> 00:00:40,212
+00:00:37,500 --> 00:00:48,959
 Yet knowledge should be more than something
 we quietly read, memorise, and leave behind.
 
 7
-00:00:46,500 --> 00:00:54,236
+00:00:49,509 --> 00:00:54,497
 It should challenge us. Sharpen us. Connect
 us.
 
 8
-00:00:55,800 --> 00:00:57,720
+00:00:55,800 --> 00:00:58,054
 Imagine a place where learning becomes
 active participation.
 
 9
-00:01:03,200 --> 00:01:06,740
+00:01:03,200 --> 00:01:06,450
 Where questions are thoughtfully authored,
 independently reviewed, and faced in real
 
 10
-00:01:06,740 --> 00:01:06,951
+00:01:06,450 --> 00:01:06,643
 time.
 
 11
-00:01:12,500 --> 00:01:17,845
+00:01:12,500 --> 00:01:18,116
 Where what you know becomes the beginning of
 how you grow alongside your peers.
 
 12
-00:01:22,800 --> 00:01:27,294
+00:01:22,800 --> 00:01:27,471
 Introducing QUIZARE.
 
 13
-00:01:28,200 --> 00:01:32,943
+00:01:28,200 --> 00:01:33,598
 A professional knowledge and engagement
 platform built around learning,
 
 14
-00:01:32,943 --> 00:01:35,481
+00:01:33,598 --> 00:01:36,487
 participation, connection, and growth.
 
 15
-00:01:38,200 --> 00:01:44,428
+00:01:38,200 --> 00:01:45,448
 Starting with pharmacy, and designed to grow
 across professional communities.
 
 16
-00:01:46,000 --> 00:01:47,769
+00:01:46,000 --> 00:01:47,591
 Learn. Participate. Connect. Grow.
 
 17
-00:01:52,000 --> 00:01:56,507
+00:01:52,000 --> 00:01:57,357
 Your next question could take you further.
