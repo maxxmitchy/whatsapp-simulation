@@ -11,6 +11,10 @@ import {
   PrankGenerateRequestSchema,
   PrankRegenerateVisualRequestSchema,
 } from './imessagePrankDirector';
+import {
+  generatePrankVoiceoverClips,
+  PrankVoiceoverRequestSchema,
+} from './imessagePrankVoiceover';
 import { isWebmPayload, MAX_WEBM_EXPORT_BYTES, normalizeMp4Bitrate, transcodeWebmToMp4 } from './videoExport';
 
 type AuthenticatedRequest = Request & { userId?: string; email?: string };
@@ -200,6 +204,39 @@ export function registerImessagePrankRoutes(app: Express, requireFirebaseUser: A
       try {
         const imageUrl = await generatePrankSceneArtworkWithGemini(parsed.data);
         res.status(200).json({ imageUrl });
+      } catch (error) {
+        const mapped = mapPrankAiError(error);
+        res.status(mapped.status).json({ error: mapped.code, message: mapped.message });
+      }
+    },
+  );
+
+  app.post(
+    '/api/imessage-prank/voiceover',
+    requirePrankAccess,
+    express.json({ limit: '128kb', strict: true }),
+    async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+      const actorId = req.userId ?? `anon:${req.ip}`;
+      if (!checkPrankRateLimit(`vo:${actorId}`, 15, 10 * 60_000)) {
+        res.status(429).json({
+          error: 'PRANK_VOICEOVER_RATE_LIMITED',
+          message: 'Too many voiceover generations recently. Please wait a moment.',
+        });
+        return;
+      }
+
+      const parsed = PrankVoiceoverRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: 'INVALID_VOICEOVER_REQUEST',
+          message: parsed.error.issues[0]?.message ?? 'Invalid voiceover script request.',
+        });
+        return;
+      }
+
+      try {
+        const clips = await generatePrankVoiceoverClips(parsed.data);
+        res.status(200).json({ clips });
       } catch (error) {
         const mapped = mapPrankAiError(error);
         res.status(mapped.status).json({ error: mapped.code, message: mapped.message });

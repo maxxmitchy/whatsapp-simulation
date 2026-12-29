@@ -116,7 +116,7 @@
 
 .prank-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid #20222a;
   background: #101116;
 }
@@ -150,6 +150,7 @@
 }
 
 .prank-ai-pane,
+.prank-stage-pane,
 .prank-script-pane,
 .prank-photos-pane,
 .prank-sound-pane {
@@ -1066,6 +1067,18 @@
   display: flex;
 }
 
+.prank-phone-bezel.is-stage-frame {
+  border-radius: 18px;
+  padding: 0;
+  background: #08090c;
+  border: 1px solid #2a2e3a;
+  overflow: hidden;
+}
+
+.prank-phone-bezel.is-stage-frame .prank-canvas {
+  border-radius: 17px;
+}
+
 .prank-canvas {
   width: 100%;
   height: 100%;
@@ -1148,6 +1161,10 @@
   background: #38bdf8;
 }
 
+.prank-marker.marker-ending {
+  background: #34c759;
+}
+
 .prank-timecode {
   font-size: 12px;
   color: #9ca3af;
@@ -1189,3 +1206,150 @@
 .prank-generation-progress-track > div { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0a84ff, #38bdf8); transition: width 350ms ease; }
 .prank-generation-progress-meta { color: #a9c6e8; font-size: 11px; font-variant-numeric: tabular-nums; }
 .prank-generation-stale { margin: 9px 0 0; color: #fcd9a6; font-size: 11px; line-height: 1.45; }
+
+/* Stage & Look + Voiceover Controls */
+.prank-seg-grid {
+  display: grid;
+  gap: 6px;
+}
+
+.prank-seg-grid.cols-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.prank-seg-grid.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.prank-seg-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 8px;
+  border-radius: 8px;
+  border: 1px solid #282c38;
+  background: #171921;
+  color: #d1d5db;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.prank-seg-btn.stacked {
+  align-items: flex-start;
+  text-align: left;
+  padding: 8px 10px;
+}
+
+.prank-seg-btn:hover {
+  border-color: #3f4659;
+  background: #1d202b;
+}
+
+.prank-seg-btn.active {
+  border-color: #0a84ff;
+  background: rgba(10, 132, 255, 0.16);
+  color: #ffffff;
+}
+
+.prank-seg-btn strong {
+  font-size: 12px;
+  font-weight: 650;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.prank-seg-btn span {
+  font-size: 10.5px;
+  color: #9ca3af;
+  line-height: 1.25;
+}
+
+.prank-backdrop-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.prank-backdrop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border-radius: 9px;
+  border: 1px solid #282c38;
+  background: #14161e;
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease;
+}
+
+.prank-backdrop-card:hover {
+  border-color: #4b5563;
+}
+
+.prank-backdrop-card.active {
+  border-color: #0a84ff;
+  box-shadow: 0 0 0 1px rgba(10, 132, 255, 0.45);
+}
+
+.prank-backdrop-card img {
+  width: 100%;
+  height: 68px;
+  object-fit: cover;
+  display: block;
+}
+
+.prank-backdrop-card span {
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #e5e7eb;
+}
+
+.prank-swatch-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.prank-swatch-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid #282c38;
+  background: #171921;
+  color: #d1d5db;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prank-swatch-btn.active {
+  border-color: #0a84ff;
+  background: rgba(10, 132, 255, 0.16);
+  color: #ffffff;
+}
+
+.prank-swatch-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.prank-vo-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prank-vo-actions .prank-btn-primary {
+  flex: 1;
+}

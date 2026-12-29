@@ -7,10 +7,12 @@ import {
   Download,
   Eraser,
   Eye,
+  Film,
   Image as ImageIcon,
   Layers,
   Loader2,
   MessageSquare,
+  Mic,
   Music,
   Pause,
   Play,
@@ -18,6 +20,7 @@ import {
   RefreshCw,
   RotateCcw,
   Sliders,
+  Smartphone,
   Sparkles,
   Trash2,
   Upload,
@@ -36,24 +39,42 @@ import {
   type LoadedPrankImageMap,
 } from '../../lib/imessagePrank/prankCanvasRenderer';
 import { loadPrankReelProjects, savePrankReelProjects } from '../../lib/imessagePrank/prankStorage';
-import { compilePrankTimeline } from '../../lib/imessagePrank/prankTimeline';
+import { compilePrankTimeline, hashVoiceoverText } from '../../lib/imessagePrank/prankTimeline';
 import {
   createManualBlankPrankProject,
   createOilTrenchPrankStarter,
   createPainterPrankStarter,
+  DEFAULT_PRANK_ENDING,
   DEFAULT_PRANK_REALISM,
+  DEFAULT_PRANK_STAGING,
+  DEFAULT_PRANK_VOICEOVER,
+  PRANK_BACKDROP_CATALOG,
+  PRANK_ENDING_CATALOG,
+  PRANK_FONT_SIZE_CATALOG,
+  PRANK_HAND_SKIN_TONES,
   PRANK_MUSIC_CATALOG,
   PRANK_PROMPT_IDEAS,
   PRANK_SFX_CATALOG,
   PRANK_SOUND_FX_PRESETS,
+  PRANK_STAGING_MODE_CATALOG,
+  PRANK_VOICEOVER_VOICES,
   type PrankBeat,
+  type PrankEndingType,
+  type PrankHandMotion,
+  type PrankHandSkinTone,
+  type PrankMessageFontSize,
   type PrankMusicMood,
   type PrankReaction,
   type PrankReelFormat,
   type PrankReelProject,
   type PrankSfxCue,
   type PrankSoundPreset,
+  type PrankStageBackdrop,
+  type PrankStagingMode,
   type PrankTypingSpeed,
+  type PrankVoiceoverClip,
+  type PrankVoiceoverScope,
+  type PrankVoiceoverVoice,
 } from '../../lib/imessagePrank/prankTypes';
 import { createViralStarterProjects, VIRAL_STARTER_CATALOG } from '../../lib/imessagePrank/viralStarterProjects';
 import {
@@ -71,7 +92,7 @@ type ImessagePrankStudioProps = {
   onRequireSignIn?: (reason: string) => void;
 };
 
-type LeftTab = 'create' | 'script' | 'photos' | 'sound';
+type LeftTab = 'create' | 'stage' | 'script' | 'photos' | 'sound';
 
 const REACTION_OPTIONS: ReadonlyArray<{ id: PrankReaction; label: string }> = [
   { id: 'none', label: 'No Tapback' },
@@ -138,6 +159,9 @@ export default function ImessagePrankStudio({
   const [aiElapsedSeconds, setAiElapsedSeconds] = useState<number>(0);
   const [regeneratingPhotoId, setRegeneratingPhotoId] = useState<string | null>(null);
   const [soundBanner, setSoundBanner] = useState<string>('');
+  const [voBusy, setVoBusy] = useState<boolean>(false);
+  const [voError, setVoError] = useState<string>('');
+  const [voStatus, setVoStatus] = useState<string>('');
 
   // Playback & Canvas state
   const [playing, setPlaying] = useState<boolean>(false);
@@ -166,6 +190,9 @@ export default function ImessagePrankStudio({
   );
 
   const realism = activeProject.realism ?? DEFAULT_PRANK_REALISM;
+  const staging = activeProject.staging ?? DEFAULT_PRANK_STAGING;
+  const ending = activeProject.ending ?? DEFAULT_PRANK_ENDING;
+  const voiceover = activeProject.voiceover ?? DEFAULT_PRANK_VOICEOVER;
   const compiled = useMemo(() => compilePrankTimeline(activeProject), [activeProject]);
 
   // Check server AI capabilities quietly (manual mode always works even if offline / no key)
@@ -338,6 +365,9 @@ export default function ImessagePrankStudio({
       contact: { ...activeProject.contact },
       audio: { ...activeProject.audio },
       realism: { ...realism },
+      staging: { ...staging },
+      ending: { ...ending },
+      voiceover: { ...voiceover, clips: voiceover.clips.map(c => ({ ...c })) },
     };
     setProjects(prev => [copy, ...prev.slice(0, 18)]);
     setActiveProjectId(copy.id);
@@ -550,6 +580,114 @@ export default function ImessagePrankStudio({
     }
   };
 
+  const handleGenerateVoiceover = async () => {
+    if (aiAvailable === false) {
+      setVoError('Voiceover narration requires a server Gemini API key.');
+      return;
+    }
+    setVoBusy(true);
+    setVoError('');
+    setVoStatus('Synthesizing Gemini voiceover clips…');
+
+    try {
+      const existingById = new Map<string, PrankVoiceoverClip>(
+        voiceover.clips.map(clip => [clip.id, clip] as const),
+      );
+      const requiredLines: Array<{
+        id: string;
+        role: 'hook' | 'me' | 'them';
+        text: string;
+        voice: PrankVoiceoverVoice;
+      }> = [];
+
+      if (activeProject.hook.enabled && activeProject.hook.caption.trim()) {
+        requiredLines.push({
+          id: 'hook',
+          role: 'hook',
+          text: activeProject.hook.caption.trim(),
+          voice: voiceover.narratorVoice,
+        });
+      }
+
+      if (voiceover.scope === 'all-messages') {
+        for (const beat of activeProject.beats) {
+          if (beat.kind === 'text' && (beat.sender === 'me' || beat.sender === 'them') && beat.text?.trim()) {
+            requiredLines.push({
+              id: beat.id,
+              role: beat.sender,
+              text: beat.text.trim(),
+              voice: beat.sender === 'me' ? voiceover.senderVoice : voiceover.contactVoice,
+            });
+          }
+        }
+      }
+
+      if (requiredLines.length === 0) {
+        throw new Error('No caption or message lines available to narrate. Enable a hook caption or switch scope to Hook + All Messages.');
+      }
+
+      const toGenerate = requiredLines.filter(line => {
+        const cached = existingById.get(line.id);
+        return !cached || cached.textHash !== hashVoiceoverText(line.text, line.voice);
+      });
+
+      let generatedClips: PrankVoiceoverClip[] = [];
+      if (toGenerate.length > 0) {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (session?.idToken) headers.Authorization = `Bearer ${session.idToken}`;
+        const response = await fetch(apiUrl('/api/imessage-prank/voiceover'), {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ lines: toGenerate }),
+        });
+
+        const payload = (await response.json().catch(() => ({}))) as {
+          clips?: PrankVoiceoverClip[];
+          message?: string;
+        };
+
+        if (response.status === 401 && onRequireSignIn) {
+          onRequireSignIn('Sign in to generate AI voiceover narration.');
+          setVoBusy(false);
+          setVoStatus('');
+          return;
+        }
+
+        if (!response.ok || !Array.isArray(payload.clips)) {
+          throw new Error(payload.message || 'Unable to generate voiceover narration.');
+        }
+        generatedClips = payload.clips;
+      }
+
+      const mergedMap = new Map(existingById);
+      for (const clip of generatedClips) {
+        mergedMap.set(clip.id, clip);
+      }
+      const nextClips = requiredLines
+        .map(line => mergedMap.get(line.id))
+        .filter((clip): clip is PrankVoiceoverClip => Boolean(clip));
+
+      updateActiveProject(p => ({
+        ...p,
+        voiceover: {
+          ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER),
+          enabled: true,
+          clips: nextClips,
+        },
+      }));
+      setVoStatus(
+        toGenerate.length > 0
+          ? `Generated ${generatedClips.length} voiceover clip${generatedClips.length === 1 ? '' : 's'} and synced to timeline.`
+          : 'All voiceover clips are already up to date and enabled.',
+      );
+    } catch (err) {
+      setVoError(err instanceof Error ? err.message : 'Unable to generate voiceover narration.');
+      setVoStatus('');
+    } finally {
+      setVoBusy(false);
+    }
+  };
+
   const handleExportVideo = async () => {
     stopPlayback();
     setExporting(true);
@@ -740,7 +878,7 @@ export default function ImessagePrankStudio({
   };
 
   const beatMarkers = useMemo(() => {
-    const markers: Array<{ pct: number; kind: 'hook' | 'photo' }> = [];
+    const markers: Array<{ pct: number; kind: 'hook' | 'photo' | 'ending' }> = [];
     if (compiled.hookEnabled && compiled.totalDurationMs > 0) {
       markers.push({ pct: (compiled.hookEndMs / compiled.totalDurationMs) * 100, kind: 'hook' });
     }
@@ -749,6 +887,9 @@ export default function ImessagePrankStudio({
         markers.push({ pct: (seg.deliveredMs / compiled.totalDurationMs) * 100, kind: 'photo' });
       }
     });
+    if (compiled.endingWindow && compiled.totalDurationMs > 0) {
+      markers.push({ pct: (compiled.endingWindow.startMs / compiled.totalDurationMs) * 100, kind: 'ending' });
+    }
     return markers;
   }, [compiled]);
 
@@ -820,7 +961,16 @@ export default function ImessagePrankStudio({
             className={leftTab === 'create' ? 'active' : ''}
             onClick={() => setLeftTab('create')}
           >
-            <Sparkles size={14} /> Create
+            <Sparkles size={13} /> Create
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={leftTab === 'stage'}
+            className={leftTab === 'stage' ? 'active' : ''}
+            onClick={() => setLeftTab('stage')}
+          >
+            <Smartphone size={13} /> Stage
           </button>
           <button
             type="button"
@@ -829,7 +979,7 @@ export default function ImessagePrankStudio({
             className={leftTab === 'script' ? 'active' : ''}
             onClick={() => setLeftTab('script')}
           >
-            <MessageSquare size={14} /> Script ({activeProject.beats.length})
+            <MessageSquare size={13} /> Script
           </button>
           <button
             type="button"
@@ -838,7 +988,7 @@ export default function ImessagePrankStudio({
             className={leftTab === 'photos' ? 'active' : ''}
             onClick={() => setLeftTab('photos')}
           >
-            <ImageIcon size={14} /> Photos ({activeProject.photos.length})
+            <ImageIcon size={13} /> Photos
           </button>
           <button
             type="button"
@@ -847,11 +997,282 @@ export default function ImessagePrankStudio({
             className={leftTab === 'sound' ? 'active' : ''}
             onClick={() => setLeftTab('sound')}
           >
-            <Sliders size={14} /> Sound &amp; FX
+            <Sliders size={13} /> Sound
           </button>
         </div>
 
         <div className="prank-tab-body">
+          {leftTab === 'stage' && (
+            <div className="prank-stage-pane">
+              <div className="prank-section-block first">
+                <div className="prank-block-head">
+                  <span>PRESENTATION STAGING</span>
+                </div>
+                <p className="prank-muted-hint">
+                  Live preview and 9:16 MP4 export render the exact same staged camera frame 1-to-1.
+                </p>
+                <div className="prank-seg-grid cols-3">
+                  {PRANK_STAGING_MODE_CATALOG.map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`prank-seg-btn ${staging.mode === opt.id ? 'active' : ''}`}
+                      onClick={() =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          staging: { ...(p.staging ?? DEFAULT_PRANK_STAGING), mode: opt.id as PrankStagingMode },
+                        }))
+                      }
+                    >
+                      <strong>{opt.label}</strong>
+                    </button>
+                  ))}
+                </div>
+
+                {staging.mode !== 'fullscreen' && (
+                  <>
+                    <div>
+                      <label className="prank-label">SCENE BACKDROP</label>
+                      <div className="prank-backdrop-grid">
+                        {PRANK_BACKDROP_CATALOG.map(bg => (
+                          <button
+                            key={bg.id}
+                            type="button"
+                            className={`prank-backdrop-card ${staging.backdrop === bg.id ? 'active' : ''}`}
+                            onClick={() =>
+                              updateActiveProject(p => ({
+                                ...p,
+                                staging: {
+                                  ...(p.staging ?? DEFAULT_PRANK_STAGING),
+                                  backdrop: bg.id as PrankStageBackdrop,
+                                },
+                              }))
+                            }
+                          >
+                            <img src={bg.imageUrl} alt={bg.label} />
+                            <span>{bg.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {staging.mode === 'pov-hand' && (
+                      <div>
+                        <label className="prank-label">HAND SKIN TONE</label>
+                        <div className="prank-swatch-row">
+                          {PRANK_HAND_SKIN_TONES.map(tone => (
+                            <button
+                              key={tone.id}
+                              type="button"
+                              className={`prank-swatch-btn ${staging.skinTone === tone.id ? 'active' : ''}`}
+                              onClick={() =>
+                                updateActiveProject(p => ({
+                                  ...p,
+                                  staging: {
+                                    ...(p.staging ?? DEFAULT_PRANK_STAGING),
+                                    skinTone: tone.id as PrankHandSkinTone,
+                                  },
+                                }))
+                              }
+                            >
+                              <span className="prank-swatch-dot" style={{ background: tone.base }} />
+                              <span>{tone.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="prank-label">HANDHELD CAMERA MOTION</label>
+                      <div className="prank-seg-grid cols-3">
+                        {(['off', 'subtle', 'natural'] as PrankHandMotion[]).map(level => (
+                          <button
+                            key={level}
+                            type="button"
+                            className={`prank-seg-btn ${staging.handMotion === level ? 'active' : ''}`}
+                            onClick={() =>
+                              updateActiveProject(p => ({
+                                ...p,
+                                staging: { ...(p.staging ?? DEFAULT_PRANK_STAGING), handMotion: level },
+                              }))
+                            }
+                          >
+                            <strong>{level === 'off' ? 'Static' : level === 'subtle' ? 'Subtle' : 'Natural'}</strong>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                <label className="prank-checkbox-row compact">
+                  <input
+                    type="checkbox"
+                    checked={staging.twistZoom}
+                    onChange={e =>
+                      updateActiveProject(p => ({
+                        ...p,
+                        staging: { ...(p.staging ?? DEFAULT_PRANK_STAGING), twistZoom: e.target.checked },
+                      }))
+                    }
+                  />
+                  <span>Dynamic camera punch-in on shock twists &amp; SFX</span>
+                </label>
+              </div>
+
+              <div className="prank-section-block">
+                <div className="prank-block-head">
+                  <span>CHAT MESSAGE TEXT SIZE</span>
+                </div>
+                <div className="prank-seg-grid cols-2">
+                  {PRANK_FONT_SIZE_CATALOG.map(preset => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className={`prank-seg-btn stacked ${realism.messageFontSize === preset.id ? 'active' : ''}`}
+                      onClick={() =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          realism: {
+                            ...(p.realism ?? DEFAULT_PRANK_REALISM),
+                            messageFontSize: preset.id as PrankMessageFontSize,
+                          },
+                        }))
+                      }
+                    >
+                      <strong>
+                        {preset.label} · {preset.px}px
+                      </strong>
+                      <span>{preset.shortDesc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="prank-section-block">
+                <div className="prank-block-head">
+                  <span>DRAMATIC ENDING</span>
+                  {compiled.endingWindow && (
+                    <button
+                      type="button"
+                      className="prank-mini-btn accent"
+                      onClick={() => {
+                        if (!compiled.endingWindow) return;
+                        startPlayback(Math.max(0, compiled.endingWindow.startMs - 500));
+                      }}
+                    >
+                      <Film size={12} /> Preview Ending
+                    </button>
+                  )}
+                </div>
+
+                <div className="prank-seg-grid cols-2">
+                  {PRANK_ENDING_CATALOG.map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`prank-seg-btn stacked ${ending.type === opt.id ? 'active' : ''}`}
+                      onClick={() =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          ending: { ...(p.ending ?? DEFAULT_PRANK_ENDING), type: opt.id as PrankEndingType },
+                        }))
+                      }
+                    >
+                      <strong>{opt.label}</strong>
+                      <span>{opt.shortDesc}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {ending.type === 'incoming-call' && (
+                  <div className="prank-field-grid">
+                    <div>
+                      <label className="prank-label">CALLER NAME</label>
+                      <input
+                        className="prank-input"
+                        placeholder={activeProject.contact.name}
+                        value={ending.callerName}
+                        onChange={e =>
+                          updateActiveProject(p => ({
+                            ...p,
+                            ending: { ...(p.ending ?? DEFAULT_PRANK_ENDING), callerName: e.target.value },
+                          }))
+                        }
+                      />
+                    </div>
+                    <div>
+                      <label className="prank-label">CALL LABEL</label>
+                      <input
+                        className="prank-input"
+                        placeholder="mobile"
+                        value={ending.callerSubtitle}
+                        onChange={e =>
+                          updateActiveProject(p => ({
+                            ...p,
+                            ending: { ...(p.ending ?? DEFAULT_PRANK_ENDING), callerSubtitle: e.target.value },
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {ending.type === 'part-2-card' && (
+                  <>
+                    <div className="prank-field">
+                      <label className="prank-label">CLIFFHANGER HEADLINE</label>
+                      <input
+                        className="prank-input"
+                        value={ending.cliffhangerText}
+                        onChange={e =>
+                          updateActiveProject(p => ({
+                            ...p,
+                            ending: { ...(p.ending ?? DEFAULT_PRANK_ENDING), cliffhangerText: e.target.value },
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="prank-field">
+                      <label className="prank-label">SUBTITLE / COMMENT PROMPT</label>
+                      <input
+                        className="prank-input"
+                        value={ending.cliffhangerSubtext}
+                        onChange={e =>
+                          updateActiveProject(p => ({
+                            ...p,
+                            ending: { ...(p.ending ?? DEFAULT_PRANK_ENDING), cliffhangerSubtext: e.target.value },
+                          }))
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+
+                {ending.type !== 'none' && (
+                  <div className="prank-slider-row">
+                    <label className="prank-label">
+                      ENDING DURATION ({(ending.durationMs / 1000).toFixed(1)}s)
+                    </label>
+                    <input
+                      type="range"
+                      min={1800}
+                      max={6000}
+                      step={200}
+                      value={ending.durationMs}
+                      onChange={e =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          ending: { ...(p.ending ?? DEFAULT_PRANK_ENDING), durationMs: Number(e.target.value) },
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           {leftTab === 'create' && (
             <div className="prank-ai-pane">
               {/* Manual Start (Always works with zero API key) */}
@@ -1753,6 +2174,210 @@ export default function ImessagePrankStudio({
             <div className="prank-sound-pane">
               <div className="prank-section-block first">
                 <div className="prank-block-head">
+                  <span>AI VOICEOVER NARRATION (GEMINI TTS)</span>
+                </div>
+                <p className="prank-muted-hint">
+                  Narrate the opening hook or full conversation with distinct voices and automatic background music ducking in live preview and MP4 export.
+                </p>
+
+                <label className="prank-checkbox-row compact">
+                  <input
+                    type="checkbox"
+                    checked={voiceover.enabled}
+                    onChange={e =>
+                      updateActiveProject(p => ({
+                        ...p,
+                        voiceover: { ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER), enabled: e.target.checked },
+                      }))
+                    }
+                  />
+                  <span>Enable Voiceover Track ({voiceover.clips.length} clip{voiceover.clips.length === 1 ? '' : 's'} synced)</span>
+                </label>
+
+                <div className="prank-seg-grid cols-2">
+                  {([
+                    { id: 'hook-only', label: 'Hook Only' },
+                    { id: 'all-messages', label: 'Hook + All Texts' },
+                  ] as const).map(opt => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      className={`prank-seg-btn ${voiceover.scope === opt.id ? 'active' : ''}`}
+                      onClick={() =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          voiceover: {
+                            ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER),
+                            scope: opt.id as PrankVoiceoverScope,
+                          },
+                        }))
+                      }
+                    >
+                      <strong>{opt.label}</strong>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="prank-field-grid">
+                  <div>
+                    <label className="prank-label">HOOK NARRATOR</label>
+                    <select
+                      className="prank-select"
+                      value={voiceover.narratorVoice}
+                      onChange={e =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          voiceover: {
+                            ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER),
+                            narratorVoice: e.target.value as PrankVoiceoverVoice,
+                          },
+                        }))
+                      }
+                    >
+                      {PRANK_VOICEOVER_VOICES.map(v => (
+                        <option key={v.id} value={v.id}>
+                          {v.label} · {v.tone}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {voiceover.scope === 'all-messages' && (
+                    <div>
+                      <label className="prank-label">MY VOICE (BLUE)</label>
+                      <select
+                        className="prank-select"
+                        value={voiceover.senderVoice}
+                        onChange={e =>
+                          updateActiveProject(p => ({
+                            ...p,
+                            voiceover: {
+                              ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER),
+                              senderVoice: e.target.value as PrankVoiceoverVoice,
+                            },
+                          }))
+                        }
+                      >
+                        {PRANK_VOICEOVER_VOICES.map(v => (
+                          <option key={v.id} value={v.id}>
+                            {v.label} · {v.tone}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {voiceover.scope === 'all-messages' && (
+                  <div className="prank-field">
+                    <label className="prank-label">CONTACT VOICE (GRAY)</label>
+                    <select
+                      className="prank-select"
+                      value={voiceover.contactVoice}
+                      onChange={e =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          voiceover: {
+                            ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER),
+                            contactVoice: e.target.value as PrankVoiceoverVoice,
+                          },
+                        }))
+                      }
+                    >
+                      {PRANK_VOICEOVER_VOICES.map(v => (
+                        <option key={v.id} value={v.id}>
+                          {v.label} · {v.tone}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="prank-field-grid">
+                  <div className="prank-slider-row">
+                    <label className="prank-label">VOICE VOL ({Math.round(voiceover.volume * 100)}%)</label>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={5}
+                      value={Math.round(voiceover.volume * 100)}
+                      onChange={e =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          voiceover: {
+                            ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER),
+                            volume: Number(e.target.value) / 100,
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="prank-slider-row">
+                    <label className="prank-label">MUSIC DUCK ({Math.round(voiceover.duckMusicLevel * 100)}%)</label>
+                    <input
+                      type="range"
+                      min={10}
+                      max={100}
+                      step={5}
+                      value={Math.round(voiceover.duckMusicLevel * 100)}
+                      onChange={e =>
+                        updateActiveProject(p => ({
+                          ...p,
+                          voiceover: {
+                            ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER),
+                            duckMusicLevel: Number(e.target.value) / 100,
+                          },
+                        }))
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="prank-vo-actions">
+                  <button
+                    type="button"
+                    className="prank-btn-primary"
+                    disabled={voBusy || aiAvailable === false}
+                    onClick={() => void handleGenerateVoiceover()}
+                  >
+                    {voBusy ? (
+                      <>
+                        <Loader2 size={15} className="prank-spin" /> Synthesizing Voice…
+                      </>
+                    ) : (
+                      <>
+                        <Mic size={15} /> {voiceover.clips.length > 0 ? 'Update Voiceover' : 'Generate Voiceover'}
+                      </>
+                    )}
+                  </button>
+                  {voiceover.clips.length > 0 && (
+                    <button
+                      type="button"
+                      className="prank-btn-secondary"
+                      disabled={voBusy}
+                      onClick={() => {
+                        updateActiveProject(p => ({
+                          ...p,
+                          voiceover: { ...(p.voiceover ?? DEFAULT_PRANK_VOICEOVER), enabled: false, clips: [] },
+                        }));
+                        setVoStatus('Cleared generated voiceover clips.');
+                      }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                {voStatus && <div className="prank-status-box">{voStatus}</div>}
+                {voError && (
+                  <div className="prank-error-box" role="alert">
+                    {voError}
+                  </div>
+                )}
+              </div>
+
+              <div className="prank-section-block">
+                <div className="prank-block-head">
                   <span>READY-TO-GO SOUND &amp; FX PRESET PACKS</span>
                 </div>
                 <p className="prank-muted-hint">
@@ -1964,7 +2589,8 @@ export default function ImessagePrankStudio({
             <Layers size={15} />
             <strong>{activeProject.title}</strong>
             <span className="prank-dim">
-              9:16 · {activeProject.format === 'ios-keyboard' ? 'iOS Keyboard' : 'Scene Overlay'} ·{' '}
+              9:16 · {PRANK_STAGING_MODE_CATALOG.find(m => m.id === staging.mode)?.label ?? 'POV Hand'} ·{' '}
+              {PRANK_FONT_SIZE_CATALOG.find(f => f.id === realism.messageFontSize)?.px ?? 49}px ·{' '}
               {formatTimecode(compiled.totalDurationMs)}
             </span>
           </div>
@@ -2032,7 +2658,7 @@ export default function ImessagePrankStudio({
         )}
 
         <div className="prank-canvas-wrap">
-          <div className="prank-phone-bezel">
+          <div className={`prank-phone-bezel ${staging.mode !== 'fullscreen' ? 'is-stage-frame' : ''}`}>
             <canvas
               ref={canvasRef}
               width={1080}

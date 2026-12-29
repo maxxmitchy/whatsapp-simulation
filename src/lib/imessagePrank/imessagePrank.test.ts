@@ -5,15 +5,25 @@ import {
   createManualBlankPrankProject,
   createOilTrenchPrankStarter,
   createPainterPrankStarter,
+  DEFAULT_PRANK_ENDING,
+  DEFAULT_PRANK_REALISM,
+  DEFAULT_PRANK_STAGING,
+  DEFAULT_PRANK_VOICEOVER,
+  PRANK_BACKDROP_CATALOG,
+  PRANK_ENDING_CATALOG,
+  PRANK_FONT_SIZE_CATALOG,
+  PRANK_HAND_SKIN_TONES,
   PRANK_MUSIC_CATALOG,
   PRANK_SFX_CATALOG,
   PRANK_SOUND_FX_PRESETS,
+  PRANK_STAGING_MODE_CATALOG,
   PrankReelProjectSchema,
 } from './prankTypes';
 import {
   classifyKeyForChar,
   compilePrankTimeline,
   evaluatePrankFrameState,
+  hashVoiceoverText,
   incrementClock,
 } from './prankTimeline';
 
@@ -299,4 +309,167 @@ test('floating iOS push notification beat displays smoothly and schedules notif-
   assert.match(midNotif.notification.subtitle, /\$2,563\.40/);
   assert.ok(midNotif.notification.progress > 0.9);
   assert.ok(compiled.sfxEvents.some(e => e.kind === 'notif-ping'));
+});
+
+test('upgraded defaults: reels font size (49px), POV hand staging, backdrops, and skin tones validate cleanly', () => {
+  assert.equal(DEFAULT_PRANK_REALISM.messageFontSize, 'reels');
+  assert.equal(DEFAULT_PRANK_STAGING.mode, 'pov-hand');
+  assert.equal(PRANK_FONT_SIZE_CATALOG.length, 4);
+  assert.equal(PRANK_STAGING_MODE_CATALOG.length, 3);
+  assert.equal(PRANK_BACKDROP_CATALOG.length, 4);
+  assert.equal(PRANK_HAND_SKIN_TONES.length, 4);
+  assert.equal(PRANK_ENDING_CATALOG.length, 4);
+
+  // Legacy project missing staging/ending/voiceover/messageFontSize parses cleanly with new defaults
+  const legacyRaw = createPainterPrankStarter();
+  const stripped = {
+    ...legacyRaw,
+    realism: {
+      showDynamicIsland: true,
+      showReadReceipts: true,
+      batteryPercent: 80,
+      carrierLabel: '5G',
+      impactShake: true,
+    },
+    staging: undefined,
+    ending: undefined,
+    voiceover: undefined,
+  };
+  const parsed = PrankReelProjectSchema.parse(stripped);
+  assert.equal(parsed.realism.messageFontSize, 'reels');
+  assert.equal(parsed.staging.mode, 'pov-hand');
+  assert.equal(parsed.ending.type, 'none');
+  assert.equal(parsed.voiceover.enabled, false);
+});
+
+test('unified monotonic clock never jumps backward across multi-chat switches and 3-stage chatSwitch animates smoothly', () => {
+  const project = createViralStarterProjects()[0];
+  const compiled = compilePrankTimeline(project);
+  const mayaBeat = compiled.segments.find(segment => segment.beat.chatId === 'maya');
+  assert.ok(mayaBeat);
+
+  const beforeSwitch = evaluatePrankFrameState(compiled, mayaBeat.startMs - 50);
+  const slideBack = evaluatePrankFrameState(compiled, mayaBeat.startMs + 60);
+  const inboxTap = evaluatePrankFrameState(compiled, mayaBeat.startMs + 250);
+  const pushIn = evaluatePrankFrameState(compiled, mayaBeat.startMs + 440);
+  const afterSwitch = evaluatePrankFrameState(compiled, mayaBeat.startMs + 700);
+
+  assert.equal(slideBack.chatSwitch?.phase, 'slide-back');
+  assert.equal(inboxTap.chatSwitch?.phase, 'inbox-tap');
+  assert.equal(pushIn.chatSwitch?.phase, 'push-in');
+  assert.equal(afterSwitch.chatSwitch, null);
+  assert.ok(compiled.sfxEvents.some(e => e.kind === 'chat-tap'));
+
+  // Clock must remain unified from project.contact.startTime (never jumping to Maya's 9:41)
+  assert.notEqual(afterSwitch.clockText, '9:41');
+  assert.equal(beforeSwitch.clockText.split(':')[0], afterSwitch.clockText.split(':')[0]);
+  assert.ok(afterSwitch.threadTimestampText.includes(afterSwitch.clockText));
+});
+
+test('keyboard 123 mode never shows hardcoded $5000 suggestion and Recents always fills all 6 photo slots', () => {
+  const project = createViralStarterProjects()[0];
+  // Ensure outgoing text contains punctuation/numbers to activate 123 mode
+  project.beats.splice(1, 0, {
+    id: 'num-check',
+    sender: 'me',
+    kind: 'text',
+    text: 'wait?! 2 hours ago',
+    pauseAfterMs: 600,
+    sfx: 'none',
+    reaction: 'none',
+    clockDeltaMin: 0,
+  });
+
+  const compiled = compilePrankTimeline(project);
+  const numSeg = compiled.segments.find(s => s.beat.id === 'num-check');
+  assert.ok(numSeg);
+  const key123 = numSeg.keystrokes.find(k => k.mode === '123');
+  assert.ok(key123);
+
+  const frame123 = evaluatePrankFrameState(compiled, key123.startMs + 5);
+  assert.equal(frame123.keyboardMode, '123');
+  assert.ok(!frame123.keyboardSuggestions.includes('$5000'), 'must never leak hardcoded $5000 suggestion');
+  assert.ok(!frame123.keyboardSuggestions.includes('100%'), 'must never leak hardcoded 100% suggestion');
+
+  // Verify 6-slot Recents picker has 6 non-empty IDs
+  const photoSeg = compiled.segments.find(s => s.beat.kind === 'photo' && s.pickerWindow);
+  assert.ok(photoSeg?.pickerWindow);
+  const pickerFrame = evaluatePrankFrameState(compiled, photoSeg.pickerWindow.selectStartMs + 40);
+  assert.equal(pickerFrame.photoPicker?.gridPhotoIds.length, 6);
+  assert.ok(pickerFrame.photoPicker?.gridPhotoIds.every(id => id.length > 0));
+});
+
+test('dynamic twist camera zoom punches in on shock SFX and dramatic endings run cleanly', () => {
+  const base = createPainterPrankStarter();
+  const compiled = compilePrankTimeline(base);
+
+  const shockBeat = compiled.segments.find(s => s.beat.sfx === 'vine-boom');
+  assert.ok(shockBeat);
+  const twistFrame = evaluatePrankFrameState(compiled, shockBeat.deliveredMs + 140);
+  assert.ok(twistFrame.cameraZoom > 1.02, 'twist zoom should punch in on vine-boom');
+
+  // Incoming call ending (default on painter starter)
+  assert.ok(compiled.endingWindow);
+  assert.equal(compiled.endingWindow.type, 'incoming-call');
+  assert.ok(compiled.sfxEvents.some(e => e.kind === 'call-ring'));
+  const callFrame = evaluatePrankFrameState(compiled, compiled.endingWindow.startMs + 400);
+  assert.equal(callFrame.phase, 'ending');
+  assert.equal(callFrame.endingType, 'incoming-call');
+
+  // Part 2 card ending
+  const part2Project = {
+    ...base,
+    ending: { ...DEFAULT_PRANK_ENDING, type: 'part-2-card' as const, durationMs: 3000 },
+  };
+  const part2Compiled = compilePrankTimeline(part2Project);
+  assert.equal(part2Compiled.endingWindow?.type, 'part-2-card');
+  const part2Frame = evaluatePrankFrameState(part2Compiled, (part2Compiled.endingWindow?.startMs ?? 0) + 500);
+  assert.equal(part2Frame.phase, 'ending');
+  assert.equal(part2Frame.endingType, 'part-2-card');
+
+  // Typing suspense ending: typing dots start then stop before cut-to-black
+  const suspenseProject = {
+    ...base,
+    ending: { ...DEFAULT_PRANK_ENDING, type: 'typing-suspense' as const, durationMs: 3000 },
+  };
+  const suspenseCompiled = compilePrankTimeline(suspenseProject);
+  assert.ok(suspenseCompiled.sfxEvents.some(e => e.kind === 'tension-swell'));
+  const startEnd = suspenseCompiled.endingWindow!.startMs;
+  const earlySuspense = evaluatePrankFrameState(suspenseCompiled, startEnd + 400);
+  const lateSuspense = evaluatePrankFrameState(suspenseCompiled, startEnd + 1900);
+  assert.equal(earlySuspense.incomingTyping, true);
+  assert.equal(lateSuspense.incomingTyping, false);
+});
+
+test('voiceover clips schedule in timeline and expand beat hold to fit spoken duration', () => {
+  const project = createPainterPrankStarter();
+  const firstBeat = project.beats[0];
+  const hookHash = hashVoiceoverText(project.hook.caption, 'Kore');
+  const beatHash = hashVoiceoverText(firstBeat.text ?? '', 'Charon');
+
+  const voicedProject = {
+    ...project,
+    voiceover: {
+      ...DEFAULT_PRANK_VOICEOVER,
+      enabled: true,
+      scope: 'all-messages' as const,
+      narratorVoice: 'Kore' as const,
+      contactVoice: 'Charon' as const,
+      clips: [
+        { id: 'hook', role: 'hook' as const, textHash: hookHash, audioUrl: 'data:audio/wav;base64,UklGRg==', durationMs: 2200 },
+        { id: firstBeat.id, role: 'them' as const, textHash: beatHash, audioUrl: 'data:audio/wav;base64,UklGRg==', durationMs: 3100 },
+      ],
+    },
+  };
+
+  const silentCompiled = compilePrankTimeline(project);
+  const voicedCompiled = compilePrankTimeline(voicedProject);
+  assert.equal(voicedCompiled.voiceoverEvents.length, 2);
+  assert.equal(voicedCompiled.voiceoverEvents[0].role, 'hook');
+  assert.equal(voicedCompiled.voiceoverEvents[1].id, firstBeat.id);
+  assert.ok(
+    voicedCompiled.segments[0].endMs - voicedCompiled.segments[0].deliveredMs >= 3100,
+    'beat hold should expand to accommodate voiceover clip duration',
+  );
+  assert.ok(voicedCompiled.totalDurationMs > silentCompiled.totalDurationMs);
 });

@@ -1,5 +1,10 @@
-import type { CompiledPrankTimeline, ScheduledSfxEvent, ScheduledSfxKind } from './prankTimeline';
-import type { PrankMusicMood } from './prankTypes';
+import type {
+  CompiledPrankTimeline,
+  ScheduledSfxEvent,
+  ScheduledSfxKind,
+  ScheduledVoiceoverEvent,
+} from './prankTimeline';
+import { DEFAULT_PRANK_VOICEOVER, type PrankMusicMood } from './prankTypes';
 
 function createNoiseBuffer(ctx: BaseAudioContext, durationSec = 0.55): AudioBuffer {
   const sampleRate = ctx.sampleRate;
@@ -13,6 +18,42 @@ function createNoiseBuffer(ctx: BaseAudioContext, durationSec = 0.55): AudioBuff
     data[i] = (seed / 0xffffffff) * 2 - 1;
   }
   return buffer;
+}
+
+function base64DataUrlToArrayBuffer(dataUrl: string): ArrayBuffer | null {
+  const commaIdx = dataUrl.indexOf(',');
+  if (commaIdx === -1) return null;
+  const base64 = dataUrl.slice(commaIdx + 1);
+  if (typeof atob === 'function') {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer;
+  }
+  return null;
+}
+
+async function decodeVoiceoverClipBuffer(
+  ctx: BaseAudioContext,
+  audioUrl: string,
+): Promise<AudioBuffer | null> {
+  try {
+    let rawBuffer: ArrayBuffer | null = null;
+    if (audioUrl.startsWith('data:')) {
+      rawBuffer = base64DataUrlToArrayBuffer(audioUrl);
+    } else if (typeof fetch === 'function') {
+      const resp = await fetch(audioUrl);
+      if (resp.ok) {
+        rawBuffer = await resp.arrayBuffer();
+      }
+    }
+    if (!rawBuffer || rawBuffer.byteLength < 44) return null;
+    return await ctx.decodeAudioData(rawBuffer.slice(0));
+  } catch {
+    return null;
+  }
 }
 
 export function scheduleSfxOnContext(
@@ -52,6 +93,82 @@ export function scheduleSfxOnContext(
     osc.connect(oscGain).connect(destination);
     osc.start(whenSec);
     osc.stop(whenSec + 0.032);
+    return;
+  }
+
+  if (event.kind === 'chat-tap') {
+    // Soft authentic iOS navigation tap pop
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(520 * pitch, whenSec);
+    osc.frequency.exponentialRampToValueAtTime(240, whenSec + 0.045);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, whenSec);
+    gain.gain.linearRampToValueAtTime(0.22 * level, whenSec + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0001, whenSec + 0.055);
+    osc.connect(gain).connect(destination);
+    osc.start(whenSec);
+    osc.stop(whenSec + 0.065);
+    return;
+  }
+
+  if (event.kind === 'call-ring') {
+    // Authentic iOS reflection-style crystalline bell chime sequence
+    const pattern: ReadonlyArray<{ offset: number; freq: number; dur: number }> = [
+      { offset: 0.0, freq: 587.33, dur: 0.16 },
+      { offset: 0.12, freq: 880.0, dur: 0.18 },
+      { offset: 0.24, freq: 783.99, dur: 0.18 },
+      { offset: 0.36, freq: 1174.66, dur: 0.32 },
+      { offset: 0.54, freq: 880.0, dur: 0.18 },
+      { offset: 0.66, freq: 1046.5, dur: 0.34 },
+    ];
+    pattern.forEach(note => {
+      const t = whenSec + note.offset;
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(note.freq, t);
+      const harmonic = ctx.createOscillator();
+      harmonic.type = 'triangle';
+      harmonic.frequency.setValueAtTime(note.freq * 2, t);
+
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.26 * level, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + note.dur);
+
+      const hg = ctx.createGain();
+      hg.gain.setValueAtTime(0.0001, t);
+      hg.gain.linearRampToValueAtTime(0.08 * level, t + 0.008);
+      hg.gain.exponentialRampToValueAtTime(0.0001, t + note.dur * 0.65);
+
+      osc.connect(g).connect(destination);
+      harmonic.connect(hg).connect(destination);
+      osc.start(t);
+      osc.stop(t + note.dur + 0.02);
+      harmonic.start(t);
+      harmonic.stop(t + note.dur + 0.02);
+    });
+    return;
+  }
+
+  if (event.kind === 'tension-swell') {
+    // Rising suspense sub-swell + airy filter sweep that cuts abruptly
+    const swellDur = 1.6;
+    const sub = ctx.createOscillator();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(62, whenSec);
+    sub.frequency.exponentialRampToValueAtTime(118, whenSec + swellDur);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(180, whenSec);
+    lp.frequency.exponentialRampToValueAtTime(980, whenSec + swellDur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, whenSec);
+    g.gain.exponentialRampToValueAtTime(0.36 * level, whenSec + swellDur - 0.05);
+    g.gain.linearRampToValueAtTime(0.0001, whenSec + swellDur + 0.02);
+    sub.connect(lp).connect(g).connect(destination);
+    sub.start(whenSec);
+    sub.stop(whenSec + swellDur + 0.05);
     return;
   }
 
@@ -163,7 +280,6 @@ export function scheduleSfxOnContext(
   }
 
   if (event.kind === 'record-scratch') {
-    // Classic comedic vinyl zip-up + sharp rewind zip-down
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(320, whenSec);
@@ -199,7 +315,6 @@ export function scheduleSfxOnContext(
   }
 
   if (event.kind === 'bruh-drop') {
-    // Comedic low formant downward pitch drop ("bruh" bass fall)
     const osc = ctx.createOscillator();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(178, whenSec);
@@ -220,7 +335,6 @@ export function scheduleSfxOnContext(
   }
 
   if (event.kind === 'alert-siren') {
-    // Urgent double panic alarm blip
     [0, 0.16].forEach(offset => {
       const t = whenSec + offset;
       const osc = ctx.createOscillator();
@@ -242,7 +356,6 @@ export function scheduleSfxOnContext(
   }
 
   if (event.kind === 'cash-register') {
-    // Mechanical drawer clack + bright metallic Ka-Ching bell
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
     const bp = ctx.createBiquadFilter();
@@ -272,7 +385,6 @@ export function scheduleSfxOnContext(
   }
 
   if (event.kind === 'glass-shatter') {
-    // High-energy filtered noise burst + shimmering metallic shards
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer;
     const hp = ctx.createBiquadFilter();
@@ -420,15 +532,56 @@ export function scheduleBackgroundScore(
   }
 }
 
+function scheduleMusicDuckingEnvelopes(
+  duckGain: GainNode,
+  voiceEvents: ReadonlyArray<ScheduledVoiceoverEvent>,
+  duckLevel: number,
+  timelineOffsetSec = 0,
+  audioOriginSec = 0,
+): void {
+  const clampedDuck = Math.max(0.1, Math.min(1, duckLevel));
+  if (clampedDuck >= 0.99 || voiceEvents.length === 0) return;
+
+  // Merge overlapping voiceover windows to produce smooth, click-free ducking automation
+  const windows: Array<{ start: number; end: number }> = [];
+  for (const ev of voiceEvents) {
+    const relStart = ev.timeMs / 1000 - timelineOffsetSec;
+    const relEnd = (ev.timeMs + ev.durationMs) / 1000 - timelineOffsetSec;
+    if (relEnd <= 0) continue;
+    const start = Math.max(0, relStart);
+    const end = Math.max(start + 0.15, relEnd);
+    const prev = windows[windows.length - 1];
+    if (prev && start <= prev.end + 0.25) {
+      prev.end = Math.max(prev.end, end);
+    } else {
+      windows.push({ start, end });
+    }
+  }
+
+  for (const win of windows) {
+    const downStart = Math.max(audioOriginSec, audioOriginSec + win.start - 0.08);
+    const downEnd = downStart + 0.12;
+    const upStart = audioOriginSec + win.end;
+    const upEnd = upStart + 0.26;
+    duckGain.gain.setValueAtTime(1, downStart);
+    duckGain.gain.linearRampToValueAtTime(clampedDuck, downEnd);
+    duckGain.gain.setValueAtTime(clampedDuck, Math.max(downEnd, upStart));
+    duckGain.gain.linearRampToValueAtTime(1, upEnd);
+  }
+}
+
 export async function renderPrankOfflineAudioBuffer(
   compiled: CompiledPrankTimeline,
   sampleRate = 48_000,
 ): Promise<AudioBuffer | null> {
   if (typeof OfflineAudioContext === 'undefined') return null;
   const { audio } = compiled.project;
+  const voiceover = compiled.project.voiceover ?? DEFAULT_PRANK_VOICEOVER;
   const hasMusic = audio.musicMood !== 'silent' && audio.musicVolume > 0.01;
   const hasSfx = audio.sfxEnabled && audio.sfxVolume > 0.01 && compiled.sfxEvents.length > 0;
-  if (!hasMusic && !hasSfx) return null;
+  const hasVoiceover =
+    voiceover.enabled && voiceover.volume > 0.01 && compiled.voiceoverEvents.length > 0;
+  if (!hasMusic && !hasSfx && !hasVoiceover) return null;
 
   const durationSec = Math.max(1, compiled.totalDurationMs / 1000);
   const frameCount = Math.ceil(durationSec * sampleRate);
@@ -442,14 +595,44 @@ export async function renderPrankOfflineAudioBuffer(
   const noiseBuffer = createNoiseBuffer(offline, 0.55);
 
   if (hasMusic) {
-    scheduleBackgroundScore(offline, compressor, audio.musicMood, durationSec, audio.musicVolume, 0);
+    const musicDuckBus = offline.createGain();
+    musicDuckBus.gain.setValueAtTime(1, 0);
+    musicDuckBus.connect(compressor);
+    if (hasVoiceover) {
+      scheduleMusicDuckingEnvelopes(musicDuckBus, compiled.voiceoverEvents, voiceover.duckMusicLevel, 0, 0);
+    }
+    scheduleBackgroundScore(offline, musicDuckBus, audio.musicMood, durationSec, audio.musicVolume, 0);
   }
+
   if (hasSfx) {
     for (const ev of compiled.sfxEvents) {
       const sec = ev.timeMs / 1000;
       if (sec >= 0 && sec < durationSec) {
         scheduleSfxOnContext(offline, compressor, ev, sec, audio.sfxVolume, noiseBuffer);
       }
+    }
+  }
+
+  if (hasVoiceover) {
+    const voiceBus = offline.createGain();
+    voiceBus.gain.setValueAtTime(Math.max(0, Math.min(1.4, voiceover.volume)), 0);
+    voiceBus.connect(compressor);
+
+    const decodedList = await Promise.all(
+      compiled.voiceoverEvents.map(async ev => ({
+        ev,
+        buffer: await decodeVoiceoverClipBuffer(offline, ev.audioUrl),
+      })),
+    );
+
+    for (const item of decodedList) {
+      if (!item.buffer) continue;
+      const startSec = Math.max(0, item.ev.timeMs / 1000);
+      if (startSec >= durationSec) continue;
+      const src = offline.createBufferSource();
+      src.buffer = item.buffer;
+      src.connect(voiceBus);
+      src.start(startSec);
     }
   }
 
@@ -466,7 +649,7 @@ export function auditionPrankSfx(kind: ScheduledSfxKind, volume = 0.88): void {
   scheduleSfxOnContext(ctx, ctx.destination, { timeMs: 0, kind, gain: 0.95 }, ctx.currentTime + 0.01, volume, noise);
   window.setTimeout(() => {
     void ctx.close().catch(() => undefined);
-  }, 1400);
+  }, 1800);
 }
 
 /** Short 2.4-second audition helper for background music score presets */
@@ -484,9 +667,13 @@ export function auditionPrankMusic(mood: PrankMusicMood, volume = 0.5): void {
 export class PrankLiveAudioPlayer {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
-  private lastPlayedIndex = -1;
+  private lastPlayedSfxIndex = -1;
+  private lastPlayedVoIndex = -1;
   private musicStopTimer: number | null = null;
   private activeMasterGain: GainNode | null = null;
+  private musicDuckGain: GainNode | null = null;
+  private voiceBusGain: GainNode | null = null;
+  private decodedVoiceBuffers = new Map<string, AudioBuffer>();
 
   public start(compiled: CompiledPrankTimeline, fromTimeMs: number): void {
     this.stop();
@@ -497,16 +684,37 @@ export class PrankLiveAudioPlayer {
     const ctx = new AudioCtx();
     this.ctx = ctx;
     this.noiseBuffer = createNoiseBuffer(ctx, 0.55);
+    this.decodedVoiceBuffers.clear();
 
     const master = ctx.createGain();
     master.gain.value = 1;
     master.connect(ctx.destination);
     this.activeMasterGain = master;
 
-    this.lastPlayedIndex = -1;
+    const musicDuck = ctx.createGain();
+    musicDuck.gain.value = 1;
+    musicDuck.connect(master);
+    this.musicDuckGain = musicDuck;
+
+    const voiceover = compiled.project.voiceover ?? DEFAULT_PRANK_VOICEOVER;
+    const voiceBus = ctx.createGain();
+    voiceBus.gain.value = Math.max(0, Math.min(1.4, voiceover.volume));
+    voiceBus.connect(master);
+    this.voiceBusGain = voiceBus;
+
+    this.lastPlayedSfxIndex = -1;
     for (let i = 0; i < compiled.sfxEvents.length; i += 1) {
       if (compiled.sfxEvents[i].timeMs < fromTimeMs) {
-        this.lastPlayedIndex = i;
+        this.lastPlayedSfxIndex = i;
+      } else {
+        break;
+      }
+    }
+
+    this.lastPlayedVoIndex = -1;
+    for (let i = 0; i < compiled.voiceoverEvents.length; i += 1) {
+      if (compiled.voiceoverEvents[i].timeMs < fromTimeMs - 120) {
+        this.lastPlayedVoIndex = i;
       } else {
         break;
       }
@@ -515,29 +723,83 @@ export class PrankLiveAudioPlayer {
     const { audio } = compiled.project;
     if (audio.musicMood !== 'silent' && audio.musicVolume > 0.01) {
       const remainingSec = Math.max(0.2, (compiled.totalDurationMs - fromTimeMs) / 1000);
-      scheduleBackgroundScore(ctx, master, audio.musicMood, remainingSec, audio.musicVolume, ctx.currentTime + 0.02);
+      const originSec = ctx.currentTime + 0.02;
+      if (voiceover.enabled && compiled.voiceoverEvents.length > 0) {
+        scheduleMusicDuckingEnvelopes(
+          musicDuck,
+          compiled.voiceoverEvents,
+          voiceover.duckMusicLevel,
+          fromTimeMs / 1000,
+          originSec,
+        );
+      }
+      scheduleBackgroundScore(ctx, musicDuck, audio.musicMood, remainingSec, audio.musicVolume, originSec);
+    }
+
+    // Pre-decode voiceover clips asynchronously so they play cleanly right on cue
+    if (voiceover.enabled && compiled.voiceoverEvents.length > 0) {
+      const currentCtx = ctx;
+      for (const ev of compiled.voiceoverEvents) {
+        if (!ev.audioUrl || this.decodedVoiceBuffers.has(ev.id)) continue;
+        void decodeVoiceoverClipBuffer(currentCtx, ev.audioUrl).then(buf => {
+          if (buf && this.ctx === currentCtx) {
+            this.decodedVoiceBuffers.set(ev.id, buf);
+          }
+        });
+      }
     }
   }
 
   public syncToTime(compiled: CompiledPrankTimeline, currentTimeMs: number): void {
     if (!this.ctx || !this.noiseBuffer || !this.activeMasterGain) return;
     const { audio } = compiled.project;
-    if (!audio.sfxEnabled || audio.sfxVolume <= 0.01) return;
+    const voiceover = compiled.project.voiceover ?? DEFAULT_PRANK_VOICEOVER;
 
-    while (
-      this.lastPlayedIndex + 1 < compiled.sfxEvents.length &&
-      compiled.sfxEvents[this.lastPlayedIndex + 1].timeMs <= currentTimeMs
-    ) {
-      this.lastPlayedIndex += 1;
-      const ev = compiled.sfxEvents[this.lastPlayedIndex];
-      scheduleSfxOnContext(
-        this.ctx,
-        this.activeMasterGain,
-        ev,
-        this.ctx.currentTime + 0.005,
-        audio.sfxVolume,
-        this.noiseBuffer,
-      );
+    if (audio.sfxEnabled && audio.sfxVolume > 0.01) {
+      while (
+        this.lastPlayedSfxIndex + 1 < compiled.sfxEvents.length &&
+        compiled.sfxEvents[this.lastPlayedSfxIndex + 1].timeMs <= currentTimeMs
+      ) {
+        this.lastPlayedSfxIndex += 1;
+        const ev = compiled.sfxEvents[this.lastPlayedSfxIndex];
+        scheduleSfxOnContext(
+          this.ctx,
+          this.activeMasterGain,
+          ev,
+          this.ctx.currentTime + 0.005,
+          audio.sfxVolume,
+          this.noiseBuffer,
+        );
+      }
+    }
+
+    if (voiceover.enabled && voiceover.volume > 0.01 && this.voiceBusGain) {
+      this.voiceBusGain.gain.setTargetAtTime(Math.max(0, Math.min(1.4, voiceover.volume)), this.ctx.currentTime, 0.03);
+      while (
+        this.lastPlayedVoIndex + 1 < compiled.voiceoverEvents.length &&
+        compiled.voiceoverEvents[this.lastPlayedVoIndex + 1].timeMs <= currentTimeMs
+      ) {
+        this.lastPlayedVoIndex += 1;
+        const ev = compiled.voiceoverEvents[this.lastPlayedVoIndex];
+        const decoded = this.decodedVoiceBuffers.get(ev.id);
+        if (decoded) {
+          const src = this.ctx.createBufferSource();
+          src.buffer = decoded;
+          src.connect(this.voiceBusGain);
+          src.start(this.ctx.currentTime + 0.005);
+        } else {
+          const activeCtx = this.ctx;
+          const activeVoiceBus = this.voiceBusGain;
+          void decodeVoiceoverClipBuffer(activeCtx, ev.audioUrl).then(buf => {
+            if (!buf || this.ctx !== activeCtx || !activeVoiceBus) return;
+            this.decodedVoiceBuffers.set(ev.id, buf);
+            const src = activeCtx.createBufferSource();
+            src.buffer = buf;
+            src.connect(activeVoiceBus);
+            src.start(activeCtx.currentTime + 0.005);
+          });
+        }
+      }
     }
   }
 
@@ -552,5 +814,8 @@ export class PrankLiveAudioPlayer {
     }
     this.noiseBuffer = null;
     this.activeMasterGain = null;
+    this.musicDuckGain = null;
+    this.voiceBusGain = null;
+    this.decodedVoiceBuffers.clear();
   }
 }

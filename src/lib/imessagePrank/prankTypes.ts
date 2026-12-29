@@ -39,12 +39,105 @@ export const PrankReactionSchema = z.enum([
 ]);
 export type PrankReaction = z.infer<typeof PrankReactionSchema>;
 
+export const PrankMessageFontSizeSchema = z.enum(['compact', 'standard', 'reels', 'jumbo']);
+export type PrankMessageFontSize = z.infer<typeof PrankMessageFontSizeSchema>;
+
+export const PrankStagingModeSchema = z.enum(['fullscreen', 'pov-hand', 'studio-tilt']);
+export type PrankStagingMode = z.infer<typeof PrankStagingModeSchema>;
+
+export const PrankStageBackdropSchema = z.enum(['bedroom-night', 'cafe-warm', 'car-night', 'studio-dark']);
+export type PrankStageBackdrop = z.infer<typeof PrankStageBackdropSchema>;
+
+export const PrankHandMotionSchema = z.enum(['off', 'subtle', 'natural']);
+export type PrankHandMotion = z.infer<typeof PrankHandMotionSchema>;
+
+export const PrankHandSkinToneSchema = z.enum(['warm-deep', 'warm-medium', 'golden-tan', 'fair']);
+export type PrankHandSkinTone = z.infer<typeof PrankHandSkinToneSchema>;
+
+export const PrankStagingSettingsSchema = z.object({
+  mode: PrankStagingModeSchema.default('pov-hand'),
+  backdrop: PrankStageBackdropSchema.default('bedroom-night'),
+  handMotion: PrankHandMotionSchema.default('subtle'),
+  skinTone: PrankHandSkinToneSchema.default('warm-medium'),
+  twistZoom: z.boolean().default(true),
+});
+export type PrankStagingSettings = z.infer<typeof PrankStagingSettingsSchema>;
+
+export const DEFAULT_PRANK_STAGING: PrankStagingSettings = {
+  mode: 'pov-hand',
+  backdrop: 'bedroom-night',
+  handMotion: 'subtle',
+  skinTone: 'warm-medium',
+  twistZoom: true,
+};
+
+export const PrankEndingTypeSchema = z.enum(['none', 'incoming-call', 'part-2-card', 'typing-suspense']);
+export type PrankEndingType = z.infer<typeof PrankEndingTypeSchema>;
+
+export const PrankEndingSettingsSchema = z.object({
+  type: PrankEndingTypeSchema.default('none'),
+  callerName: z.string().trim().max(48).default(''),
+  callerSubtitle: z.string().trim().max(48).default('mobile'),
+  cliffhangerText: z.string().trim().max(120).default('PART 2? 👀'),
+  cliffhangerSubtext: z.string().trim().max(140).default('Comment what happens next'),
+  durationMs: z.number().int().min(1800).max(6500).default(3200),
+});
+export type PrankEndingSettings = z.infer<typeof PrankEndingSettingsSchema>;
+
+export const DEFAULT_PRANK_ENDING: PrankEndingSettings = {
+  type: 'none',
+  callerName: '',
+  callerSubtitle: 'mobile',
+  cliffhangerText: 'PART 2? 👀',
+  cliffhangerSubtext: 'Comment what happens next',
+  durationMs: 3200,
+};
+
+export const PrankVoiceoverScopeSchema = z.enum(['hook-only', 'all-messages']);
+export type PrankVoiceoverScope = z.infer<typeof PrankVoiceoverScopeSchema>;
+
+export const PrankVoiceoverVoiceSchema = z.enum(['Kore', 'Puck', 'Charon', 'Fenrir', 'Zephyr']);
+export type PrankVoiceoverVoice = z.infer<typeof PrankVoiceoverVoiceSchema>;
+
+export const PrankVoiceoverClipSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  role: z.enum(['hook', 'me', 'them']),
+  textHash: z.string().trim().min(1).max(120),
+  audioUrl: z.string().trim().min(1).max(5_000_000),
+  durationMs: z.number().int().min(150).max(30_000),
+});
+export type PrankVoiceoverClip = z.infer<typeof PrankVoiceoverClipSchema>;
+
+export const PrankVoiceoverSettingsSchema = z.object({
+  enabled: z.boolean().default(false),
+  scope: PrankVoiceoverScopeSchema.default('hook-only'),
+  narratorVoice: PrankVoiceoverVoiceSchema.default('Kore'),
+  senderVoice: PrankVoiceoverVoiceSchema.default('Puck'),
+  contactVoice: PrankVoiceoverVoiceSchema.default('Charon'),
+  volume: z.number().min(0).max(1).default(0.95),
+  duckMusicLevel: z.number().min(0.1).max(1).default(0.32),
+  clips: z.array(PrankVoiceoverClipSchema).max(65).default([]),
+});
+export type PrankVoiceoverSettings = z.infer<typeof PrankVoiceoverSettingsSchema>;
+
+export const DEFAULT_PRANK_VOICEOVER: PrankVoiceoverSettings = {
+  enabled: false,
+  scope: 'hook-only',
+  narratorVoice: 'Kore',
+  senderVoice: 'Puck',
+  contactVoice: 'Charon',
+  volume: 0.95,
+  duckMusicLevel: 0.32,
+  clips: [],
+};
+
 export const PrankRealismSettingsSchema = z.object({
   showDynamicIsland: z.boolean().default(true),
   showReadReceipts: z.boolean().default(true),
   batteryPercent: z.number().int().min(5).max(100).default(84),
   carrierLabel: z.enum(['5G', 'LTE', 'Wi-Fi']).default('5G'),
   impactShake: z.boolean().default(true),
+  messageFontSize: PrankMessageFontSizeSchema.default('reels'),
 });
 export type PrankRealismSettings = z.infer<typeof PrankRealismSettingsSchema>;
 
@@ -54,6 +147,7 @@ export const DEFAULT_PRANK_REALISM: PrankRealismSettings = {
   batteryPercent: 84,
   carrierLabel: '5G',
   impactShake: true,
+  messageFontSize: 'reels',
 };
 
 export const PrankPhotoAssetSchema = z.object({
@@ -132,6 +226,9 @@ export const PrankReelProjectSchema = z.object({
   beats: z.array(PrankBeatSchema).min(1).max(60),
   audio: PrankAudioSettingsSchema,
   realism: PrankRealismSettingsSchema.default(DEFAULT_PRANK_REALISM),
+  staging: PrankStagingSettingsSchema.default(DEFAULT_PRANK_STAGING),
+  ending: PrankEndingSettingsSchema.default(DEFAULT_PRANK_ENDING),
+  voiceover: PrankVoiceoverSettingsSchema.default(DEFAULT_PRANK_VOICEOVER),
   typingSpeed: PrankTypingSpeedSchema.default('natural'),
 });
 export type PrankReelProject = z.infer<typeof PrankReelProjectSchema>;
@@ -253,6 +350,81 @@ export const PRANK_MUSIC_CATALOG: ReadonlyArray<{
   { id: 'silent', label: 'No Music (Raw iOS)', shortDesc: 'Authentic screen-recording audio' },
 ];
 
+export const PRANK_FONT_SIZE_CATALOG: ReadonlyArray<{
+  id: PrankMessageFontSize;
+  label: string;
+  px: number;
+  lineHeight: number;
+  padX: number;
+  padY: number;
+  maxWidth: number;
+  shortDesc: string;
+}> = [
+  { id: 'compact', label: 'Compact', px: 35, lineHeight: 44, padX: 32, padY: 22, maxWidth: 680, shortDesc: 'Classic dense chat bubbles' },
+  { id: 'standard', label: 'Standard', px: 42, lineHeight: 53, padX: 36, padY: 24, maxWidth: 740, shortDesc: 'Clean balanced readability' },
+  { id: 'reels', label: 'Reels', px: 49, lineHeight: 61, padX: 38, padY: 26, maxWidth: 800, shortDesc: 'Large mobile-feed default' },
+  { id: 'jumbo', label: 'Jumbo', px: 56, lineHeight: 70, padX: 40, padY: 28, maxWidth: 840, shortDesc: 'Maximum viral punch' },
+];
+
+export const PRANK_STAGING_MODE_CATALOG: ReadonlyArray<{
+  id: PrankStagingMode;
+  label: string;
+  shortDesc: string;
+}> = [
+  { id: 'pov-hand', label: 'POV Hand', shortDesc: 'Realistic hand holding iPhone over scene' },
+  { id: 'studio-tilt', label: 'Studio Tilt', shortDesc: 'Floating titanium iPhone with soft rim glow' },
+  { id: 'fullscreen', label: 'Fullscreen', shortDesc: 'Classic edge-to-edge screen recording' },
+];
+
+export const PRANK_BACKDROP_CATALOG: ReadonlyArray<{
+  id: PrankStageBackdrop;
+  label: string;
+  imageUrl: string;
+}> = [
+  { id: 'bedroom-night', label: 'Late-Night Room', imageUrl: '/assets/prank-studio/backdrops/bedroom-night.jpg' },
+  { id: 'cafe-warm', label: 'Evening Café', imageUrl: '/assets/prank-studio/backdrops/cafe-warm.jpg' },
+  { id: 'car-night', label: 'Night Car', imageUrl: '/assets/prank-studio/backdrops/car-night.jpg' },
+  { id: 'studio-dark', label: 'Dark Desk', imageUrl: '/assets/prank-studio/backdrops/studio-dark.jpg' },
+];
+
+export const PRANK_HAND_SKIN_TONES: ReadonlyArray<{
+  id: PrankHandSkinTone;
+  label: string;
+  base: string;
+  highlight: string;
+  mid: string;
+  shadow: string;
+  nail: string;
+}> = [
+  { id: 'warm-deep', label: 'Rich Deep', base: '#5E3B28', highlight: '#7B513A', mid: '#4D2E1E', shadow: '#2D1910', nail: '#8C6A58' },
+  { id: 'warm-medium', label: 'Warm Brown', base: '#9C6848', highlight: '#BC8663', mid: '#845337', shadow: '#52301E', nail: '#C99E86' },
+  { id: 'golden-tan', label: 'Golden Tan', base: '#C7926D', highlight: '#DFB08C', mid: '#AD7955', shadow: '#734B32', nail: '#E3C2AC' },
+  { id: 'fair', label: 'Soft Fair', base: '#E2B69C', highlight: '#F3D0BC', mid: '#C8987E', shadow: '#8C624D', nail: '#F1D9CD' },
+];
+
+export const PRANK_ENDING_CATALOG: ReadonlyArray<{
+  id: PrankEndingType;
+  label: string;
+  shortDesc: string;
+}> = [
+  { id: 'none', label: 'Clean Hold', shortDesc: 'Hold on final message' },
+  { id: 'incoming-call', label: 'Incoming Call', shortDesc: 'iOS call screen + ringtone vibration' },
+  { id: 'part-2-card', label: 'Part 2 Card', shortDesc: 'Cliffhanger overlay to boost comments' },
+  { id: 'typing-suspense', label: 'Typing Cut', shortDesc: 'Typing dots start, stop, cut to black' },
+];
+
+export const PRANK_VOICEOVER_VOICES: ReadonlyArray<{
+  id: PrankVoiceoverVoice;
+  label: string;
+  tone: string;
+}> = [
+  { id: 'Kore', label: 'Kore', tone: 'Expressive feminine narrator' },
+  { id: 'Puck', label: 'Puck', tone: 'Energetic conversational youth' },
+  { id: 'Charon', label: 'Charon', tone: 'Deep dramatic storyteller' },
+  { id: 'Fenrir', label: 'Fenrir', tone: 'Bold intense masculine' },
+  { id: 'Zephyr', label: 'Zephyr', tone: 'Bright crisp modern' },
+];
+
 export const DEFAULT_DECOY_CAMERA_ROLL: PrankPhotoAsset[] = [
   {
     id: 'decoy-cat',
@@ -359,6 +531,9 @@ export function createManualBlankPrankProject(
       keyboardSfxEnabled: true,
     },
     realism: { ...DEFAULT_PRANK_REALISM },
+    staging: { ...DEFAULT_PRANK_STAGING, mode: isOverlay ? 'fullscreen' : 'pov-hand' },
+    ending: { ...DEFAULT_PRANK_ENDING },
+    voiceover: { ...DEFAULT_PRANK_VOICEOVER },
     typingSpeed: 'natural',
   };
 }
@@ -447,6 +622,9 @@ export function createPainterPrankStarter(id = 'prank-painter-starter'): PrankRe
       keyboardSfxEnabled: true,
     },
     realism: { ...DEFAULT_PRANK_REALISM, batteryPercent: 21 },
+    staging: { ...DEFAULT_PRANK_STAGING },
+    ending: { ...DEFAULT_PRANK_ENDING, type: 'incoming-call', callerName: 'Dad', callerSubtitle: 'mobile' },
+    voiceover: { ...DEFAULT_PRANK_VOICEOVER },
     typingSpeed: 'natural',
   };
 }
@@ -528,6 +706,9 @@ export function createOilTrenchPrankStarter(id = 'prank-oil-starter'): PrankReel
       keyboardSfxEnabled: true,
     },
     realism: { ...DEFAULT_PRANK_REALISM, batteryPercent: 18 },
+    staging: { ...DEFAULT_PRANK_STAGING, mode: 'fullscreen' },
+    ending: { ...DEFAULT_PRANK_ENDING, type: 'part-2-card', cliffhangerText: 'PART 2? 👀', cliffhangerSubtext: 'He pulled up to the jobsite...' },
+    voiceover: { ...DEFAULT_PRANK_VOICEOVER },
     typingSpeed: 'natural',
   };
 }

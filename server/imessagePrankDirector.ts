@@ -5,7 +5,10 @@ import { buildGeminiModelFallbackChain, withGeminiModelFallback } from './gemini
 import { sanitizeSvg } from './svgSanitizer';
 import {
   DEFAULT_DECOY_CAMERA_ROLL,
+  DEFAULT_PRANK_ENDING,
   DEFAULT_PRANK_REALISM,
+  DEFAULT_PRANK_STAGING,
+  DEFAULT_PRANK_VOICEOVER,
   PrankMusicMoodSchema,
   PrankReelFormatSchema,
   PrankReelProjectSchema,
@@ -565,6 +568,9 @@ export async function generatePrankReelProjectWithGemini(
       keyboardSfxEnabled: true,
     },
     realism: { ...DEFAULT_PRANK_REALISM },
+    staging: { ...DEFAULT_PRANK_STAGING, mode: req.format === 'overlay-bg' ? 'fullscreen' : 'pov-hand' },
+    ending: { ...DEFAULT_PRANK_ENDING, type: 'incoming-call', callerName: script.contactName, callerSubtitle: 'mobile' },
+    voiceover: { ...DEFAULT_PRANK_VOICEOVER },
     typingSpeed: 'natural',
   };
 

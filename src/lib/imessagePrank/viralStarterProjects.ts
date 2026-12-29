@@ -1,5 +1,11 @@
 import type { PrankBeat, PrankReelProject } from './prankTypes';
-import { DEFAULT_PRANK_REALISM } from './prankTypes';
+import {
+  DEFAULT_DECOY_CAMERA_ROLL,
+  DEFAULT_PRANK_ENDING,
+  DEFAULT_PRANK_REALISM,
+  DEFAULT_PRANK_STAGING,
+  DEFAULT_PRANK_VOICEOVER,
+} from './prankTypes';
 
 type Story = {
   id: string; title: string; hook: string; prompt: string; contact: string; mood: PrankReelProject['audio']['musicMood'];
@@ -289,9 +295,13 @@ export function createViralStarterProjects(): PrankReelProject[] {
       contact:{ name:story.contact, avatarInitials:story.contact.slice(0,1).toUpperCase(), avatarColor:'#5865A8', startTime:'9:41', threadTimestamp:'Today 9:41 PM' },
       chatContacts: (story.chats ?? []).map(chat => ({id:chat.id,contact:chat.contact})),
       backgroundPhotoId:format === 'overlay-bg' ? photos[0].id : undefined,
-      photos, decoyPhotos:[], beats,
+      photos, decoyPhotos: DEFAULT_DECOY_CAMERA_ROLL, beats,
       audio:{ musicMood:story.mood, musicVolume:0.42, sfxEnabled:true, sfxVolume:0.9, keyboardSfxEnabled:true },
-      realism:{...DEFAULT_PRANK_REALISM}, typingSpeed:'natural',
+      realism:{...DEFAULT_PRANK_REALISM},
+      staging:{...DEFAULT_PRANK_STAGING, mode: format === 'overlay-bg' ? 'fullscreen' : 'pov-hand'},
+      ending:{...DEFAULT_PRANK_ENDING, type: story.id === 'last-message' ? 'incoming-call' : 'none', callerName: story.contact, callerSubtitle: 'mobile'},
+      voiceover:{...DEFAULT_PRANK_VOICEOVER},
+      typingSpeed:'natural',
     };
   });
 }
