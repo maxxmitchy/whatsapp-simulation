@@ -70,7 +70,7 @@ test('THE LIBRARY OF ALEXANDRIA: THE KNOWLEDGE WE LOST compiles to a valid 240-s
   );
 });
 
-test('THE LIBRARY OF ALEXANDRIA enforces strict chronological separation across scholars and zero collision/grounding/teleportation violations', () => {
+test('THE LIBRARY OF ALEXANDRIA enforces strict chronological separation across scholars and zero collision/grounding/teleportation violations at 24 Hz', () => {
   assert.equal(Object.keys(ALEXANDRIA_CHARACTER_REGISTRY).length, 6);
   assert.equal(ALEXANDRIA_HISTORICAL_VIGNETTES.length, 6);
 
