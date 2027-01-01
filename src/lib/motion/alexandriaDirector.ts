@@ -547,23 +547,23 @@ function buildAlexandriaSequenceScene(
   // Clean, understated historical documentary graphic plaques
   for (const cue of spec.graphics) {
     const isTop = cue.position === 'top-left';
-    const boxW = Math.round(width * 0.72);
-    const boxH = Math.round(height * 0.104);
+    const boxW = Math.round(width * 0.84);
+    const boxH = Math.round(height * 0.13);
     layers.push(
       makeEditorialLayer({
         id: `alex-graphic-${cue.id}`,
         name: `Graphic · ${cue.label}`,
         kind: 'text',
-        x: Math.round(width * 0.036) + Math.round(boxW / 2),
-        y: isTop ? Math.round(height * 0.086) : Math.round(height * 0.862),
+        x: Math.round(width * 0.018) + Math.round(boxW / 2),
+        y: isTop ? Math.round(height * 0.09) : Math.round(height * 0.855),
         width: boxW,
         height: boxH,
         zIndex: 15,
         startMs: cue.startMs,
         endMs: cue.endMs,
         color: '#faf1df',
-        backgroundColor: 'rgba(18, 14, 10, 0.78)',
-        borderRadius: 6,
+        backgroundColor: 'rgba(13, 17, 23, 0.72)',
+        borderRadius: 4,
         shadow: {
           ...createDefaultShadow(true),
           color: 'rgba(8, 6, 4, 0.92)',
@@ -573,13 +573,13 @@ function buildAlexandriaSequenceScene(
         textConfig: {
           content: cue.sublabel ? `${cue.label}\n${cue.sublabel}` : cue.label,
           fontFamily: 'Inter, "Helvetica Neue", Arial, sans-serif',
-          fontSize: Math.max(12, Math.round(width * 0.0104)),
+          fontSize: Math.max(16, Math.round(width * 0.0132)),
           fontWeight: 600,
-          lineHeight: 1.42,
-          letterSpacing: 1.0,
+          lineHeight: 1.34,
+          letterSpacing: 0.55,
           align: 'left',
           revealMode: 'none',
-          backgroundPadding: 14,
+          backgroundPadding: 18,
         },
         tracks: [
           fadeInOutTrack(
