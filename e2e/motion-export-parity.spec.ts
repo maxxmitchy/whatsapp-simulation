@@ -37,11 +37,13 @@ function runBinary(command: string, args: string[]): Promise<Buffer> {
   });
 }
 
-async function extractFrame(videoPath: string, timeMs: number, outputPath: string): Promise<void> {
+async function extractFrame(videoPath: string, timeMs: number, outputPath: string, colorRange?: string): Promise<void> {
+  const preserveFullRange = colorRange === 'pc' ? ['-vf', 'scale=in_range=pc:out_range=pc'] : [];
   const png = await runBinary('ffmpeg', [
     '-hide_banner', '-loglevel', 'error',
     '-i', videoPath,
     '-ss', (timeMs / 1000).toFixed(6),
+    ...preserveFullRange,
     '-frames:v', '1',
     '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1',
   ]);
@@ -65,12 +67,12 @@ async function compareImageSsim(referencePath: string, candidatePath: string): P
 async function probeVideo(path: string) {
   const { stdout } = await run('ffprobe', [
     '-v', 'error',
-    '-show_entries', 'stream=codec_name,codec_type,width,height,pix_fmt,duration,start_time:format=duration',
+    '-show_entries', 'stream=codec_name,codec_type,width,height,pix_fmt,color_range,duration,start_time:format=duration',
     '-of', 'json',
     path,
   ]);
   const parsed = JSON.parse(stdout) as {
-    streams?: Array<{ codec_name?: string; codec_type?: string; width?: number; height?: number; pix_fmt?: string; duration?: string; start_time?: string }>;
+    streams?: Array<{ codec_name?: string; codec_type?: string; width?: number; height?: number; pix_fmt?: string; color_range?: string; duration?: string; start_time?: string }>;
     format?: { duration?: string };
   };
   const video = parsed.streams?.find(stream => stream.codec_type === 'video');
@@ -82,6 +84,7 @@ async function probeVideo(path: string) {
     height: video.height,
     durationSec: Number(parsed.format?.duration),
     pixelFormat: video.pix_fmt,
+    colorRange: video.color_range,
     audioCodec: audio?.codec_name ?? null,
     audioDurationSec: audio?.duration ? Number(audio.duration) : null,
     audioStartTimeSec: audio?.start_time ? Number(audio.start_time) : null,
@@ -257,8 +260,8 @@ test('Motion golden fixtures preserve preview, browser WebM and server MP4 expor
       const webmFramePath = join(outputDir, `${fixture.id}-webm-${frame.timeMs}ms.png`);
       const mp4FramePath = join(outputDir, `${fixture.id}-mp4-${frame.timeMs}ms.png`);
       await Promise.all([
-        extractFrame(webmPath, frame.timeMs, webmFramePath),
-        extractFrame(mp4Path, frame.timeMs, mp4FramePath),
+        extractFrame(webmPath, frame.timeMs, webmFramePath, webmInfo.colorRange),
+        extractFrame(mp4Path, frame.timeMs, mp4FramePath, mp4Info.colorRange),
       ]);
       const [webmSsim, serverMp4Ssim] = await Promise.all([
         compareImageSsim(previewPath, webmFramePath),
