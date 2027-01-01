@@ -17,6 +17,7 @@ import {
 import {
   ALEXANDRIA_CHARACTER_REGISTRY,
   ALEXANDRIA_HISTORICAL_VIGNETTES,
+  evaluateAlexandriaCharacters,
   validateAlexandriaContinuity,
 } from './alexandriaCollision';
 
@@ -70,7 +71,7 @@ test('THE LIBRARY OF ALEXANDRIA: THE KNOWLEDGE WE LOST compiles to a valid 240-s
 });
 
 test('THE LIBRARY OF ALEXANDRIA enforces strict chronological separation across scholars and zero collision/grounding/teleportation violations', () => {
-  assert.equal(Object.keys(ALEXANDRIA_CHARACTER_REGISTRY).length, 5);
+  assert.equal(Object.keys(ALEXANDRIA_CHARACTER_REGISTRY).length, 6);
   assert.equal(ALEXANDRIA_HISTORICAL_VIGNETTES.length, 6);
 
   const report = validateAlexandriaContinuity();
@@ -179,6 +180,24 @@ test('THE LIBRARY OF ALEXANDRIA preserves verbatim narration, Mouseion vs. Libra
   assert.ok(
     bible.includes('Mouseion') && bible.includes('McKenzie') && bible.includes('391 CE') && bible.includes('641 CE'),
     'Production bible must document Mouseion distinction, McKenzie Serapeum archaeology, 391 CE, and 641 CE historiographical critique',
+  );
+});
+
+test('THE LIBRARY OF ALEXANDRIA stages living composite characters across science, fire and late-antique sequences without misidentifying them', () => {
+  const sequence03 = evaluateAlexandriaCharacters(2, 10);
+  const sequence05 = evaluateAlexandriaCharacters(4, 18);
+  const sequence06 = evaluateAlexandriaCharacters(5, 18);
+  const hypatiaWindow = evaluateAlexandriaCharacters(6, 20);
+  const outsideHypatiaWindow = evaluateAlexandriaCharacters(6, 12);
+
+  assert.ok(sequence03.some(actor => actor.visible && actor.zone === 'scholarly-demo'));
+  assert.ok(sequence05.some(actor => actor.visible && actor.posture === 'writing'));
+  assert.ok(sequence06.some(actor => actor.visible && actor.zone === 'fire-scene'));
+  assert.ok(hypatiaWindow.some(actor => actor.id === 'CHAR_HYPATIA_006' && actor.visible));
+  assert.ok(!outsideHypatiaWindow.some(actor => actor.id === 'CHAR_HYPATIA_006' && actor.visible));
+  assert.equal(
+    ALEXANDRIA_CHARACTER_REGISTRY.CHAR_HYPATIA_006.displayName,
+    'Hypatia of Alexandria (Respectful Historical Reconstruction)',
   );
 });
 
