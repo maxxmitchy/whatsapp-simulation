@@ -26,6 +26,24 @@ import {
   type MotionLocalReviewPreviewSession,
 } from './motionReviewPreview';
 import type { MotionLayer, MotionThreeLightingPreset, MotionThreePrimitive } from './motionTypes';
+import { buildLastSparkFilmRig, updateLastSparkShot } from './lastSparkThreeScene';
+import { buildMuseumWokeUpFilmRig, updateMuseumWokeUpShot } from './museumWokeUpThreeScene';
+import { buildSeaThatVanishedFilmRig, updateSeaThatVanishedSequence } from './seaThatVanishedScene';
+import {
+  buildDinosaursLostEarthFilmRig,
+  updateDinosaursLostEarthSequence,
+} from './dinosaursLostEarthScene';
+import { buildPlanetThatFrozeFilmRig } from './planetThatFrozeAssets';
+import { updatePlanetThatFrozeSequence } from './planetThatFrozeScene';
+import { buildSaharaWasGreenFilmRig } from './saharaWasGreenAssets';
+import { updateSaharaWasGreenSequence } from './saharaWasGreenScene';
+import { createGreatZimbabweStage } from './greatZimbabweScene';
+import { createHumanBrainScene } from './humanBrainScene';
+import { createTitanicSankScene } from './titanicSankScene';
+import { createGoldenMaliScene } from './goldenMaliScene';
+import { createPompeiiScene } from './pompeiiScene';
+import { createBlackHolesScene } from './blackHolesScene';
+import { createAlexandriaScene } from './alexandriaScene';
 
 interface CachedSceneBundle {
   key: string;
@@ -1011,6 +1029,8 @@ export class MotionThreeRenderer {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       const gl = renderer.getContext();
       const softwareRenderer = isSoftwareRenderer(gl);
       this.qualityProfile = resolveMotionThreeQualityProfile(this.requestedQualityProfile, {
@@ -2095,6 +2115,443 @@ export class MotionThreeRenderer {
     const asset = getMotionAssetById(cfg.primitive);
     if (!asset || asset.domain !== '3d') {
       throw new Error('MOTION_ASSET_UNRESOLVED: No valid procedural 3D fallback is registered.');
+    }
+    if (cfg.primitive === 'last-spark-cinema') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.08, 120);
+      const filmRig = buildLastSparkFilmRig(scene, track);
+      const shotIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      updateLastSparkShot(filmRig, shotIndex, 0, camera);
+      return {
+        key: `obj:${layer.id}:last-spark-cinema:${shotIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          updateLastSparkShot(filmRig, shotIndex, evalLayer.localTimeMs, camera);
+        },
+      };
+    }
+    if (cfg.primitive === 'museum-woke-up') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.08, 120);
+      const filmRig = buildMuseumWokeUpFilmRig(scene, track);
+      const shotIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      updateMuseumWokeUpShot(filmRig, shotIndex, 0, camera);
+      return {
+        key: `obj:${layer.id}:museum-woke-up:${shotIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          updateMuseumWokeUpShot(filmRig, shotIndex, evalLayer.localTimeMs, camera);
+        },
+      };
+    }
+    if (cfg.primitive === 'sea-that-vanished') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 180);
+      const filmRig = buildSeaThatVanishedFilmRig(scene, track);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      updateSeaThatVanishedSequence(filmRig, seqIndex, 0, camera);
+      return {
+        key: `obj:${layer.id}:sea-that-vanished:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          updateSeaThatVanishedSequence(filmRig, seqIndex, evalLayer.localTimeMs, camera);
+        },
+      };
+    }
+    if (cfg.primitive === 'dinosaurs-lost-earth') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 460);
+      const filmRig = buildDinosaursLostEarthFilmRig(scene, track);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      updateDinosaursLostEarthSequence(filmRig, seqIndex, 0, camera);
+      return {
+        key: `obj:${layer.id}:dinosaurs-lost-earth:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          updateDinosaursLostEarthSequence(filmRig, seqIndex, evalLayer.localTimeMs, camera);
+        },
+      };
+    }
+    if (cfg.primitive === 'planet-that-froze') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 460);
+      const filmRig = buildPlanetThatFrozeFilmRig(scene, track);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      updatePlanetThatFrozeSequence(filmRig, seqIndex, 0, camera);
+      return {
+        key: `obj:${layer.id}:planet-that-froze:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          updatePlanetThatFrozeSequence(filmRig, seqIndex, evalLayer.localTimeMs, camera);
+        },
+      };
+    }
+    if (cfg.primitive === 'sahara-was-green') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 460);
+      const filmRig = buildSaharaWasGreenFilmRig(scene, track);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      updateSaharaWasGreenSequence(filmRig, seqIndex, 0, camera);
+      return {
+        key: `obj:${layer.id}:sahara-was-green:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          updateSaharaWasGreenSequence(filmRig, seqIndex, evalLayer.localTimeMs, camera);
+        },
+      };
+    }
+    if (cfg.primitive === 'great-zimbabwe') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends THREE.BufferGeometry | THREE.Material | THREE.Texture>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const keyLight = new THREE.DirectionalLight(0xfff1d6, 2.65);
+      keyLight.position.set(42, 36, 32);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 4;
+      keyLight.shadow.camera.far = 190;
+      keyLight.shadow.camera.left = -58;
+      keyLight.shadow.camera.right = 58;
+      keyLight.shadow.camera.top = 58;
+      keyLight.shadow.camera.bottom = -58;
+      keyLight.shadow.bias = -0.00045;
+      keyLight.shadow.normalBias = 0.035;
+      const fillLight = new THREE.DirectionalLight(0xa8c6e4, 0.78);
+      fillLight.position.set(-34, 22, -20);
+      const rimLight = new THREE.DirectionalLight(0xffd294, 0.72);
+      rimLight.position.set(-20, 26, -42);
+      const hemiLight = new THREE.HemisphereLight(0x9ec4e8, 0x6e5a3e, 0.92);
+      scene.add(keyLight, fillLight, rimLight, hemiLight);
+
+      const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 460);
+      const stage = createGreatZimbabweStage(track);
+      scene.add(stage.group);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      const lights = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+      stage.update(seqIndex, 0, camera, scene, lights);
+      return {
+        key: `obj:${layer.id}:great-zimbabwe:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          stage.update(seqIndex, evalLayer.localTimeMs / 1000, camera, scene, lights);
+        },
+      };
+    }
+    if (cfg.primitive === 'human-brain') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends { dispose: () => void }>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const keyLight = new THREE.DirectionalLight(0xfff1e0, 2.4);
+      keyLight.position.set(12, 14, 16);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 90;
+      keyLight.shadow.camera.left = -22;
+      keyLight.shadow.camera.right = 22;
+      keyLight.shadow.camera.top = 22;
+      keyLight.shadow.camera.bottom = -22;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.025;
+      const fillLight = new THREE.DirectionalLight(0x88bce0, 0.85);
+      fillLight.position.set(-14, 8, 10);
+      const rimLight = new THREE.DirectionalLight(0xd2e6ff, 1.05);
+      rimLight.position.set(0, 10, -16);
+      const hemiLight = new THREE.HemisphereLight(0x8cb8dc, 0x261d1c, 0.72);
+      scene.add(keyLight, fillLight, rimLight, hemiLight);
+
+      const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.08, 220);
+      const stage = createHumanBrainScene(track);
+      scene.add(stage.group);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      const lights = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+      stage.update(seqIndex, 0, seqIndex * 30, camera, scene, lights);
+      return {
+        key: `obj:${layer.id}:human-brain:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          const localTimeSec = evalLayer.localTimeMs / 1000;
+          const globalTimeSec = seqIndex * 30 + localTimeSec;
+          stage.update(seqIndex, localTimeSec, globalTimeSec, camera, scene, lights);
+        },
+      };
+    }
+    if (cfg.primitive === 'titanic-sank') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends { dispose: () => void }>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const keyLight = new THREE.DirectionalLight(0xffe6bd, 1.65);
+      keyLight.position.set(28, 22, 18);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 140;
+      keyLight.shadow.camera.left = -28;
+      keyLight.shadow.camera.right = 28;
+      keyLight.shadow.camera.top = 28;
+      keyLight.shadow.camera.bottom = -28;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.025;
+      const fillLight = new THREE.DirectionalLight(0x7fb4dc, 0.72);
+      fillLight.position.set(-22, 10, -14);
+      const rimLight = new THREE.DirectionalLight(0xffd092, 0.78);
+      rimLight.position.set(-12, 14, 24);
+      const hemiLight = new THREE.HemisphereLight(0x9bc4e6, 0x1c354c, 0.74);
+      scene.add(keyLight, fillLight, rimLight, hemiLight);
+
+      const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 460);
+      const stage = createTitanicSankScene(track);
+      scene.add(stage.group);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      const lights = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+      stage.update(seqIndex, 0, seqIndex * 30, camera, scene, lights);
+      return {
+        key: `obj:${layer.id}:titanic-sank:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          const localTimeSec = evalLayer.localTimeMs / 1000;
+          const globalTimeSec = seqIndex * 30 + localTimeSec;
+          stage.update(seqIndex, localTimeSec, globalTimeSec, camera, scene, lights);
+        },
+      };
+    }
+    if (cfg.primitive === 'golden-mali') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends { dispose: () => void }>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const keyLight = new THREE.DirectionalLight(0xffdfb0, 1.9);
+      keyLight.position.set(28, 22, 18);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 160;
+      keyLight.shadow.camera.left = -36;
+      keyLight.shadow.camera.right = 36;
+      keyLight.shadow.camera.top = 36;
+      keyLight.shadow.camera.bottom = -36;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.025;
+      const fillLight = new THREE.DirectionalLight(0x88b4da, 0.72);
+      fillLight.position.set(-22, 12, -16);
+      const rimLight = new THREE.DirectionalLight(0xffc97e, 0.85);
+      rimLight.position.set(-14, 14, 24);
+      const hemiLight = new THREE.HemisphereLight(0xf6dfbd, 0x5c3e26, 0.72);
+      scene.add(keyLight, fillLight, rimLight, hemiLight);
+
+      const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 460);
+      const stage = createGoldenMaliScene(track);
+      scene.add(stage.group);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      const lights = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+      stage.update(seqIndex, 0, seqIndex * 30, camera, scene, lights);
+      return {
+        key: `obj:${layer.id}:golden-mali:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          const localTimeSec = evalLayer.localTimeMs / 1000;
+          const globalTimeSec = seqIndex * 30 + localTimeSec;
+          stage.update(seqIndex, localTimeSec, globalTimeSec, camera, scene, lights);
+        },
+      };
+    }
+    if (cfg.primitive === 'pompeii-forgotten') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends { dispose: () => void }>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      if (this.pmremEnv) {
+        scene.environment = this.pmremEnv;
+      }
+      const keyLight = new THREE.DirectionalLight(0xfff0ce, 2.65);
+      keyLight.position.set(42, 54, 34);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 210;
+      keyLight.shadow.camera.left = -46;
+      keyLight.shadow.camera.right = 46;
+      keyLight.shadow.camera.top = 46;
+      keyLight.shadow.camera.bottom = -46;
+      keyLight.shadow.bias = -0.0004;
+      keyLight.shadow.normalBias = 0.025;
+      const fillLight = new THREE.DirectionalLight(0x9bc0e6, 0.65);
+      fillLight.position.set(-28, 18, -18);
+      const rimLight = new THREE.DirectionalLight(0xffd296, 0.48);
+      rimLight.position.set(-16, 16, 28);
+      const hemiLight = new THREE.HemisphereLight(0xbcd8f5, 0x8f7458, 0.95);
+      scene.add(keyLight, fillLight, rimLight, hemiLight);
+
+      const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 520);
+      const stage = createPompeiiScene(track);
+      scene.add(stage.group);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      const lights = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+      stage.update(seqIndex, 0, seqIndex * 30, camera, scene, lights);
+      return {
+        key: `obj:${layer.id}:pompeii-forgotten:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          const localTimeSec = evalLayer.localTimeMs / 1000;
+          const globalTimeSec = seqIndex * 30 + localTimeSec;
+          stage.update(seqIndex, localTimeSec, globalTimeSec, camera, scene, lights);
+        },
+      };
+    }
+    if (cfg.primitive === 'black-holes') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends { dispose: () => void }>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      const keyLight = new THREE.DirectionalLight(0xeaf2ff, 2.4);
+      keyLight.position.set(16, 12, 22);
+      const fillLight = new THREE.DirectionalLight(0x6296d6, 0.75);
+      fillLight.position.set(-14, 8, 12);
+      const rimLight = new THREE.DirectionalLight(0xffc988, 0.65);
+      rimLight.position.set(-10, -8, -14);
+      const hemiLight = new THREE.HemisphereLight(0x88b0dc, 0x161d2e, 0.62);
+      scene.add(keyLight, fillLight, rimLight, hemiLight);
+
+      const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 320);
+      const stage = createBlackHolesScene(track);
+      scene.add(stage.group);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      const lights = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+      stage.update(seqIndex, 0, seqIndex * 30, camera, scene, lights);
+      return {
+        key: `obj:${layer.id}:black-holes:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          const localTimeSec = evalLayer.localTimeMs / 1000;
+          const globalTimeSec = seqIndex * 30 + localTimeSec;
+          stage.update(seqIndex, localTimeSec, globalTimeSec, camera, scene, lights);
+        },
+      };
+    }
+    if (cfg.primitive === 'library-alexandria') {
+      const disposables: Array<() => void> = [];
+      const track = <T extends { dispose: () => void }>(resource: T): T => {
+        disposables.push(() => resource.dispose());
+        return resource;
+      };
+      const keyLight = new THREE.DirectionalLight(0xfff1d4, 2.65);
+      keyLight.position.set(28, 30, -18);
+      const fillLight = new THREE.DirectionalLight(0xbcd6ef, 0.72);
+      fillLight.position.set(-18, 12, -16);
+      const rimLight = new THREE.DirectionalLight(0xffe1b5, 0.55);
+      rimLight.position.set(14, 10, -20);
+      const hemiLight = new THREE.HemisphereLight(0xaad8f5, 0x9c8260, 0.92);
+      scene.add(keyLight, fillLight, rimLight, hemiLight);
+
+      const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 360);
+      const stage = createAlexandriaScene(track);
+      scene.add(stage.group);
+      const seqIndex = Math.max(0, Math.min(7, Math.floor(cfg.animationSeed ?? 0)));
+      const lights = { key: keyLight, fill: fillLight, rim: rimLight, hemi: hemiLight };
+      stage.update(seqIndex, 0, seqIndex * 30, camera, scene, lights);
+      return {
+        key: `obj:${layer.id}:library-alexandria:${seqIndex}`,
+        scene,
+        camera,
+        disposables,
+        update: evalLayer => {
+          const localTimeSec = evalLayer.localTimeMs / 1000;
+          const globalTimeSec = seqIndex * 30 + localTimeSec;
+          stage.update(seqIndex, localTimeSec, globalTimeSec, camera, scene, lights);
+        },
+      };
     }
     this.createLighting(scene, cfg.lightingPreset ?? 'studio');
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);

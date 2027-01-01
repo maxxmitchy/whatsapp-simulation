@@ -342,7 +342,20 @@ export type MotionThreePrimitive =
   | 'domestic-breaker-socket'
   | 'orbital-satellite'
   | 'architectural-monument'
-  | 'industrial-turbine';
+  | 'industrial-turbine'
+  | 'last-spark-cinema'
+  | 'museum-woke-up'
+  | 'sea-that-vanished'
+  | 'dinosaurs-lost-earth'
+  | 'planet-that-froze'
+  | 'sahara-was-green'
+  | 'great-zimbabwe'
+  | 'human-brain'
+  | 'titanic-sank'
+  | 'golden-mali'
+  | 'pompeii-forgotten'
+  | 'black-holes'
+  | 'library-alexandria';
 
 export type MotionThreeLightingPreset =
   | 'studio'

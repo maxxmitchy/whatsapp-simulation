@@ -870,6 +870,7 @@ export default function MotionStudio({
         el = new Audio();
         el.crossOrigin = 'anonymous';
         el.preload = 'auto';
+        el.dataset.motionSrc = src;
         el.src = src;
         el.onerror = () => {
           if (objectKey && session && !refreshedKeysRef.current.has(objectKey)) {
@@ -878,7 +879,8 @@ export default function MotionStudio({
           }
         };
         players.set(track.id, el);
-      } else if (el.src !== src) {
+      } else if (el.dataset.motionSrc !== src) {
+        el.dataset.motionSrc = src;
         el.src = src;
       }
 

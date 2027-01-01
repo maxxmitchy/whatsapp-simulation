@@ -49,6 +49,11 @@ import './story17PhishingDirector';
 import './story18BarcodeDirector';
 import './story21AccidentalDiscoveryDirector';
 import './storyBlackBoxDirector';
+import './lastSparkDirector';
+import './museumWokeUpDirector';
+import './seaThatVanishedDirector';
+import './dinosaursLostEarthDirector';
+import './planetThatFrozeDirector';
 
 const MOTION_THREE_LIGHTING_PRESETS = new Set<MotionThreeLightingPreset>([
   'studio', 'editorial-warm', 'night-radar', 'dramatic-noir', 'cool-tech',

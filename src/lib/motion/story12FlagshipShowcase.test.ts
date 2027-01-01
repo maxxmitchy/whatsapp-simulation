@@ -5,12 +5,12 @@ import test from 'node:test';
 import { getFlagshipShowcaseDirector } from './flagshipShowcaseDirector';
 import { buildCuratedStoryProject, MOTION_CURATED_STORIES } from './motionStoryCatalog';
 import { analyzeMotionProjectVisualQa } from './motionVisualQa';
-import { STORY_12_FLAGSHIP_DIRECTOR, STORY_12_ID, STORY_12_PLATE_URLS } from './story12PowerGridDirector';
+import { STORY_12_AUDIO_URLS, STORY_12_FLAGSHIP_DIRECTOR, STORY_12_ID, STORY_12_PLATE_URLS } from './story12PowerGridDirector';
 
 const EXPECTED_DURATIONS = [13000, 14000, 14000, 14000, 14000, 14000, 13000];
 const LEGACY_CUTOUTS = new Set(['radar-beacon', 'document-dossier', 'neural-network', 'gavel-scales']);
 
-test('Story #12 Flagship Director upgrades existing power grid story in-place without duplicating catalog entries and references existing art plates', () => {
+test('Story #12 Flagship Director upgrades existing power grid story in-place without duplicating catalog entries and references existing art plates and voiceover audio', () => {
   const matchingStories = MOTION_CURATED_STORIES.filter(
     story => story.id === STORY_12_ID || /how electricity reaches your socket/i.test(story.title),
   );
@@ -28,11 +28,22 @@ test('Story #12 Flagship Director upgrades existing power grid story in-place wi
     assert.ok(fs.statSync(onDisk).size > 40_000, `Art plate "${key}" appears too small: ${onDisk}`);
   }
 
+  for (const [key, url] of Object.entries(STORY_12_AUDIO_URLS)) {
+    const onDisk = path.join(process.cwd(), 'public', url.replace(/^\//, ''));
+    assert.ok(fs.existsSync(onDisk), `Voiceover/audio asset "${key}" missing on disk at ${onDisk}`);
+    assert.ok(fs.statSync(onDisk).size > 50_000, `Voiceover/audio asset "${key}" appears too small: ${onDisk}`);
+  }
+
   const project = buildCuratedStoryProject(STORY_12_ID, 'test-s12-assets', undefined, '16:9');
-  assert.ok(project.assets.length >= 4, 'Expected at least 4 static editorial art plate assets');
+  assert.ok(project.assets.length >= 12, 'Expected 4 static editorial art plate assets plus 8 bundled audio assets');
   for (const asset of project.assets) {
     assert.ok(asset.localUrl?.startsWith('/assets/motion/showcases/story-12/'), `Unexpected asset path ${asset.localUrl}`);
   }
+  const voTracks = project.audioTracks.filter(t => t.role === 'voiceover' && !t.muted);
+  const musicTracks = project.audioTracks.filter(t => t.role === 'music' && !t.muted);
+  assert.equal(voTracks.length, 7, 'Expected 7 synced act voiceover tracks');
+  assert.equal(musicTracks.length, 1, 'Expected 1 auto-ducked ambient documentary score bed');
+  assert.equal(musicTracks[0].ducking?.enabled, true, 'Score bed should auto-duck under voiceover');
 });
 
 test('Story #12 Flagship Showcase compiles to broadcast-grade 16:9 and 9:16 masters with dedicated 3D power infrastructure props and 100/100 Visual QA', () => {
@@ -44,6 +55,7 @@ test('Story #12 Flagship Showcase compiles to broadcast-grade 16:9 and 9:16 mast
       EXPECTED_DURATIONS,
       `${aspectRatio} should preserve calibrated 96s total runtime`,
     );
+    assert.equal(project.audioTracks.length, 8, `${aspectRatio} should carry 7 voiceover tracks + 1 score bed`);
 
     const all3dPrimitives = new Set(
       project.scenes.flatMap(scene =>

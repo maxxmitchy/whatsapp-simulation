@@ -46,10 +46,30 @@ if (!forceRefresh && (await hasValidLocalCache(existingManifest))) {
   process.exit(0);
 }
 
-const page = await fetch(pageUrl).then(async response => {
-  if (!response.ok) throw new Error(`NIH 3D page request failed: ${response.status}`);
-  return response.text();
-});
+const hasVerifiedPendingManifest =
+  Boolean(existingManifest) &&
+  existingManifest.reviewStatus === 'pending' &&
+  existingManifest.license?.spdxId === 'CC-BY-4.0' &&
+  Boolean(existingManifest.sha256) &&
+  Boolean(existingManifest.sourceRevision) &&
+  Number.isFinite(existingManifest.bytes) &&
+  existingManifest.bytes > 0;
+
+let page;
+try {
+  page = await fetch(pageUrl, { signal: AbortSignal.timeout(15_000) }).then(async response => {
+    if (!response.ok) throw new Error(`NIH 3D page request failed: ${response.status}`);
+    return response.text();
+  });
+} catch (error) {
+  if (!forceRefresh && hasVerifiedPendingManifest) {
+    console.warn(
+      `NIH 3D entry page unreachable (${error instanceof Error ? error.message : String(error)}); preserving existing pending manifest (${existingManifest.bytes} bytes, SHA-256 ${existingManifest.sha256}).`,
+    );
+    process.exit(0);
+  }
+  throw error;
+}
 const normalizedPage = page.replaceAll('\\"', '"').replaceAll('<!-- -->', ' ');
 const licenseMatch = normalizedPage.match(/href="(https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/)"/i);
 if (!licenseMatch) throw new Error('NIH 3D page does not explicitly expose CC BY 4.0; refusing ingestion.');
@@ -73,9 +93,20 @@ if (existingManifest?.sourceRevision === sourceRevision && existingManifest?.lic
 
 if (!validCache) {
   const downloadUrl = `https://3d.nih.gov/api/submissions/${submissionMatch[1]}/runs/${runMatch[1]}/output-files/${fileId}`;
-  const response = await fetch(downloadUrl);
-  if (!response.ok) throw new Error(`NIH 3D GLB download failed: ${response.status}`);
-  const bytes = Buffer.from(await response.arrayBuffer());
+  let bytes;
+  try {
+    const response = await fetch(downloadUrl, { signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) throw new Error(`NIH 3D GLB download failed: ${response.status}`);
+    bytes = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    if (!forceRefresh && hasVerifiedPendingManifest) {
+      console.warn(
+        `NIH 3D GLB download unreachable (${error instanceof Error ? error.message : String(error)}); preserving existing pending manifest (${existingManifest.bytes} bytes, SHA-256 ${existingManifest.sha256}).`,
+      );
+      process.exit(0);
+    }
+    throw error;
+  }
   if (bytes.length < 1024 * 1024 || bytes.toString('ascii', 0, 4) !== 'glTF') {
     throw new Error('NIH 3D response is not a valid GLB payload.');
   }

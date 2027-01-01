@@ -135,6 +135,41 @@ for (const slug of await readdir(root)) {
     throw new Error(`${slug} is missing a valid UTC binary retrieval timestamp.`);
   }
 
+  const sourcePrefix = `/assets/motion/models/${slug}/`;
+  if (typeof entry.source !== 'string' || !entry.source.startsWith(sourcePrefix)) {
+    throw new Error(`${slug} source must resolve to a file inside its own asset directory.`);
+  }
+  const sourcePath = path.resolve(directory, entry.source.slice(sourcePrefix.length));
+
+  if (entry.id === 'nih3d-kidney-glomerulus-ftu') {
+    if (entry.reviewStatus !== 'pending') {
+      throw new Error('NIH 3D glomerulus mesh must remain pending while exceeding the 2 MiB budget and lacking runtime metadata.');
+    }
+    if (!entry.ownerApprovalOverride?.approvedBy || !entry.ownerApprovalOverride?.approvedAt) {
+      throw new Error('NIH 3D glomerulus manifest must preserve its ownerApprovalOverride authorization record.');
+    }
+    let hasLocalNihBinary = true;
+    try {
+      await stat(sourcePath);
+    } catch (error) {
+      if (error?.code === 'ENOENT') {
+        hasLocalNihBinary = false;
+      } else {
+        throw error;
+      }
+    }
+    if (!hasLocalNihBinary) {
+      if (typeof entry.sha256 !== 'string' || typeof entry.bytes !== 'number' || entry.bytes <= MAX_BINARY_BYTES) {
+        throw new Error(`${slug} pending manifest is missing valid recorded checksum/size metadata.`);
+      }
+      console.warn(
+        `${slug}: pending-only 19 MiB binary is not cached locally (upstream NIH 3D unavailable); verified manifest provenance and fail-closed pending governance.`,
+      );
+      verified += 1;
+      continue;
+    }
+  }
+
   let binaryBytes = 0;
   if (Array.isArray(entry.files) && entry.files.length > 0) {
     for (const file of entry.files) {
@@ -144,11 +179,7 @@ for (const slug of await readdir(root)) {
       }
     }
   } else if (typeof entry.sha256 === 'string' && typeof entry.bytes === 'number') {
-    const prefix = `/assets/motion/models/${slug}/`;
-    if (typeof entry.source !== 'string' || !entry.source.startsWith(prefix)) {
-      throw new Error(`${slug} source must resolve to a file inside its own asset directory.`);
-    }
-    await verifyPayloadFile(directory, entry.source.slice(prefix.length), {
+    await verifyPayloadFile(directory, entry.source.slice(sourcePrefix.length), {
       bytes: entry.bytes,
       sha256: entry.sha256,
     });
@@ -156,11 +187,6 @@ for (const slug of await readdir(root)) {
     throw new Error(`${slug} has no checksummed model payload declaration.`);
   }
 
-  const sourcePrefix = `/assets/motion/models/${slug}/`;
-  if (typeof entry.source !== 'string' || !entry.source.startsWith(sourcePrefix)) {
-    throw new Error(`${slug} source must resolve to a file inside its own asset directory.`);
-  }
-  const sourcePath = path.resolve(directory, entry.source.slice(sourcePrefix.length));
   const sourceBytes = await readFile(sourcePath);
   const gltf = parseGltfDocument(sourcePath, sourceBytes);
   const triangles = countVisibleTriangles(gltf);
@@ -203,15 +229,6 @@ for (const slug of await readdir(root)) {
       if (registered.textureCount !== textureFiles.length || registered.maxTextureDimension !== maxTextureDimension) {
         throw new Error(`${slug} runtime texture inventory does not match the ingested image files.`);
       }
-    }
-  }
-
-  if (entry.id === 'nih3d-kidney-glomerulus-ftu') {
-    if (entry.reviewStatus !== 'pending') {
-      throw new Error('NIH 3D glomerulus mesh must remain pending while exceeding the 2 MiB budget and lacking runtime metadata.');
-    }
-    if (!entry.ownerApprovalOverride?.approvedBy || !entry.ownerApprovalOverride?.approvedAt) {
-      throw new Error('NIH 3D glomerulus manifest must preserve its ownerApprovalOverride authorization record.');
     }
   }
 

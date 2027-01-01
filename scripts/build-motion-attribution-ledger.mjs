@@ -112,14 +112,23 @@ for (const manifest of hdriRecords) {
 const nihDirectory = path.join(root, 'models', 'nih3d-glomerulus');
 try {
   const nihManifest = JSON.parse(await readFile(path.join(nihDirectory, 'ingestion-manifest.json'), 'utf8'));
-  const nihFile = path.join(nihDirectory, path.basename(nihManifest.source));
-  const actualBytes = (await stat(nihFile)).size;
-  const actualHash = await sha256(nihFile);
-  if (actualBytes !== nihManifest.bytes || actualHash !== nihManifest.sha256) {
-    throw new Error('NIH glomerulus binary integrity mismatch.');
-  }
   if (nihManifest.license?.spdxId !== 'CC-BY-4.0' || !nihManifest.license?.attributionText || !nihManifest.creator) {
     throw new Error('NIH glomerulus rights metadata is incomplete.');
+  }
+  const nihFile = path.join(nihDirectory, path.basename(nihManifest.source));
+  let actualBytes = nihManifest.bytes;
+  let actualHash = nihManifest.sha256;
+  try {
+    actualBytes = (await stat(nihFile)).size;
+    actualHash = await sha256(nihFile);
+    if (actualBytes !== nihManifest.bytes || actualHash !== nihManifest.sha256) {
+      throw new Error('NIH glomerulus binary integrity mismatch.');
+    }
+  } catch (fileError) {
+    if (fileError?.code !== 'ENOENT' || nihManifest.reviewStatus !== 'pending') {
+      throw fileError;
+    }
+    console.warn('NIH glomerulus pending binary is not cached locally; recording manifest attribution metadata only.');
   }
   entries.push({
     id: nihManifest.id,

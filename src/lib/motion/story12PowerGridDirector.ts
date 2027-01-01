@@ -25,7 +25,7 @@ import {
   buildPowerAct6GridBalanceSvg,
   type PowerGridSchematicLayout,
 } from './story12PowerGridSchematics';
-import type { MotionLayer, MotionProject, MotionScene } from './motionTypes';
+import type { MotionAsset, MotionAudioTrack, MotionLayer, MotionProject, MotionScene } from './motionTypes';
 
 export const STORY_12_ID = 'story-12-how-electricity-reaches-socket';
 
@@ -36,6 +36,203 @@ export const STORY_12_PLATE_URLS = {
   act6: '/assets/motion/showcases/story-12/act6-grid-control.jpg',
   gallery: '/assets/motion/showcases/story-12/gallery-keyart.jpg',
 } as const;
+
+export const STORY_12_AUDIO_URLS = {
+  voAct1: '/assets/motion/showcases/story-12/vo-act1.mp3',
+  voAct2: '/assets/motion/showcases/story-12/vo-act2.mp3',
+  voAct3: '/assets/motion/showcases/story-12/vo-act3.mp3',
+  voAct4: '/assets/motion/showcases/story-12/vo-act4.mp3',
+  voAct5: '/assets/motion/showcases/story-12/vo-act5.mp3',
+  voAct6: '/assets/motion/showcases/story-12/vo-act6.mp3',
+  voAct7: '/assets/motion/showcases/story-12/vo-act7.mp3',
+  scoreBed: '/assets/motion/showcases/story-12/score-bed.mp3',
+} as const;
+
+function createStaticAudioAsset(
+  id: string,
+  name: string,
+  localUrl: string,
+  size: number,
+  durationSec: number,
+): MotionAsset {
+  return {
+    id,
+    name,
+    kind: 'audio',
+    mimeType: 'audio/mpeg',
+    size,
+    localUrl,
+    durationSec,
+    createdAt: '2026-12-29T21:40:00.000Z',
+  };
+}
+
+const STORY_12_AUDIO_ASSETS: MotionAsset[] = [
+  createStaticAudioAsset('story12-vo-act1-asset', 'Act 1 Voiceover — Behind the Wall Switch', STORY_12_AUDIO_URLS.voAct1, 200_109, 12.48),
+  createStaticAudioAsset('story12-vo-act2-asset', 'Act 2 Voiceover — Power Station Generation', STORY_12_AUDIO_URLS.voAct2, 215_085, 13.416),
+  createStaticAudioAsset('story12-vo-act3-asset', 'Act 3 Voiceover — Why Voltage Is Stepped Up', STORY_12_AUDIO_URLS.voAct3, 215_085, 13.416),
+  createStaticAudioAsset('story12-vo-act4-asset', 'Act 4 Voiceover — Substations & Local Transformers', STORY_12_AUDIO_URLS.voAct4, 215_469, 13.44),
+  createStaticAudioAsset('story12-vo-act5-asset', 'Act 5 Voiceover — Protection, Meter & Wiring', STORY_12_AUDIO_URLS.voAct5, 215_469, 13.44),
+  createStaticAudioAsset('story12-vo-act6-asset', 'Act 6 Voiceover — Real-Time Grid Balance', STORY_12_AUDIO_URLS.voAct6, 215_469, 13.44),
+  createStaticAudioAsset('story12-vo-act7-asset', 'Act 7 Voiceover — Simple Switch, Extraordinary Machine', STORY_12_AUDIO_URLS.voAct7, 199_725, 12.456),
+  createStaticAudioAsset('story12-score-bed-asset', 'Scientific Ambient Documentary Score Bed', STORY_12_AUDIO_URLS.scoreBed, 1_152_621, 96.024),
+];
+
+export const STORY_12_AUDIO_TRACKS: MotionAudioTrack[] = [
+  {
+    id: 'story12-vo-s1',
+    name: 'VO · Act 1: Behind the Wall Switch',
+    assetId: 'story12-vo-act1-asset',
+    src: STORY_12_AUDIO_URLS.voAct1,
+    startMs: 250,
+    durationMs: 12480,
+    volume: 1.0,
+    fadeInMs: 40,
+    fadeOutMs: 120,
+    muted: false,
+    role: 'voiceover',
+    bus: 'voiceover',
+  },
+  {
+    id: 'story12-vo-s2',
+    name: 'VO · Act 2: Power Station Generation',
+    assetId: 'story12-vo-act2-asset',
+    src: STORY_12_AUDIO_URLS.voAct2,
+    startMs: 13250,
+    durationMs: 13416,
+    volume: 1.0,
+    fadeInMs: 40,
+    fadeOutMs: 120,
+    muted: false,
+    role: 'voiceover',
+    bus: 'voiceover',
+  },
+  {
+    id: 'story12-vo-s3',
+    name: 'VO · Act 3: Why Voltage Is Stepped Up',
+    assetId: 'story12-vo-act3-asset',
+    src: STORY_12_AUDIO_URLS.voAct3,
+    startMs: 27250,
+    durationMs: 13416,
+    volume: 1.0,
+    fadeInMs: 40,
+    fadeOutMs: 120,
+    muted: false,
+    role: 'voiceover',
+    bus: 'voiceover',
+  },
+  {
+    id: 'story12-vo-s4',
+    name: 'VO · Act 4: Substations & Local Transformers',
+    assetId: 'story12-vo-act4-asset',
+    src: STORY_12_AUDIO_URLS.voAct4,
+    startMs: 41250,
+    durationMs: 13440,
+    volume: 1.0,
+    fadeInMs: 40,
+    fadeOutMs: 120,
+    muted: false,
+    role: 'voiceover',
+    bus: 'voiceover',
+  },
+  {
+    id: 'story12-vo-s5',
+    name: 'VO · Act 5: Protection, Meter & Wiring',
+    assetId: 'story12-vo-act5-asset',
+    src: STORY_12_AUDIO_URLS.voAct5,
+    startMs: 55250,
+    durationMs: 13440,
+    volume: 1.0,
+    fadeInMs: 40,
+    fadeOutMs: 120,
+    muted: false,
+    role: 'voiceover',
+    bus: 'voiceover',
+  },
+  {
+    id: 'story12-vo-s6',
+    name: 'VO · Act 6: Real-Time Grid Balance',
+    assetId: 'story12-vo-act6-asset',
+    src: STORY_12_AUDIO_URLS.voAct6,
+    startMs: 69250,
+    durationMs: 13440,
+    volume: 1.0,
+    fadeInMs: 40,
+    fadeOutMs: 120,
+    muted: false,
+    role: 'voiceover',
+    bus: 'voiceover',
+  },
+  {
+    id: 'story12-vo-s7',
+    name: 'VO · Act 7: Simple Switch, Extraordinary Machine',
+    assetId: 'story12-vo-act7-asset',
+    src: STORY_12_AUDIO_URLS.voAct7,
+    startMs: 83250,
+    durationMs: 12456,
+    volume: 1.0,
+    fadeInMs: 40,
+    fadeOutMs: 160,
+    muted: false,
+    role: 'voiceover',
+    bus: 'voiceover',
+  },
+  {
+    id: 'story12-score-bed',
+    name: 'Documentary Score · Scientific Ambient',
+    assetId: 'story12-score-bed-asset',
+    src: STORY_12_AUDIO_URLS.scoreBed,
+    startMs: 0,
+    durationMs: 96000,
+    volume: 0.28,
+    fadeInMs: 1800,
+    fadeOutMs: 2800,
+    muted: false,
+    role: 'music',
+    bus: 'music',
+    ducking: {
+      enabled: true,
+      targetGain: 0.34,
+      attackMs: 140,
+      releaseMs: 320,
+    },
+  },
+];
+
+export function isStory12PowerGridProject(project: Pick<MotionProject, 'templateId' | 'title' | 'aiMeta'>): boolean {
+  return (
+    project.templateId === STORY_12_ID ||
+    project.aiMeta?.sourceStoryId === STORY_12_ID ||
+    /how electricity reaches your socket/i.test(project.title)
+  );
+}
+
+/**
+ * Attaches the bundled 7-act Charon documentary voiceover & auto-ducked ambient score
+ * to existing saved copies of Story 12 that were created before voiceover was added,
+ * without overwriting custom user audio tracks.
+ */
+export function ensureStory12VoiceoverTracks(project: MotionProject): MotionProject {
+  if (!isStory12PowerGridProject(project)) return project;
+  if (project.audioTracks.length > 0) return project;
+  const existingAssetIds = new Set(project.assets.map(asset => asset.id));
+  const missingAudioAssets = STORY_12_AUDIO_ASSETS.filter(asset => !existingAssetIds.has(asset.id)).map(asset => ({ ...asset }));
+  return {
+    ...project,
+    assets: [...project.assets, ...missingAudioAssets],
+    audioTracks: STORY_12_AUDIO_TRACKS.map(track => ({
+      ...track,
+      ...(track.ducking ? { ducking: { ...track.ducking } } : {}),
+    })),
+    aiMeta: project.aiMeta
+      ? {
+          ...project.aiMeta,
+          voiceoverVoice: project.aiMeta.voiceoverVoice ?? 'Charon',
+          scoreMood: project.aiMeta.scoreMood ?? 'scientific-ambient',
+        }
+      : project.aiMeta,
+  };
+}
 
 const STORY_12_STATIC_ASSETS = [
   createStaticImageAsset('story12-plate-act1', 'Act 1 Minimalist Wall Toggle Switch Plate', STORY_12_PLATE_URLS.act1, 739_000),
@@ -1011,9 +1208,15 @@ export function createPowerGridFlagshipProject(options: FlagshipShowcaseBuildOpt
     width,
     height,
     fps,
-    assets: STORY_12_STATIC_ASSETS.map(asset => ({ ...asset })),
+    assets: [
+      ...STORY_12_STATIC_ASSETS.map(asset => ({ ...asset })),
+      ...STORY_12_AUDIO_ASSETS.map(asset => ({ ...asset })),
+    ],
     scenes: activeScenes,
-    audioTracks: [],
+    audioTracks: STORY_12_AUDIO_TRACKS.map(track => ({
+      ...track,
+      ...(track.ducking ? { ducking: { ...track.ducking } } : {}),
+    })),
     aspectVariants: {
       '16:9': { width: aspectRatio === '16:9' ? width : 1280, height: aspectRatio === '16:9' ? height : 720, scenes: landscapeScenes },
       '9:16': { width: aspectRatio === '9:16' ? width : 720, height: aspectRatio === '9:16' ? height : 1280, scenes: portraitScenes },
@@ -1025,6 +1228,8 @@ export function createPowerGridFlagshipProject(options: FlagshipShowcaseBuildOpt
       primaryStyleId: 'technical-3d-cutaway',
       styleName: 'Prestige Electrical Infrastructure Editorial Documentary',
       language: 'English',
+      voiceoverVoice: 'Charon',
+      scoreMood: 'scientific-ambient',
       narrationScript: narrationSegments.map(segment => segment.text).join(' '),
       narrationSegments,
       sourceAccuracyNote: POWER_GRID_SOURCE_ACCURACY_NOTE,
@@ -1046,14 +1251,14 @@ export const STORY_12_FLAGSHIP_DIRECTOR: FlagshipShowcaseDirector = {
     eyebrow: 'INFRASTRUCTURE · FLAGSHIP EDITION',
     title: 'How Electricity Reaches Your Socket',
     summary:
-      'Seven-act prestige engineering documentary tracing electricity from power station turbines and high-voltage step-up physics through regional substations, domestic meters and breaker panels, and real-time grid frequency balance.',
-    visualStyle: 'Prestige Industrial Editorial · 3D Transformer, Turbine & Breaker + Grid Schematics',
+      'Seven-act prestige engineering documentary with synced documentary voiceover and auto-ducked ambient score tracing electricity from power station turbines and high-voltage step-up physics through regional substations, domestic meters and breaker panels, and real-time grid frequency balance.',
+    visualStyle: 'Prestige Industrial Editorial · 3D Transformer, Turbine & Breaker + Synced Voiceover',
     formatLabel: '16:9 / 9:16',
     capabilities: [
+      'Synced 7-act documentary voiceover (Charon) & auto-ducked score',
       '4 bespoke zero-text power grid photography plates',
       '3D PBR Substation Transformer, Turbine & Breaker Panel',
-      'I²R step-up physics & 3-tier voltage ladder diagrams',
-      '50/60 Hz real-time grid balance & fault isolation readout',
+      'I²R step-up physics, voltage ladder & 50/60 Hz grid balance',
     ],
     thumbnailUrl: STORY_12_PLATE_URLS.gallery,
     previewTimeMs: 4200,

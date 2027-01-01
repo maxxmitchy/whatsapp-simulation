@@ -505,6 +505,10 @@ async function renderOfflineMixedAudioBuffer(
       if (!response.ok) {
         throw new Error(`Cannot export this project as WebM: audio track "${plan.name}" could not be loaded (HTTP ${response.status}).`);
       }
+      const contentType = (response.headers.get('content-type') || '').toLowerCase();
+      if (contentType.includes('text/html')) {
+        throw new Error(`Cannot export this project as WebM: audio track "${plan.name}" was not found at ${plan.sourceUrl}.`);
+      }
       const arrayBuf = await response.arrayBuffer();
       throwIfAborted(signal);
       const decoded = await offlineCtx.decodeAudioData(arrayBuf.slice(0));

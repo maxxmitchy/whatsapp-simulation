@@ -380,6 +380,7 @@ test('motion 3D registry covers the complete typed primitive inventory', () => {
     'editorial-dossier-desk', 'verification-seal-loupe',
     'grid-power-transformer', 'domestic-breaker-socket',
     'orbital-satellite', 'architectural-monument', 'industrial-turbine',
+    'last-spark-cinema', 'museum-woke-up', 'sea-that-vanished', 'dinosaurs-lost-earth', 'planet-that-froze', 'sahara-was-green', 'great-zimbabwe', 'human-brain', 'titanic-sank', 'golden-mali', 'pompeii-forgotten', 'black-holes', 'library-alexandria',
   ];
   assert.deepEqual(MOTION_3D_ASSET_REGISTRY.filter(asset => asset.renderStrategy !== 'three-gltf').map(asset => asset.id).sort(), expected.sort());
   assert.equal(new Set(MOTION_3D_ASSET_REGISTRY.map(asset => asset.id)).size, expected.length + 1);
