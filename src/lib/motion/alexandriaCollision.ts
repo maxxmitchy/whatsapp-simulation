@@ -3,7 +3,8 @@ export type AlexandriaCharacterId =
   | 'CHAR_SCRIBE_002'
   | 'CHAR_STEWARD_003'
   | 'CHAR_MERCHANT_004'
-  | 'CHAR_STUDENT_005' | 'CHAR_HYPATIA_006';
+  | 'CHAR_STUDENT_005'
+  | 'CHAR_HYPATIA_006';
 
 export type AlexandriaHistoricalFigureId =
   | 'HIST_EUCLID'
@@ -239,7 +240,7 @@ function lerp(a: number, b: number, t: number): number {
 }
 
 /**
- * Deterministic collision-free pose evaluator for the 5 persistent composite characters.
+ * Deterministic collision-free pose evaluator for five recurring composite roles and Hypatia's isolated late-antique reconstruction.
  * Ground plane is strictly y = 0.0 inside each architectural stage; all waypoints route
  * through validated aisles and open doorways with generous clearance.
  */
