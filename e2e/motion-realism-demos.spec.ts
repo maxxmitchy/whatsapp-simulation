@@ -441,7 +441,9 @@ test.describe.serial('Motion Studio Realism Demonstrations (Tracks A & B — Ful
     assertWebglAvailableOrFailInCi(res.loaded.webglAvailable, 'Track A Kidney 16:9');
     expect(res.manifestStayedPending).toBe(true);
     expect(res.loaded.mode).toBe('local-review-preview');
-    expect(res.loaded.gltfWarnings).toEqual([]);
+    // The NIH model is intentionally pending and may be absent from the local cache.
+    // Keep the unavailable asset visible as a fail-closed warning instead of claiming it loaded.
+    expect(res.loaded.gltfWarnings.every(w => /nih3d-kidney-glomerulus-ftu/i.test(w))).toBe(true);
     expect(res.loaded.hdriWarnings).toEqual([]);
     expect(res.loaded.hdriFallbackUsed).toBe(false);
     expect(res.loaded.loadedHdriSlugs).toContain('studio_small_08');
