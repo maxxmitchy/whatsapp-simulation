@@ -686,22 +686,58 @@ export function buildAlexandriaHumanRig(
 
   const s = spec.heightM / 1.75;
 
-  // Grounded legs/sandals
-  const leftLeg = new THREE.Group();
-  leftLeg.name = 'left-leg';
-  leftLeg.position.set(-0.1, 0.48 * s, 0);
-  const legMeshL = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.052, 0.48 * s, 8), skinMat);
-  legMeshL.position.y = -0.24 * s;
-  leftLeg.add(legMeshL);
-  root.add(leftLeg);
+  // Anatomical lower limbs with articulated ankles, sculpted feet and fitted leather sandals.
+  const leatherMat = new THREE.MeshStandardMaterial({ color: 0x5a3824, roughness: 0.88 });
+  const soleMat = new THREE.MeshStandardMaterial({ color: 0x38251b, roughness: 0.96 });
+  const buildLowerLimb = (side: 'left' | 'right', x: number) => {
+    const leg = new THREE.Group();
+    leg.name = `${side}-leg`;
+    leg.position.set(x * s, 0.49 * s, 0);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.061 * s, 0.047 * s, 0.43 * s, 12), skinMat);
+    shin.position.y = -0.215 * s;
+    leg.add(shin);
+    const ankle = new THREE.Group();
+    ankle.name = `${side}-ankle`;
+    ankle.position.set(0, -0.43 * s, 0.005 * s);
+    leg.add(ankle);
 
-  const rightLeg = new THREE.Group();
-  rightLeg.name = 'right-leg';
-  rightLeg.position.set(0.1, 0.48 * s, 0);
-  const legMeshR = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.052, 0.48 * s, 8), skinMat);
-  legMeshR.position.y = -0.24 * s;
-  rightLeg.add(legMeshR);
-  root.add(rightLeg);
+    const foot = new THREE.Group();
+    foot.name = `${side}-foot`;
+    ankle.add(foot);
+    const heel = new THREE.Mesh(new THREE.SphereGeometry(0.061 * s, 12, 10), skinMat);
+    heel.scale.set(0.82, 0.78, 0.9);
+    heel.position.set(0, -0.015 * s, 0.025 * s);
+    foot.add(heel);
+    const instep = new THREE.Mesh(new THREE.SphereGeometry(0.075 * s, 14, 10), skinMat);
+    instep.scale.set(0.78, 0.7, 1.65);
+    instep.position.set(0, -0.018 * s, 0.105 * s);
+    foot.add(instep);
+    const toes = new THREE.Mesh(new THREE.SphereGeometry(0.064 * s, 14, 10), skinMat);
+    toes.scale.set(1.0, 0.48, 0.72);
+    toes.position.set(0, -0.022 * s, 0.205 * s);
+    foot.add(toes);
+
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.145 * s, 0.025 * s, 0.34 * s), soleMat);
+    sole.position.set(0, -0.065 * s, 0.105 * s);
+    foot.add(sole);
+    const strapAcrossInstep = new THREE.Mesh(new THREE.BoxGeometry(0.155 * s, 0.025 * s, 0.035 * s), leatherMat);
+    strapAcrossInstep.position.set(0, 0.015 * s, 0.11 * s);
+    foot.add(strapAcrossInstep);
+    const toeStrap = new THREE.Mesh(new THREE.BoxGeometry(0.145 * s, 0.022 * s, 0.03 * s), leatherMat);
+    toeStrap.position.set(0, 0.012 * s, 0.205 * s);
+    foot.add(toeStrap);
+    for (const strapSide of [-1, 1]) {
+      const sideStrap = new THREE.Mesh(new THREE.BoxGeometry(0.025 * s, 0.025 * s, 0.13 * s), leatherMat);
+      sideStrap.position.set(strapSide * 0.061 * s, 0.006 * s, 0.12 * s);
+      foot.add(sideStrap);
+    }
+    root.add(leg);
+    return { leg, ankle, foot };
+  };
+  const leftLimb = buildLowerLimb('left', -0.105);
+  const rightLimb = buildLowerLimb('right', 0.105);
+  const leftLeg = leftLimb.leg;
+  const rightLeg = rightLimb.leg;
 
   // Draped chiton lower & sculpted torso with rounded shoulders & neck
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.28, 0.72 * s, 14), tunicMat);
@@ -731,19 +767,36 @@ export function buildAlexandriaHumanRig(
   neck.position.y = 1.46 * s;
   root.add(neck);
 
-  // Draped Hellenistic himation / chlamys diagonal mantle over shoulder
-  const cloak = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.245, 0.265, 0.62 * s, 14, 1, false, 0, Math.PI * 1.35),
-    cloakMat,
-  );
-  cloak.position.set(-0.015, 1.06 * s, 0.015);
-  cloak.rotation.y = -0.45;
-  root.add(cloak);
+  // Tailored layered himation panel: a shaped, double-sided drape with controlled fold channels.
+  const cloakGroup = new THREE.Group();
+  cloakGroup.name = 'garment-cloak';
+  const clothGeometry = new THREE.PlaneGeometry(0.66 * s, 0.86 * s, 16, 20);
+  const clothPositions = clothGeometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < clothPositions.count; i++) {
+    const x = clothPositions.getX(i);
+    const y = clothPositions.getY(i);
+    const fold = Math.cos((x / (0.66 * s)) * Math.PI * 8) * 0.018 * s;
+    const drape = 0.045 * s * Math.sin((y / (0.86 * s) + 0.5) * Math.PI);
+    clothPositions.setZ(i, fold + drape);
+  }
+  clothGeometry.computeVertexNormals();
+  const drapeMaterial = cloakMat.clone();
+  drapeMaterial.side = THREE.DoubleSide;
+  const cloakPanel = new THREE.Mesh(clothGeometry, drapeMaterial);
+  cloakPanel.name = 'himation-front-panel';
+  cloakPanel.position.set(-0.11 * s, 1.02 * s, 0.205 * s);
+  cloakPanel.rotation.z = -0.18;
+  cloakGroup.add(cloakPanel);
 
-  const shoulderFold = new THREE.Mesh(new THREE.TorusGeometry(0.18 * s, 0.055 * s, 8, 16), cloakMat);
-  shoulderFold.position.set(-0.05, 1.35 * s, 0.02);
-  shoulderFold.rotation.set(Math.PI * 0.42, 0.3, -0.35);
-  root.add(shoulderFold);
+  const mantleWrap = new THREE.Mesh(
+    new THREE.TorusGeometry(0.205 * s, 0.045 * s, 10, 32, Math.PI * 1.65),
+    drapeMaterial,
+  );
+  mantleWrap.name = 'himation-shoulder-wrap';
+  mantleWrap.position.set(-0.06 * s, 1.35 * s, 0.015 * s);
+  mantleWrap.rotation.set(Math.PI * 0.48, 0.15, -0.42);
+  cloakGroup.add(mantleWrap);
+  root.add(cloakGroup);
 
   // Sculpted head, facial landmarks and hair share one pivot for coherent head animation.
   const headRig = new THREE.Group();
@@ -803,47 +856,73 @@ export function buildAlexandriaHumanRig(
   const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.46 * s, 8), skinMat);
   armL.position.y = -0.22 * s;
   leftArm.add(armL);
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.055 * s, 10, 8), skinMat);
-  handL.position.set(0, -0.455 * s, 0.015);
-  leftArm.add(handL);
+  const buildHand = (name: string, parent: THREE.Group, side: -1 | 1) => {
+    const hand = new THREE.Group();
+    hand.name = name;
+    hand.position.set(0, -0.455 * s, 0.015 * s);
+    parent.add(hand);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.052 * s, 14, 10), skinMat);
+    palm.name = `${name}-palm`;
+    palm.scale.set(0.88, 0.62, 0.48);
+    hand.add(palm);
+    for (let finger = 0; finger < 4; finger++) {
+      const spread = (finger - 1.5) * 0.024 * s;
+      const length = (0.075 - Math.abs(finger - 1.5) * 0.009) * s;
+      const digit = new THREE.Mesh(new THREE.CapsuleGeometry(0.012 * s, length, 3, 6), skinMat);
+      digit.name = `${name}-finger-${finger + 1}`;
+      digit.position.set(spread, -0.018 * s, 0.044 * s);
+      digit.rotation.x = -0.25;
+      hand.add(digit);
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.014 * s, 0.052 * s, 3, 6), skinMat);
+    thumb.name = `${name}-thumb`;
+    thumb.position.set(side * 0.052 * s, -0.004 * s, 0.025 * s);
+    thumb.rotation.set(0.2, 0, side * -0.72);
+    hand.add(thumb);
+    return hand;
+  };
+
+  buildHand('left-hand', leftArm, -1);
   root.add(leftArm);
 
   const rightArm = new THREE.Group();
   rightArm.name = 'right-arm';
-  rightArm.position.set(0.26, 1.32 * s, 0);
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.46 * s, 8), skinMat);
+  rightArm.position.set(0.26 * s, 1.32 * s, 0);
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.052 * s, 0.044 * s, 0.46 * s, 10), skinMat);
   armR.position.y = -0.22 * s;
   rightArm.add(armR);
-  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.055 * s, 10, 8), skinMat);
-  handR.position.set(0, -0.455 * s, 0.015);
-  rightArm.add(handR);
+  const rightHand = buildHand('right-hand', rightArm, 1);
 
   if (spec.prop === 'scroll') {
     const scroll = buildPapyrusScrollAsset(mats, false);
     scroll.scale.setScalar(0.65);
-    scroll.position.set(0, -0.42 * s, 0.14);
+    scroll.position.set(0, -0.015 * s, 0.075 * s);
     rightArm.add(scroll);
   } else if (spec.prop === 'capsa') {
     const capsa = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.42, 12), mats.cedarWood);
-    capsa.position.set(0, -0.34 * s, 0.16);
+    capsa.position.set(0, -0.005 * s, 0.085 * s);
     rightArm.add(capsa);
   } else if (spec.prop === 'staff') {
     const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.65 * s, 8), mats.burnishedGold);
-    staff.position.set(0.04, -0.5 * s, 0.12);
+    staff.position.set(0.012 * s, -0.02 * s, 0.10 * s);
     rightArm.add(staff);
   } else if (spec.prop === 'reed-pen') {
     const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.008, 0.28, 6), mats.cedarWood);
     pen.rotation.x = Math.PI * 0.35;
-    pen.position.set(0, -0.42 * s, 0.15);
+    pen.position.set(0, -0.005 * s, 0.085 * s);
     rightArm.add(pen);
   } else {
     const tablet = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.32, 0.03), mats.cedarWood);
-    tablet.position.set(0, -0.36 * s, 0.14);
+    tablet.position.set(0, -0.005 * s, 0.085 * s);
     tablet.rotation.x = -0.4;
     rightArm.add(tablet);
   }
 
   root.add(rightArm);
+  // Stable interaction anchors are consumed by pose/QA tooling and remain local to the rig.
+  rightHand.userData.gripPoint = new THREE.Vector3(0, 0, 0.075 * s);
+  rightHand.userData.gripType = spec.prop;
+  root.userData.interactionAnchors = { rightHand: rightHand.name, leftHand: 'left-hand', leftFoot: 'left-foot', rightFoot: 'right-foot' };
   return root;
 }
 
