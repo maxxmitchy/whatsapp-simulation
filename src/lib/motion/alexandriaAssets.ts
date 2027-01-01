@@ -745,63 +745,55 @@ export function buildAlexandriaHumanRig(
   shoulderFold.rotation.set(Math.PI * 0.42, 0.3, -0.35);
   root.add(shoulderFold);
 
-  // Sculpted head & classical hair
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132 * s, 14, 12), skinMat);
+  // Sculpted head, facial landmarks and hair share one pivot for coherent head animation.
+  const headRig = new THREE.Group();
+  headRig.name = 'head';
+  headRig.position.y = 1.6 * s;
+  root.add(headRig);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.132 * s, 18, 16), skinMat);
+  head.name = 'head-mesh';
   head.scale.set(0.92, 1.06, 0.96);
-  head.name = 'head';
-  head.position.y = 1.6 * s;
-  root.add(head);
+  headRig.add(head);
 
   const hair = new THREE.Mesh(
-    new THREE.SphereGeometry(0.142 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+    new THREE.SphereGeometry(0.142 * s, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.62),
     hairMat,
   );
   hair.name = 'hair-cap';
-  hair.position.set(0, 1.63 * s, -0.02);
-  root.add(hair);
+  hair.position.set(0, 0.03 * s, -0.02 * s);
+  headRig.add(hair);
 
-  // Restrained facial landmarks, ears and a soft hairline make expressions readable in medium shots.
+  // Restrained facial landmarks and ears remain attached to the moving head pivot.
   const faceDetailMat = new THREE.MeshStandardMaterial({ color: 0x30251f, roughness: 0.72 });
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x211b18, roughness: 0.42 });
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.034 * s, 10, 8), skinMat);
-    ear.position.set(side * 0.122 * s, 1.59 * s, -0.005);
-    root.add(ear);
+    ear.position.set(side * 0.122 * s, -0.01 * s, -0.005 * s);
+    headRig.add(ear);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014 * s, 8, 6), eyeMat);
-    eye.position.set(side * 0.047 * s, 1.625 * s, 0.116 * s);
-    root.add(eye);
+    eye.position.set(side * 0.047 * s, 0.025 * s, 0.116 * s);
+    headRig.add(eye);
   }
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025 * s, 8, 8), skinMat);
   nose.scale.set(0.72, 1.35, 0.72);
-  nose.position.set(0, 1.59 * s, 0.132 * s);
-  root.add(nose);
+  nose.position.set(0, -0.01 * s, 0.132 * s);
+  headRig.add(nose);
   const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.055 * s, 0.009 * s, 0.012 * s), faceDetailMat);
-  mouth.position.set(0, 1.555 * s, 0.118 * s);
-  root.add(mouth);
+  mouth.position.set(0, -0.045 * s, 0.118 * s);
+  headRig.add(mouth);
 
   if (id === 'CHAR_HYPATIA_006') {
-    // A restrained late-antique braided/bound hairstyle; not a claim of portrait likeness.
+    // Restrained late-antique braided/bound hairstyle; not a claim of portrait likeness.
     for (const side of [-1, 1]) {
       const coil = new THREE.Mesh(new THREE.SphereGeometry(0.075 * s, 12, 10), hairMat);
-      coil.position.set(side * 0.13 * s, 1.56 * s, -0.055 * s);
-      root.add(coil);
+      coil.position.set(side * 0.13 * s, -0.04 * s, -0.055 * s);
+      headRig.add(coil);
     }
     const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.12 * s, 12, 10), hairMat);
     backHair.scale.set(1.0, 1.35, 0.62);
-    backHair.position.set(0, 1.48 * s, -0.09 * s);
-    root.add(backHair);
-  }
-
-  // Sandalled feet and simple leather cross-straps ground the silhouette.
-  const sandalMat = new THREE.MeshStandardMaterial({ color: 0x65452f, roughness: 0.88 });
-  for (const side of [-1, 1]) {
-    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.15 * s, 0.045 * s, 0.29 * s), sandalMat);
-    sole.position.set(side * 0.1 * s, 0.035 * s, 0.055 * s);
-    root.add(sole);
-    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.14 * s, 0.025 * s, 0.035 * s), sandalMat);
-    strap.position.set(side * 0.1 * s, 0.085 * s, 0.06 * s);
-    strap.rotation.y = side * -0.18;
-    root.add(strap);
+    backHair.position.set(0, -0.12 * s, -0.09 * s);
+    headRig.add(backHair);
   }
 
   // Articulated arms with character-specific scholarly prop
