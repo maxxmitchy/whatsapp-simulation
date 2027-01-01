@@ -172,7 +172,14 @@ async function runServerMp4AndVerifyParity(options: {
   const tag = options.aspectRatio === '16:9' ? '16x9' : '9x16';
   const prefix = options.track === 'kidney-glomerulus' ? 'kidney' : 'headphone';
 
-  expect(options.webmWarnings).toEqual([]);
+  if (options.track === 'kidney-glomerulus') {
+    // The NIH GLB remains intentionally pending; its explicit unavailable notice is expected.
+    expect(options.webmWarnings.every(w =>
+      /nih3d-kidney-glomerulus-ftu@2\\.0\\.0/i.test(w) && /unavailable/i.test(w),
+    )).toBe(true);
+  } else {
+    expect(options.webmWarnings).toEqual([]);
+  }
   expect(options.webmHdriFallback).toBe(false);
   expect(options.webmHdriSlugs).toContain(options.expectedHdriSlug);
   expect(options.cleanup.beforeCachedBundles).toBeGreaterThan(0);
