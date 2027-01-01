@@ -182,6 +182,22 @@ test('THE LIBRARY OF ALEXANDRIA preserves verbatim narration, Mouseion vs. Libra
   );
 });
 
+test('THE LIBRARY OF ALEXANDRIA keeps historical graphic plaques legible at native 1280x720 delivery size', () => {
+  const project = createAlexandriaMotionProject();
+  const openingScene = project.scenes[0];
+  const plaques = openingScene.layers.filter(
+    layer => layer.kind === 'text' && layer.id.startsWith('alex-graphic-'),
+  );
+
+  assert.equal(plaques.length, ALEXANDRIA_SEQUENCE_SPECS[0].graphics.length);
+  for (const plaque of plaques) {
+    assert.ok(plaque.width >= Math.round(project.width * 0.84), 'Historical plaques must use the expanded readable width');
+    assert.ok(plaque.height >= Math.round(project.height * 0.13), 'Historical plaques must provide adequate two-line height');
+    assert.ok((plaque.textConfig?.fontSize ?? 0) >= 16, 'Historical plaque text must not fall below 16px');
+    assert.equal(plaque.textConfig?.lineHeight, 1.34);
+  }
+});
+
 test('THE LIBRARY OF ALEXANDRIA includes 10 valid, synced, non-overlapping MP3 audio files under 4.5 MB each', () => {
   const project = createAlexandriaMotionProject();
   assert.equal(project.assets.length, 10);
