@@ -633,6 +633,27 @@ export function validateAlexandriaContinuity(): AlexandriaContinuityReport {
               `Collider intersection: ${pose.id} intersected ${box.id} at (${pose.x.toFixed(2)}, ${pose.z.toFixed(2)}) in Seq 0${seqIdx + 1} t=${t}s`,
             );
           }
+
+          // Check body-part proxy volumes in actor-local space, transformed by the authored yaw.
+          const bodyProxies = [
+            { part: 'left-foot', x: -0.105, z: 0.105, radius: 0.085 },
+            { part: 'right-foot', x: 0.105, z: 0.105, radius: 0.085 },
+            { part: 'left-shoulder', x: -0.25, z: 0, radius: 0.13 },
+            { part: 'right-shoulder', x: 0.25, z: 0, radius: 0.13 },
+            { part: 'left-hand', x: -0.26, z: 0.25, radius: 0.075 },
+            { part: 'right-hand', x: 0.26, z: 0.25, radius: 0.075 },
+          ];
+          for (const proxy of bodyProxies) {
+            const worldX = pose.x + proxy.x * Math.cos(pose.yaw) + proxy.z * Math.sin(pose.yaw);
+            const worldZ = pose.z - proxy.x * Math.sin(pose.yaw) + proxy.z * Math.cos(pose.yaw);
+            const intentionalDeskContact = pose.interaction === 'writing-surface' &&
+              box.id === 'LIB_TABLE_CENTER' && (proxy.part === 'left-hand' || proxy.part === 'right-hand');
+            if (!intentionalDeskContact && circleIntersectsBox(worldX, worldZ, proxy.radius, box)) {
+              violations.push(
+                `Body-part collision: ${pose.id} ${proxy.part} intersects ${box.id} in Seq 0${seqIdx + 1} t=${t}s`,
+              );
+            }
+          }
         }
 
         const prev = prevByActor.get(pose.id);
