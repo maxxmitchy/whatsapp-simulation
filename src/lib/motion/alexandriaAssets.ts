@@ -732,12 +732,9 @@ export function buildAlexandriaHumanRig(
       foot.add(sideStrap);
     }
     root.add(leg);
-    return { leg, ankle, foot };
   };
-  const leftLimb = buildLowerLimb('left', -0.105);
-  const rightLimb = buildLowerLimb('right', 0.105);
-  const leftLeg = leftLimb.leg;
-  const rightLeg = rightLimb.leg;
+  buildLowerLimb('left', -0.105);
+  buildLowerLimb('right', 0.105);
 
   // Draped chiton lower & sculpted torso with rounded shoulders & neck
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.28, 0.72 * s, 14), tunicMat);
