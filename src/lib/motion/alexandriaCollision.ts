@@ -3,7 +3,7 @@ export type AlexandriaCharacterId =
   | 'CHAR_SCRIBE_002'
   | 'CHAR_STEWARD_003'
   | 'CHAR_MERCHANT_004'
-  | 'CHAR_STUDENT_005';
+  | 'CHAR_STUDENT_005' | 'CHAR_HYPATIA_006';
 
 export type AlexandriaHistoricalFigureId =
   | 'HIST_EUCLID'
@@ -97,6 +97,18 @@ export const ALEXANDRIA_CHARACTER_REGISTRY: Record<AlexandriaCharacterId, Alexan
     collisionRadius: 0.31,
     prop: 'tablet',
   },
+  CHAR_HYPATIA_006: {
+    id: 'CHAR_HYPATIA_006',
+    displayName: 'Hypatia of Alexandria (Respectful Historical Reconstruction)',
+    role: 'Late-antique mathematician, astronomer and philosopher',
+    tunicColor: 0xe8dfcf,
+    cloakColor: 0x52677d,
+    hairColor: 0x30251f,
+    skinColor: 0xb98260,
+    heightM: 1.68,
+    collisionRadius: 0.32,
+    prop: 'tablet',
+  },
 };
 
 /**
@@ -163,7 +175,7 @@ export const ALEXANDRIA_HISTORICAL_VIGNETTES: readonly AlexandriaHistoricalVigne
 
 export interface AlexandriaColliderBox {
   readonly id: string;
-  readonly zone: 'library-hall' | 'mouseion-courtyard' | 'harbour-quay';
+  readonly zone: 'library-hall' | 'mouseion-courtyard' | 'harbour-quay' | 'scholarly-demo' | 'fire-scene';
   readonly minX: number;
   readonly maxX: number;
   readonly minZ: number;
@@ -486,7 +498,44 @@ export function evaluateAlexandriaCharacters(
     ];
   }
 
-  // Other sequences focus on monumental architecture, living 3D scientific instruments, or isolated era vignettes
+  if (sequenceIndex === 2) {
+    // Anonymous composite attendants support each isolated scholar vignette.
+    const phase = t / 30;
+    return [
+      { id: 'CHAR_SCHOLAR_001', visible: true, zone: 'scholarly-demo', x: -2.65 + Math.sin(phase * Math.PI * 2) * 0.12, y: 0, z: 2.55, yaw: 0.25, stridePhase: phase * Math.PI * 2, posture: 'conversing' },
+      { id: 'CHAR_STUDENT_005', visible: true, zone: 'scholarly-demo', x: 2.55, y: 0, z: 2.65 - phase * 0.18, yaw: -0.35, stridePhase: phase * Math.PI * 2, posture: 'reading' },
+    ];
+  }
+
+  if (sequenceIndex === 4) {
+    // Composite demonstrators remain distinct from the named scholars in Sequence 03.
+    const phase = t / 30;
+    return [
+      { id: 'CHAR_SCHOLAR_001', visible: true, zone: 'scholarly-demo', x: -2.75, y: 0, z: 2.45, yaw: 0.2, stridePhase: phase * Math.PI * 2, posture: 'conversing' },
+      { id: 'CHAR_SCRIBE_002', visible: true, zone: 'scholarly-demo', x: 2.65, y: 0, z: 2.55, yaw: -0.2, stridePhase: phase * Math.PI * 2, posture: 'writing' },
+    ];
+  }
+
+  if (sequenceIndex === 5) {
+    // Harbour workers respond to the unfolding fire; no named figure is implied.
+    const phase = t / 30;
+    return [
+      { id: 'CHAR_MERCHANT_004', visible: true, zone: 'fire-scene', x: -4.2 + phase * 0.9, y: 0, z: 3.4, yaw: 0.75, stridePhase: phase * Math.PI * 5, posture: 'carrying' },
+      { id: 'CHAR_STEWARD_003', visible: true, zone: 'fire-scene', x: 3.7 - phase * 0.65, y: 0, z: 4.2, yaw: -0.75, stridePhase: phase * Math.PI * 4, posture: 'walking' },
+    ];
+  }
+
+  if (sequenceIndex === 6) {
+    // Hypatia appears only in her late-antique vignette, never alongside early-Ptolemaic scholars.
+    const active = t >= 17.5 && t < 24.5;
+    const u = clamp((t - 17.5) / 7.0, 0, 1);
+    return [
+      { id: 'CHAR_HYPATIA_006', visible: active, zone: 'scholarly-demo', x: lerp(-1.7, -1.25, u), y: 0, z: 2.5, yaw: 0.22, stridePhase: u * Math.PI * 2, posture: 'conversing' },
+      { id: 'CHAR_STUDENT_005', visible: active, zone: 'scholarly-demo', x: 1.8, y: 0, z: 2.65, yaw: -0.25, stridePhase: 0, posture: 'reading' },
+    ];
+  }
+
+  // Sequence 08 deliberately returns to objects and architecture, not anachronistic ancient characters.
   return (Object.keys(ALEXANDRIA_CHARACTER_REGISTRY) as AlexandriaCharacterId[]).map(id => ({
     id,
     visible: false,
