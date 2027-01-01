@@ -192,6 +192,8 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
 
   const applyActors = (sequenceIndex: number, localTimeSec: number) => {
     const poses = evaluateAlexandriaCharacters(sequenceIndex, localTimeSec);
+    // Clear every rig first: later sequences may intentionally return only a small cast.
+    for (const rig of actorMap.values()) rig.visible = false;
     let anyVisible = false;
     for (const pose of poses) {
       const rig = actorMap.get(pose.id);
