@@ -229,6 +229,7 @@ export interface AlexandriaActorPose {
   readonly yaw: number;
   readonly stridePhase: number;
   readonly posture: 'walking' | 'reading' | 'writing' | 'conversing' | 'carrying';
+  readonly interaction?: 'scroll-grip' | 'writing-surface' | 'capsa-carry' | 'tablet-reading' | null;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -272,10 +273,11 @@ export function evaluateAlexandriaCharacters(
         zone: 'library-hall',
         x: 0.4,
         y: 0,
-        z: -2.05,
+        z: -1.5,
         yaw: 0.05,
         stridePhase: 0,
         posture: 'writing',
+        interaction: 'writing-surface',
       },
       {
         id: 'CHAR_STEWARD_003',
@@ -338,6 +340,7 @@ export function evaluateAlexandriaCharacters(
         yaw: 0.72,
         stridePhase: 0,
         posture: 'writing',
+        interaction: 'writing-surface',
       },
       {
         id: 'CHAR_STEWARD_003',
@@ -458,7 +461,7 @@ export function evaluateAlexandriaCharacters(
         zone: 'library-hall',
         x: 0.3,
         y: 0,
-        z: -2.05,
+        z: -1.5,
         yaw: 0.0,
         stridePhase: 0,
         posture: 'writing',
@@ -553,6 +556,7 @@ export function evaluateAlexandriaCharacters(
 export interface AlexandriaContinuityReport {
   readonly passed: boolean;
   readonly samplesChecked: number;
+  readonly sweptSegmentsChecked?: number;
   readonly historicalCoPresenceViolations: number;
   readonly violations: string[];
 }
@@ -565,13 +569,32 @@ function circleIntersectsBox(x: number, z: number, r: number, box: AlexandriaCol
   return dx * dx + dz * dz < r * r;
 }
 
+function sweptCircleIntersectsBox(
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+  radius: number,
+  box: AlexandriaColliderBox,
+): boolean {
+  // Conservative swept-volume approximation: sample the complete root path at 1 cm spacing.
+  const distance = Math.hypot(toX - fromX, toZ - fromZ);
+  const samples = Math.max(1, Math.ceil(distance / 0.01));
+  for (let i = 0; i <= samples; i++) {
+    const u = i / samples;
+    if (circleIntersectsBox(fromX + (toX - fromX) * u, fromZ + (toZ - fromZ) * u, radius, box)) return true;
+  }
+  return false;
+}
+
 /**
- * Independent 4 Hz continuity, collision, grounding, and chronological-separation validator.
+ * Independent 24 Hz continuity, swept collision, grounding, interaction-alignment and chronological-separation validator.
  */
 export function validateAlexandriaContinuity(): AlexandriaContinuityReport {
   const violations: string[] = [];
   let samplesChecked = 0;
   let historicalCoPresenceViolations = 0;
+  let sweptSegmentsChecked = 0;
 
   // 1. Validate historical figures NEVER overlap chronologically/visually in the same sequence & time window
   for (let i = 0; i < ALEXANDRIA_HISTORICAL_VIGNETTES.length; i++) {
@@ -587,11 +610,11 @@ export function validateAlexandriaContinuity(): AlexandriaContinuityReport {
     }
   }
 
-  // 2. Sweep all 8 sequences at 4 Hz (120 samples per sequence = 960 total sweeps)
+  // 2. Sweep all 8 sequences at 24 Hz (720 samples per sequence) and test motion between samples.
   for (let seqIdx = 0; seqIdx < 8; seqIdx++) {
     const prevByActor = new Map<AlexandriaCharacterId, AlexandriaActorPose>();
-    for (let step = 0; step < 120; step++) {
-      const t = step * 0.25;
+    for (let step = 0; step < 720; step++) {
+      const t = step / 24;
       samplesChecked++;
       const poses = evaluateAlexandriaCharacters(seqIdx, t);
       const visible = poses.filter(p => p.visible);
@@ -615,13 +638,29 @@ export function validateAlexandriaContinuity(): AlexandriaContinuityReport {
         const prev = prevByActor.get(pose.id);
         if (prev && prev.visible && prev.zone === pose.zone) {
           const dist = Math.hypot(pose.x - prev.x, pose.z - prev.z);
-          if (dist > 1.2) {
+          if (dist > 0.18) {
             violations.push(
-              `Teleportation jump (${dist.toFixed(2)}m in 0.25s) for ${pose.id} in Seq 0${seqIdx + 1} t=${t}s`,
+              `Teleportation/velocity jump (${dist.toFixed(3)}m in 1/24s) for ${pose.id} in Seq 0${seqIdx + 1} t=${t}s`,
             );
+          }
+          for (const box of ALEXANDRIA_COLLIDERS) {
+            if (box.zone === pose.zone) sweptSegmentsChecked++;
+            if (box.zone === pose.zone && sweptCircleIntersectsBox(prev.x, prev.z, pose.x, pose.z, meta.collisionRadius, box)) {
+              violations.push(`Swept collision: ${pose.id} crossed ${box.id} in Seq 0${seqIdx + 1} t=${t}s`);
+            }
           }
         }
         prevByActor.set(pose.id, pose);
+
+        // The writing actor is staged at the table edge; the forearm/hand reach the tabletop.
+        if (pose.interaction === 'writing-surface') {
+          const tableFrontEdge = -1.1;
+          const handReach = 0.46;
+          const handZ = pose.z + handReach;
+          if (Math.abs(pose.x) > 1.55 || Math.abs(handZ - tableFrontEdge) > 0.22) {
+            violations.push(`Writing contact alignment failed for ${pose.id} in Seq 0${seqIdx + 1} t=${t}s`);
+          }
+        }
       }
 
       // Pairwise actor-to-actor collision check
@@ -647,6 +686,7 @@ export function validateAlexandriaContinuity(): AlexandriaContinuityReport {
   return {
     passed: violations.length === 0,
     samplesChecked,
+    sweptSegmentsChecked,
     historicalCoPresenceViolations,
     violations,
   };
