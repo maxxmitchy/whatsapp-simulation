@@ -86,3 +86,29 @@ THE LIBRARY OF ALEXANDRIA
 THE KNOWLEDGE WE LOST.
 A MOTION STUDIO ORIGINAL PRODUCTION.
 ```
+
+---
+
+## 7. Character, Camera & Lighting Upgrade Pass
+
+### Character performance and historical boundaries
+- The five recurring supporting roles remain composite reconstructions, not portraits of named ancient people.
+- Their rigs now carry articulated arms and legs, readable facial landmarks, sandal/foot details, layered garment folds, and restrained deterministic breathing and head-attention motion.
+- Composite attendants may support the isolated science demonstrations in Sequences 03 and 05, but must never be labeled as Euclid, Eratosthenes, Callimachus, Aristarchus, or Herophilus.
+- Harbour workers in Sequence 06 are anonymous composites responding to the crisis; they are not named historical witnesses.
+- Hypatia has a dedicated, respectful late-antique reconstruction rig for her Sequence 07 vignette only. Its costume and hair treatment are interpretive period styling, not a claim of portrait likeness. She must never appear with the early-Ptolemaic scholars.
+- Sequence 08 deliberately returns to the papyrus and modern architecture rather than inserting anachronistic ancient characters.
+
+### Camera language
+- Each sequence retains its authored endpoints and 30-second timing while using restrained, eased arcs or vertical drift to avoid mechanically straight camera travel.
+- Camera movement should reveal scale and spatial relationships before moving toward the human or intellectual subject. Avoid gratuitous orbiting, fast push-ins, and motion that competes with narration or editorial plaques.
+
+### Lighting and material response
+- Key, fill, rim and hemisphere balance now respond to the authored sky and key-light palette rather than relying on one fixed cool fill and warm rim for every scene.
+- Daylight should retain limestone and linen texture without clipping; scholarly interiors should use warm directional key light with cool, restrained fill; the harbour fire should read through localized amber bounce and smoke separation; the Serapeum should retain dusk contrast without crushing architectural detail; the modern Bibliotheca should use clean coastal daylight and controlled glass highlights.
+- Preserve distinct material response for skin, linen, papyrus, limestone, Aswan granite, cedar, bronze, water and modern glass.
+
+### Final visual sign-off
+- Code-level changes are not visual approval. Render representative frames from every sequence and inspect wide, medium and close compositions before full-film sign-off.
+- Review facial readability, hand/prop contact, foot grounding, costume silhouette, crowd scale, camera clipping, lighting continuity, smoke/fire separation, title/graphic safe areas, temporal flicker and export parity.
+- Any historical figure whose exact appearance is not documented must remain an explicitly interpretive reconstruction, never a fabricated portrait claim.
