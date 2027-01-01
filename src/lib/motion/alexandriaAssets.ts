@@ -708,9 +708,19 @@ export function buildAlexandriaHumanRig(
   skirt.position.y = 0.62 * s;
   root.add(skirt);
 
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.44 * s, 14), tunicMat);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.44 * s, 18), tunicMat);
+  torso.name = 'torso';
   torso.position.y = 1.14 * s;
   root.add(torso);
+
+  // Subtle garment pleats add a more tailored, layered silhouette without noisy detail.
+  for (let pleat = 0; pleat < 8; pleat++) {
+    const angle = (pleat / 8) * Math.PI * 2;
+    const fold = new THREE.Mesh(new THREE.BoxGeometry(0.018 * s, 0.58 * s, 0.018 * s), cloakMat);
+    fold.position.set(Math.cos(angle) * 0.205 * s, 0.68 * s, Math.sin(angle) * 0.205 * s);
+    fold.rotation.y = -angle;
+    root.add(fold);
+  }
 
   const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.23 * s, 14, 10), tunicMat);
   shoulders.scale.set(1.18, 0.56, 0.78);
@@ -738,6 +748,7 @@ export function buildAlexandriaHumanRig(
   // Sculpted head & classical hair
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.132 * s, 14, 12), skinMat);
   head.scale.set(0.92, 1.06, 0.96);
+  head.name = 'head';
   head.position.y = 1.6 * s;
   root.add(head);
 
@@ -745,8 +756,53 @@ export function buildAlexandriaHumanRig(
     new THREE.SphereGeometry(0.142 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
     hairMat,
   );
+  hair.name = 'hair-cap';
   hair.position.set(0, 1.63 * s, -0.02);
   root.add(hair);
+
+  // Restrained facial landmarks, ears and a soft hairline make expressions readable in medium shots.
+  const faceDetailMat = new THREE.MeshStandardMaterial({ color: 0x30251f, roughness: 0.72 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x211b18, roughness: 0.42 });
+  for (const side of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.034 * s, 10, 8), skinMat);
+    ear.position.set(side * 0.122 * s, 1.59 * s, -0.005);
+    root.add(ear);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014 * s, 8, 6), eyeMat);
+    eye.position.set(side * 0.047 * s, 1.625 * s, 0.116 * s);
+    root.add(eye);
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.025 * s, 8, 8), skinMat);
+  nose.scale.set(0.72, 1.35, 0.72);
+  nose.position.set(0, 1.59 * s, 0.132 * s);
+  root.add(nose);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.055 * s, 0.009 * s, 0.012 * s), faceDetailMat);
+  mouth.position.set(0, 1.555 * s, 0.118 * s);
+  root.add(mouth);
+
+  if (id === 'CHAR_HYPATIA_006') {
+    // A restrained late-antique braided/bound hairstyle; not a claim of portrait likeness.
+    for (const side of [-1, 1]) {
+      const coil = new THREE.Mesh(new THREE.SphereGeometry(0.075 * s, 12, 10), hairMat);
+      coil.position.set(side * 0.13 * s, 1.56 * s, -0.055 * s);
+      root.add(coil);
+    }
+    const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.12 * s, 12, 10), hairMat);
+    backHair.scale.set(1.0, 1.35, 0.62);
+    backHair.position.set(0, 1.48 * s, -0.09 * s);
+    root.add(backHair);
+  }
+
+  // Sandalled feet and simple leather cross-straps ground the silhouette.
+  const sandalMat = new THREE.MeshStandardMaterial({ color: 0x65452f, roughness: 0.88 });
+  for (const side of [-1, 1]) {
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.15 * s, 0.045 * s, 0.29 * s), sandalMat);
+    sole.position.set(side * 0.1 * s, 0.035 * s, 0.055 * s);
+    root.add(sole);
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.14 * s, 0.025 * s, 0.035 * s), sandalMat);
+    strap.position.set(side * 0.1 * s, 0.085 * s, 0.06 * s);
+    strap.rotation.y = side * -0.18;
+    root.add(strap);
+  }
 
   // Articulated arms with character-specific scholarly prop
   const leftArm = new THREE.Group();
@@ -755,6 +811,9 @@ export function buildAlexandriaHumanRig(
   const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.46 * s, 8), skinMat);
   armL.position.y = -0.22 * s;
   leftArm.add(armL);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.055 * s, 10, 8), skinMat);
+  handL.position.set(0, -0.455 * s, 0.015);
+  leftArm.add(handL);
   root.add(leftArm);
 
   const rightArm = new THREE.Group();
@@ -763,6 +822,9 @@ export function buildAlexandriaHumanRig(
   const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.46 * s, 8), skinMat);
   armR.position.y = -0.22 * s;
   rightArm.add(armR);
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.055 * s, 10, 8), skinMat);
+  handR.position.set(0, -0.455 * s, 0.015);
+  rightArm.add(handR);
 
   if (spec.prop === 'scroll') {
     const scroll = buildPapyrusScrollAsset(mats, false);
