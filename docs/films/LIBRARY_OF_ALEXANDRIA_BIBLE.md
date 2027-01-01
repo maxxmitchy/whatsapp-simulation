@@ -91,10 +91,13 @@ A MOTION STUDIO ORIGINAL PRODUCTION.
 
 ## 7. Character, Camera & Lighting Upgrade Pass
 
-### Character performance and historical boundaries
-- The five recurring supporting roles remain composite reconstructions, not portraits of named ancient people.
-- Their rigs now carry articulated arms and legs, readable facial landmarks, sandal/foot details, layered garment folds, and restrained deterministic breathing and head-attention motion.
-- Composite attendants may support the isolated science demonstrations in Sequences 03 and 05, but must never be labeled as Euclid, Eratosthenes, Callimachus, Aristarchus, or Herophilus.
+### Character anatomy, interaction and physical validation
+- Composite character rigs include separate sculpted heel/instep/toe forms, leather sandal soles and straps, articulated ankles, palms, four fingers and thumbs. These are procedural reconstructions and require rendered close-up inspection; source geometry alone is not visual sign-off.
+- Prop-bearing hands expose named grip anchors and prop-specific local placement. The scroll, capsa, staff, reed pen and tablet are parented to the gripping hand rather than independently positioned in world space.
+- The himation uses a shaped, double-sided drape panel with controlled fold channels and a shoulder wrap. Garment movement is restrained and deterministic; this is not a cloth simulation.
+- The scribe is staged at the front edge of the central reading table so the writing forearm and reed pen can reach the manuscript surface. The interaction validator checks this authored contact alignment.
+- Character continuity validation samples at 24 Hz and checks root clearance, swept root-volume paths between samples, grounding, actor-to-actor spacing, teleportation and the scribe's writing alignment. It does not claim full triangle-mesh collision or physically simulated cloth.
+- Composite attendants may support isolated science demonstrations in Sequences 03 and 05, but must never be labeled as Euclid, Eratosthenes, Callimachus, Aristarchus, or Herophilus.
 - Harbour workers in Sequence 06 are anonymous composites responding to the crisis; they are not named historical witnesses.
 - Hypatia has a dedicated, respectful late-antique reconstruction rig for her Sequence 07 vignette only. Its costume and hair treatment are interpretive period styling, not a claim of portrait likeness. She must never appear with the early-Ptolemaic scholars.
 - Sequence 08 deliberately returns to the papyrus and modern architecture rather than inserting anachronistic ancient characters.
