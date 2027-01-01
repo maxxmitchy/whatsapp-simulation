@@ -174,8 +174,9 @@ async function runServerMp4AndVerifyParity(options: {
 
   if (options.track === 'kidney-glomerulus') {
     // The NIH GLB remains intentionally pending; its explicit unavailable notice is expected.
+    expect(options.webmWarnings.length).toBeGreaterThan(0);
     expect(options.webmWarnings.every(w =>
-      /nih3d-kidney-glomerulus-ftu@2\\.0\\.0/i.test(w) && /unavailable/i.test(w),
+      /nih3d-kidney-glomerulus-ftu@2[.]0[.]0/i.test(w) && /unavailable/i.test(w),
     )).toBe(true);
   } else {
     expect(options.webmWarnings).toEqual([]);
