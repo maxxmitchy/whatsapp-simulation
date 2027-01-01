@@ -75,7 +75,13 @@ test('THE LIBRARY OF ALEXANDRIA enforces strict chronological separation across 
   assert.equal(ALEXANDRIA_HISTORICAL_VIGNETTES.length, 6);
 
   const report = validateAlexandriaContinuity();
-  assert.ok(report.samplesChecked >= 960, `Expected >= 960 4Hz samples, checked ${report.samplesChecked}`);
+  assert.ok(report.samplesChecked >= 5760, `Expected >= 5760 24Hz samples, checked ${report.samplesChecked}`);
+  assert.ok((report.sweptSegmentsChecked ?? 0) > 0, 'Expected swept-volume collision checks between character samples');
+  const scribeOpening = evaluateAlexandriaCharacters(0, 20).find(actor => actor.id === 'CHAR_SCRIBE_002');
+  const scribeWorkshop = evaluateAlexandriaCharacters(3, 20).find(actor => actor.id === 'CHAR_SCRIBE_002');
+  assert.equal(scribeOpening?.interaction, 'writing-surface');
+  assert.equal(scribeWorkshop?.interaction, 'writing-surface');
+  assert.equal(scribeOpening?.z, -1.5, 'Scribe must stage at the reading table edge for pen-to-papyrus reach');
   assert.equal(
     report.historicalCoPresenceViolations,
     0,
