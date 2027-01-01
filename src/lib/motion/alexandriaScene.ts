@@ -500,7 +500,10 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         );
         lerp3(_camPos, [-6.5, 3.6, 5.2], [5.4, 2.6, 4.2], u);
         lerp3(_camTarget, [-1.5, 1.2, -2.5], [0.6, 1.2, -0.5], u);
-        camera.fov = 40;
+        const quayArc = Math.sin(Math.PI * u);
+        _camPos.y += quayArc * 0.22;
+        _camTarget.x += quayArc * 0.28;
+        camera.fov = lerp(41, 38, u);
       } else {
         libraryHall.visible = true;
         applyActors(3, t);
@@ -520,6 +523,9 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         );
         lerp3(_camPos, [3.6, 2.6, 4.4], [-2.2, 2.1, 2.6], u);
         lerp3(_camTarget, [0.2, 1.15, -0.4], [-0.4, 1.05, -0.2], u);
+        const scriptoriumArc = Math.sin(Math.PI * u);
+        _camPos.x += scriptoriumArc * 0.28;
+        _camPos.y += scriptoriumArc * 0.12;
         camera.fov = 36;
       }
     }
@@ -551,6 +557,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         const poly = demos.euclid.getObjectByName('euclid-polyhedron');
         if (poly) poly.rotation.y = globalTimeSec * 0.65;
         lerp3(_camPos, [-3.8, 3.8, 4.4], [3.6, 3.2, 4.6], u);
+        _camPos.z += Math.sin(Math.PI * u) * 0.24;
         _camTarget.set(0, 1.05, 0);
       } else if (t < 15.0) {
         demos.astronomyArmillary.visible = true;
@@ -561,11 +568,13 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
           pivot.rotation.z = Math.sin(globalTimeSec * 0.4) * 0.14;
         }
         lerp3(_camPos, [4.2, 3.2, 4.4], [-3.2, 2.8, 4.8], u);
+        _camPos.x += Math.sin(Math.PI * u) * 0.3;
         _camTarget.set(0, 1.85, 0);
       } else if (t < 22.5) {
         demos.geographyMap.visible = true;
         const u = smoothstep(15.0, 22.5, t);
         lerp3(_camPos, [-3.6, 3.4, 3.8], [3.2, 2.9, 3.6], u);
+        _camPos.y += Math.sin(Math.PI * u) * 0.16;
         _camTarget.set(0, 0.72, 0);
       } else {
         demos.herophilus.visible = true;
@@ -573,6 +582,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         const drop = demos.herophilus.getObjectByName('klepsydra-drop');
         if (drop) drop.position.y = 1.24 - ((globalTimeSec * 1.6) % 1) * 0.34;
         lerp3(_camPos, [-3.2, 2.4, 3.9], [2.8, 2.3, 4.1], u);
+        _camPos.x += Math.sin(Math.PI * u) * 0.2;
         _camTarget.set(0, 1.05, 0);
       }
       camera.fov = 38;
@@ -620,7 +630,11 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
 
       lerp3(_camPos, [-20, 12.5, -22], [18, 14.5, -14], u);
       lerp3(_camTarget, [-2, 4.5, 2.5], [1.5, 5.8, 9.0], u);
-      camera.fov = 40;
+      const fireArc = Math.sin(Math.PI * u);
+      _camPos.x += fireArc * 1.15;
+      _camPos.y += fireArc * 0.32;
+      _camTarget.x += fireArc * 0.42;
+      camera.fov = lerp(42, 38, u);
     }
 
     // ------------------------------------------------------------------------
@@ -651,6 +665,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
           0.78,
         );
         lerp3(_camPos, [-3.6, 2.8, 4.6], [3.2, 2.5, 4.4], u);
+        _camPos.y += Math.sin(Math.PI * u) * 0.14;
         _camTarget.set(0, 1.85, 0);
         camera.fov = 37;
       } else {
@@ -678,6 +693,9 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         if (t < 17.5) {
           lerp3(_camPos, [15, 7.2, 24], [-10, 8.8, 18], u);
           lerp3(_camTarget, [0, 4.4, -1.5], [-1.5, 4.8, -2.5], u);
+          const sanctuaryArc = Math.sin(Math.PI * u);
+          _camPos.x += sanctuaryArc * 0.72;
+          _camPos.y += sanctuaryArc * 0.22;
         } else {
           lerp3(_camPos, [-12, 10.5, 22], [-18, 13.0, 28], u);
           _camTarget.set(-2, 4.5, -2.5);
@@ -711,6 +729,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         );
         lerp3(_camPos, [-1.8, 2.35, 2.8], [1.4, 2.0, 2.6], u);
         lerp3(_camTarget, [-0.4, 0.12, 0.0], [0.35, 0.12, 0.0], u);
+        _camPos.y += Math.sin(Math.PI * u) * 0.08;
         camera.fov = 34;
       } else {
         finale.bibliotheca.visible = true;
@@ -732,7 +751,11 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         // tilting upward cleanly at the end (t > 22s) so the 3-line title card sits over serene Mediterranean sky
         lerp3(_camPos, [22, 11.5, 24], [-14, 15.5, 32], u);
         lerp3(_camTarget, [0, 3.8, 2.0], [0, 9.2, 2.0], u);
-        camera.fov = 40;
+        const bibliothecaArc = Math.sin(Math.PI * u);
+        _camPos.x += bibliothecaArc * 1.05;
+        _camPos.y += bibliothecaArc * 0.42;
+        _camTarget.y += bibliothecaArc * 0.18;
+        camera.fov = lerp(42, 38, u);
       }
     }
 
