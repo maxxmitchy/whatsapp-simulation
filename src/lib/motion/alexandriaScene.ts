@@ -414,6 +414,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         }
         lerp3(_camPos, [4.2, 4.1, 4.8], [-2.8, 3.6, 5.2], u);
         _camTarget.set(0, 1.0, 0);
+        _camPos.x += Math.sin(Math.PI * u) * 0.24;
         camera.fov = 38;
       } else if (t < 13.0) {
         // 03B: ERATOSTHENES (c. 240 BCE)
@@ -421,6 +422,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         const u = smoothstep(6.0, 13.0, t);
         lerp3(_camPos, [6.2, 2.7, 3.8], [4.6, 2.3, -1.8], u);
         _camTarget.set(0, 1.45, -0.2);
+        _camPos.y += Math.sin(Math.PI * u) * 0.12;
         camera.fov = 40;
       } else if (t < 18.5) {
         // 03C: CALLIMACHUS (c. 260 BCE) — Pinakes
@@ -428,6 +430,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         const u = smoothstep(13.0, 18.5, t);
         lerp3(_camPos, [-2.4, 2.6, 4.8], [2.2, 2.1, 4.2], u);
         _camTarget.set(0, 1.15, -0.4);
+        _camPos.x += Math.sin(Math.PI * u) * 0.18;
         camera.fov = 38;
       } else if (t < 24.0) {
         // 03D: ARISTARCHUS OF SAMOS (c. 270 BCE) — Ancient Heliocentric Model
@@ -437,6 +440,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         if (pivot) pivot.rotation.y = globalTimeSec * 0.85;
         lerp3(_camPos, [-4.4, 3.6, 4.6], [3.6, 3.2, 4.8], u);
         _camTarget.set(0, 1.6, 0);
+        _camPos.y += Math.sin(Math.PI * u) * 0.16;
         camera.fov = 38;
       } else {
         // 03E: HEROPHILUS (c. 290 BCE) — Pulse Water-Clock & Medical Investigation
@@ -449,6 +453,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         }
         lerp3(_camPos, [3.2, 2.5, 4.2], [-2.0, 2.2, 3.8], u);
         _camTarget.set(0.0, 1.1, 0.0);
+        _camPos.x += Math.sin(Math.PI * u) * 0.2;
         camera.fov = 36;
       }
     }
