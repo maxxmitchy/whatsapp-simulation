@@ -206,6 +206,16 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
       const rightLeg = rig.getObjectByName('right-leg');
       const leftArm = rig.getObjectByName('left-arm');
       const rightArm = rig.getObjectByName('right-arm');
+      const head = rig.getObjectByName('head');
+      const torso = rig.getObjectByName('torso');
+
+      // Deterministic breathing, head attention and weight shifts keep idle poses alive.
+      const breath = 1 + Math.sin(localTimeSec * 1.55 + pose.x * 0.7) * 0.006;
+      if (torso) torso.scale.y = breath;
+      if (head) {
+        head.rotation.y = Math.sin(localTimeSec * 0.72 + pose.z) * 0.045;
+        head.rotation.x = pose.posture === 'writing' ? 0.12 : Math.sin(localTimeSec * 0.55 + pose.x) * 0.018;
+      }
 
       const stride = pose.posture === 'walking' || pose.posture === 'carrying' ? Math.sin(pose.stridePhase) * 0.34 : 0;
       if (leftLeg) leftLeg.rotation.x = stride;
@@ -254,11 +264,11 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
     lights.key.color.setHex(keyHex);
     lights.key.intensity = keyInt;
     lights.key.position.set(keyPos[0], keyPos[1], keyPos[2]);
-    lights.fill.color.setHex(0xbcd6ef);
-    lights.fill.intensity = 0.72;
+    lights.fill.color.setHex(hemiSky).lerp(_skyColor, 0.28);
+    lights.fill.intensity = Math.min(0.88, 0.42 + hemiInt * 0.3);
     lights.fill.position.set(-18, 12, -16);
-    lights.rim.color.setHex(0xffe1b5);
-    lights.rim.intensity = 0.55;
+    lights.rim.color.setHex(keyHex).lerp(_skyColor, 0.38);
+    lights.rim.intensity = Math.min(0.78, 0.28 + keyInt * 0.1);
     lights.rim.position.set(14, 10, -20);
     lights.hemi.color.setHex(hemiSky);
     lights.hemi.groundColor.setHex(hemiGround);
@@ -395,6 +405,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
     // ------------------------------------------------------------------------
     else if (sequenceIndex === 2) {
       demoChamber.visible = true;
+      applyActors(2, t);
       setAtmosphere(
         scene,
         lights,
@@ -519,6 +530,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
     // ------------------------------------------------------------------------
     else if (sequenceIndex === 4) {
       demoChamber.visible = true;
+      applyActors(4, t);
       setAtmosphere(
         scene,
         lights,
@@ -573,6 +585,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
     else if (sequenceIndex === 5) {
       cityStage.group.visible = true;
       cityStage.fireGroup.visible = true;
+      applyActors(5, t);
       const u = smoothstep(0, 30, t);
       setAtmosphere(
         scene,
@@ -617,6 +630,7 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
     //   24.5-30s: Wide solemn dusk view beneath historical timeline refuting 641 CE myth
     // ------------------------------------------------------------------------
     else if (sequenceIndex === 6) {
+      applyActors(6, t);
       if (t >= 17.5 && t < 24.5) {
         demoChamber.visible = true;
         demos.astronomyArmillary.visible = true;
