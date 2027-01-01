@@ -314,10 +314,16 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
           cityStage.beacon.scale.setScalar(pulse);
         }
 
-        // Sweep cleanly past the full three-tiered Pharos Lighthouse & Great Harbour toward the Brucheion Royal Quarter
+        // A broad, gently arcing aerial move: establish the Pharos and harbour first,
+        // then descend toward the Brucheion without a mechanically straight camera path.
         lerp3(_camPos, [-4.0, 26.5, -52.0], [1.5, 12.0, -5.5], u);
         lerp3(_camTarget, [-12.0, 12.0, -14.0], [2.0, 7.6, 13.5], u);
-        camera.fov = lerp(42, 38, u);
+        const aerialArc = Math.sin(Math.PI * u);
+        _camPos.x += aerialArc * 2.35;
+        _camPos.y += aerialArc * 1.15;
+        _camTarget.x += aerialArc * 0.8;
+        _camTarget.y += aerialArc * 0.35;
+        camera.fov = lerp(44, 37, u);
       } else {
         libraryHall.visible = true;
         applyActors(0, t);
