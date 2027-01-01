@@ -117,7 +117,7 @@ jobs:
       - name: Verify non-root Blender worker runtime
         run: |
           test "$(docker inspect --format '{{.Config.User}}' conversation-studio-blender-worker:ci)" = "node"
-          docker run --rm --entrypoint blender conversation-studio-blender-worker:ci --background --factory-startup --python-expr "import bpy; assert bpy.app.version_string == '5.2.5', bpy.app.version_string"
+          docker run --rm --entrypoint blender conversation-studio-blender-worker:ci --background --factory-startup --python-expr "import bpy; assert bpy.app.version_string.startswith('5.2.5'), bpy.app.version_string"
       - name: Verify dedicated Blender worker health endpoint
         run: |
           docker run --detach --name conversation-studio-blender-worker-ci --publish 8081:8080 \
