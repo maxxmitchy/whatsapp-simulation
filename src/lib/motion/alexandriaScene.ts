@@ -304,10 +304,20 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
           0.92,
         );
 
-        // Gently bobbing Mediterranean merchant ships sailing toward Great Harbour
+        // Merchant vessels follow restrained, deterministic harbour approaches.
+        // Motion is evaluated from authored anchors each frame, so seeking and
+        // exporting remain stable without cumulative drift.
         cityStage.ships.forEach((ship, i) => {
+          const navigation = ship.userData.navigation as
+            | { baseX: number; baseZ: number; baseYaw: number }
+            | undefined;
+          if (!navigation) return;
+          const phase = globalTimeSec * 0.34 + i * 1.7;
+          ship.position.x = navigation.baseX + Math.sin(phase) * 0.34;
+          ship.position.z = navigation.baseZ + Math.cos(phase * 0.82) * 0.48;
           ship.position.y = 0.08 + Math.sin(globalTimeSec * 1.4 + i * 1.7) * 0.1;
-          ship.rotation.z = Math.sin(globalTimeSec * 1.1 + i) * 0.035;
+          ship.rotation.y = navigation.baseYaw + Math.sin(phase) * 0.035;
+          ship.rotation.z = Math.sin(globalTimeSec * 1.1 + i) * 0.025;
         });
         if (cityStage.beacon) {
           const pulse = 0.94 + 0.12 * Math.sin(globalTimeSec * 5.2);
