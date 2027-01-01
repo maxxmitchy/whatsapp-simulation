@@ -952,6 +952,9 @@ export function buildMasterAlexandriaCity(mats: AlexandriaMaterialPack): Alexand
     const ship = buildHellenisticShip(mats, sscale, false);
     ship.position.set(sx, 0.05, sz);
     ship.rotation.y = syaw;
+    // Preserve deterministic navigation anchors so every frame is evaluated
+    // from the authored route rather than accumulating positional drift.
+    ship.userData.navigation = { baseX: sx, baseZ: sz, baseYaw: syaw };
     group.add(ship);
     ships.push(ship);
   }
