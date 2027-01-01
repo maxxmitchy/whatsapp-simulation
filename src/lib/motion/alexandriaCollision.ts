@@ -176,7 +176,7 @@ export const ALEXANDRIA_HISTORICAL_VIGNETTES: readonly AlexandriaHistoricalVigne
 
 export interface AlexandriaColliderBox {
   readonly id: string;
-  readonly zone: 'library-hall' | 'mouseion-courtyard' | 'harbour-quay' | 'scholarly-demo' | 'fire-scene';
+  readonly zone: 'library-hall' | 'mouseion-courtyard' | 'harbour-quay';
   readonly minX: number;
   readonly maxX: number;
   readonly minZ: number;
@@ -222,7 +222,7 @@ export const ALEXANDRIA_COLLIDERS: readonly AlexandriaColliderBox[] = [
 export interface AlexandriaActorPose {
   readonly id: AlexandriaCharacterId;
   readonly visible: boolean;
-  readonly zone: 'library-hall' | 'mouseion-courtyard' | 'harbour-quay';
+  readonly zone: 'library-hall' | 'mouseion-courtyard' | 'harbour-quay' | 'scholarly-demo' | 'fire-scene';
   readonly x: number;
   readonly y: number;
   readonly z: number;
