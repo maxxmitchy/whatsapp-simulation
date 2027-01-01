@@ -206,10 +206,17 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
 
       const leftLeg = rig.getObjectByName('left-leg');
       const rightLeg = rig.getObjectByName('right-leg');
+      const leftAnkle = rig.getObjectByName('left-ankle');
+      const rightAnkle = rig.getObjectByName('right-ankle');
+      const leftFoot = rig.getObjectByName('left-foot');
+      const rightFoot = rig.getObjectByName('right-foot');
       const leftArm = rig.getObjectByName('left-arm');
       const rightArm = rig.getObjectByName('right-arm');
       const head = rig.getObjectByName('head');
       const torso = rig.getObjectByName('torso');
+      const cloak = rig.getObjectByName('garment-cloak');
+      const rightHand = rig.getObjectByName('right-hand');
+      const leftHand = rig.getObjectByName('left-hand');
 
       // Deterministic breathing, head attention and weight shifts keep idle poses alive.
       const breath = 1 + Math.sin(localTimeSec * 1.55 + pose.x * 0.7) * 0.006;
@@ -222,19 +229,33 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
       const stride = pose.posture === 'walking' || pose.posture === 'carrying' ? Math.sin(pose.stridePhase) * 0.34 : 0;
       if (leftLeg) leftLeg.rotation.x = stride;
       if (rightLeg) rightLeg.rotation.x = -stride;
+      const footLift = Math.max(0, Math.sin(pose.stridePhase)) * 0.075;
+      if (leftAnkle) leftAnkle.rotation.x = pose.posture === 'walking' || pose.posture === 'carrying' ? Math.max(-0.18, Math.min(0.24, Math.sin(pose.stridePhase + 0.65) * 0.2)) : 0;
+      if (rightAnkle) rightAnkle.rotation.x = pose.posture === 'walking' || pose.posture === 'carrying' ? Math.max(-0.18, Math.min(0.24, -Math.sin(pose.stridePhase + 0.65) * 0.2)) : 0;
+      if (leftFoot) leftFoot.position.y = pose.posture === 'walking' || pose.posture === 'carrying' ? footLift : 0;
+      if (rightFoot) rightFoot.position.y = pose.posture === 'walking' || pose.posture === 'carrying' ? Math.max(0, -Math.sin(pose.stridePhase) * 0.075) : 0;
+      if (cloak) cloak.rotation.y = Math.sin(localTimeSec * 1.1 + pose.x) * 0.025;
 
       if (pose.posture === 'writing') {
         if (rightArm) rightArm.rotation.x = -0.68 + Math.sin(localTimeSec * 4.5) * 0.08;
         if (leftArm) leftArm.rotation.x = -0.52;
+        if (rightHand) rightHand.rotation.set(-0.12 + Math.sin(localTimeSec * 4.5) * 0.025, 0.04, 0.02);
+        if (leftHand) leftHand.rotation.set(-0.08, 0, -0.08);
       } else if (pose.posture === 'reading' || pose.posture === 'carrying') {
         if (rightArm) rightArm.rotation.x = -0.55;
         if (leftArm) leftArm.rotation.x = -0.35 + stride * 0.4;
+        if (rightHand) rightHand.rotation.set(-0.08, 0.08, 0);
+        if (leftHand) leftHand.rotation.set(-0.06, -0.04, 0.04);
       } else if (pose.posture === 'conversing') {
         if (rightArm) rightArm.rotation.x = -0.45 + Math.sin(localTimeSec * 2.2) * 0.14;
         if (leftArm) leftArm.rotation.x = -0.22;
+        if (rightHand) rightHand.rotation.set(-0.18, Math.sin(localTimeSec * 2.2) * 0.12, 0.08);
+        if (leftHand) leftHand.rotation.set(-0.05, 0, -0.04);
       } else {
         if (rightArm) rightArm.rotation.x = -stride * 0.6;
         if (leftArm) leftArm.rotation.x = stride * 0.6;
+        if (rightHand) rightHand.rotation.set(0, 0, 0);
+        if (leftHand) leftHand.rotation.set(0, 0, 0);
       }
     }
     actorGroup.visible = anyVisible;
