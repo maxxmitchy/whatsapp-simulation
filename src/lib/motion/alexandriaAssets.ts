@@ -698,7 +698,7 @@ export function buildAlexandriaHumanRig(
     leg.add(shin);
     const ankle = new THREE.Group();
     ankle.name = `${side}-ankle`;
-    ankle.position.set(0, -0.43 * s, 0.005 * s);
+    ankle.position.set(0, -0.425 * s, 0.005 * s);
     leg.add(ankle);
 
     const foot = new THREE.Group();
@@ -718,7 +718,7 @@ export function buildAlexandriaHumanRig(
     foot.add(toes);
 
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.145 * s, 0.025 * s, 0.34 * s), soleMat);
-    sole.position.set(0, -0.065 * s, 0.105 * s);
+    sole.position.set(0, -0.06 * s, 0.105 * s);
     foot.add(sole);
     const strapAcrossInstep = new THREE.Mesh(new THREE.BoxGeometry(0.155 * s, 0.025 * s, 0.035 * s), leatherMat);
     strapAcrossInstep.position.set(0, 0.015 * s, 0.11 * s);
