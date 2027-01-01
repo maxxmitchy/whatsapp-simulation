@@ -718,7 +718,7 @@ export function buildAlexandriaHumanRig(
     foot.add(toes);
 
     const sole = new THREE.Mesh(new THREE.BoxGeometry(0.145 * s, 0.025 * s, 0.34 * s), soleMat);
-    sole.position.set(0, -0.06 * s, 0.105 * s);
+    sole.position.set(0, -0.052 * s, 0.105 * s);
     foot.add(sole);
     const strapAcrossInstep = new THREE.Mesh(new THREE.BoxGeometry(0.155 * s, 0.025 * s, 0.035 * s), leatherMat);
     strapAcrossInstep.position.set(0, 0.015 * s, 0.11 * s);
