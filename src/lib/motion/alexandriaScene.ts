@@ -372,9 +372,15 @@ export function createAlexandriaScene(track: AlexandriaTrackFn): AlexandriaScene
         0xa68d6b,
         0.95,
       );
+      // A shallow courtyard arc gives the portico and scholars spatial depth
+      // while keeping the authored start/end framing and 30-second timing intact.
       lerp3(_camPos, [-6.8, 4.6, 8.8], [4.6, 2.8, 6.2], u);
       lerp3(_camTarget, [0.0, 1.8, -1.8], [-0.6, 1.5, -1.2], u);
-      camera.fov = 39;
+      const courtyardArc = Math.sin(Math.PI * u);
+      _camPos.x += courtyardArc * 0.72;
+      _camPos.y += courtyardArc * 0.18;
+      _camTarget.x += courtyardArc * 0.22;
+      camera.fov = lerp(40, 37, u);
     }
 
     // ------------------------------------------------------------------------
